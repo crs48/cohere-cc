@@ -5,6 +5,7 @@ import type { SyncResponse } from "../shared/protocol.ts"
 import type { Sql } from "./db.ts"
 import type { Identity } from "./identity.ts"
 import type { Live } from "./live.ts"
+import { takeTurns } from "./ratelimit.ts"
 import { pull } from "./sync.ts"
 
 /**
@@ -23,6 +24,10 @@ const DEFAULT = {
 const MAX_SNAPSHOT = 600_000
 /** However busy the site is, rebuild the shared snapshot at most this often. Browsers catch up from it. */
 const SNAPSHOT_MS = 1_000
+/** A page is a megabyte while it is being made. In a rush they wait for each other, so that memory never runs out. */
+const PAGES_AT_ONCE = 8
+/** How many finished pages to keep, at up to 100 kB each. */
+const KEEP_PAGES = 200
 
 export interface PageOptions {
   sql: Sql
@@ -36,7 +41,9 @@ type Meta = typeof DEFAULT
 
 export function createPages({ sql, live, template, origin }: PageOptions) {
   let shared: { version: number; at: number; snapshot: Promise<string> } | undefined
-  const home = new Map<string, { snapshot: string; site: string; body: Promise<Uint8Array<ArrayBuffer>> }>()
+  /** Everybody who follows the same link for the first time gets the same page, until something changes. */
+  let finished = { snapshot: "", bodies: new Map<string, Promise<Uint8Array<ArrayBuffer>>>() }
+  const inTurn = takeTurns(PAGES_AT_ONCE)
 
   /** What a new visitor sees. The same for everybody, so it is built once and reused. */
   function sharedSnapshot(): Promise<string> {
@@ -57,64 +64,63 @@ export function createPages({ sql, live, template, origin }: PageOptions) {
   }
 
   async function render(c: Context, meta: Meta, identity: Identity | null, status: 200 | 404 = 200): Promise<Response> {
-    let snapshot = ""
-    if (identity) {
-      try {
-        snapshot = await (identity.userId === null ? sharedSnapshot() : readSnapshot(identity.userId))
-      } catch (error) {
-        // The page still works without it: the browser shows what it has and keeps trying.
-        console.error("pages: could not read a snapshot:", (error as Error).message)
-      }
-    }
+    const url = origin(c) + c.req.path
+    const fillIn = (snapshot: string) => fill(template, meta, { site: origin(c), url }, snapshot)
+    c.header("Cache-Control", "private, no-cache")
+    c.header("Vary", "Accept-Encoding, Cookie")
+    // Two kilobytes, for whoever comes in a rush. Compressing those would cost more than it saves.
+    if (!identity) return c.html(fillIn(""), status)
 
     const encoding = preferredEncoding(c.req.header("accept-encoding"))
-    const site = origin(c)
-    const build = () => encode(fill(template, meta, { site, path: c.req.path }, snapshot), encoding)
     let body: Promise<Uint8Array<ArrayBuffer>>
-    if (meta === DEFAULT && c.req.path === "/" && identity?.userId === null) {
-      const cached = home.get(encoding)
-      body = cached?.snapshot === snapshot && cached.site === site ? cached.body : build()
-      home.set(encoding, { snapshot, site, body })
+    if (identity.userId !== null) {
+      body = inTurn(async () => encode(fillIn(await readSnapshot(identity.userId)), encoding))
     } else {
-      body = build()
+      const snapshot = await sharedSnapshot()
+      if (finished.snapshot !== snapshot || finished.bodies.size >= KEEP_PAGES)
+        finished = { snapshot, bodies: new Map() }
+      const same = `${encoding} ${url}`
+      body = finished.bodies.get(same) ?? inTurn(() => encode(fillIn(snapshot), encoding))
+      finished.bodies.set(same, body)
     }
 
     c.header("Content-Type", "text/html; charset=utf-8")
-    c.header("Cache-Control", "private, no-cache")
-    c.header("Vary", "Accept-Encoding, Cookie")
     if (encoding !== "identity") c.header("Content-Encoding", encoding)
     return c.body(await body, status)
   }
 
+  /** The app has the last word on what is here, but robots that try every address get no questions with it. */
+  const missing = (c: Context) => render(c, DEFAULT, null, 404)
+
   return {
     home: (c: Context, identity: Identity) => render(c, DEFAULT, identity),
-    named: (c: Context, name: string, identity: Identity) =>
+    named: (name: string) => (c: Context, identity: Identity) =>
       render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name }, identity),
 
-    async topic(c: Context, id: string, identity: Identity) {
+    async topic(c: Context, identity: Identity) {
       const [topic] = await sql<{ name: string; description: string }[]>`
-        select name, description from topics where id = ${id} and not hidden`
-      if (!topic) return render(c, DEFAULT, identity, 404)
+        select name, description from topics where id = ${idOf(c)} and not hidden`
+      if (!topic) return missing(c)
       const description = topic.description || DEFAULT.description
       return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description }, identity)
     },
 
-    async question(c: Context, id: string, identity: Identity) {
+    async question(c: Context, identity: Identity) {
       const [question] = await sql<{ body: string }[]>`
-        select body from questions where id = ${id} and status = 'live'`
-      if (!question) return render(c, DEFAULT, identity, 404)
+        select body from questions where id = ${idOf(c)} and status = 'live'`
+      if (!question) return missing(c)
       const description = "Agree, disagree or pass? Answer to see where everyone stands."
       return render(c, { title: `${question.body} · Cohere`, heading: question.body, description }, identity)
     },
 
-    missing: (c: Context, identity: Identity) => render(c, DEFAULT, identity, 404),
+    missing,
 
     /** The page with no data in it, for the service worker to keep for offline use. */
     shell: (c: Context) => render(c, DEFAULT, null),
   }
 }
 
-function fill(template: string, meta: Meta, { site, path }: { site: string; path: string }, snapshot: string): string {
+function fill(template: string, meta: Meta, { site, url }: { site: string; url: string }, snapshot: string): string {
   const head = [
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}">`,
@@ -122,7 +128,7 @@ function fill(template: string, meta: Meta, { site, path }: { site: string; path
     `<meta property="og:type" content="website">`,
     `<meta property="og:title" content="${escapeHtml(meta.heading)}">`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}">`,
-    `<meta property="og:url" content="${escapeHtml(site + path)}">`,
+    `<meta property="og:url" content="${escapeHtml(url)}">`,
     `<meta property="og:image" content="${escapeHtml(site)}/og.png">`,
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n    ")
@@ -130,6 +136,9 @@ function fill(template: string, meta: Meta, { site, path }: { site: string; path
   // Replacement functions, because a "$&" in somebody's question must stay a "$&".
   return template.replace(/<!--meta-->.*<!--\/meta-->/s, () => head).replace("<!--snapshot-->", () => data)
 }
+
+/** The id in the address, or "" for something that cannot be one and that Postgres might choke on. */
+const idOf = (c: Context): string => c.req.param("id")?.match(/^[\w-]{1,64}$/)?.[0] ?? ""
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 

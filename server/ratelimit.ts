@@ -28,3 +28,20 @@ export function network(ip: string): string {
   const groups = (ip.split("::")[0] ?? "").split(":").filter(Boolean)
   return [...groups, "0", "0", "0", "0"].slice(0, 4).join(":").toLowerCase()
 }
+
+/** Lets at most `most` jobs run at a time. The others wait for their turn. */
+export function takeTurns(most: number) {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async <T>(job: () => Promise<T>): Promise<T> => {
+    if (running === most) await new Promise<void>((go) => waiting.push(go))
+    else running++
+    try {
+      return await job()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}

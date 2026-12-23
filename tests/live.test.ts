@@ -91,6 +91,15 @@ test("a page that has gone away is forgotten", async () => {
   await until(() => server.live.size === 0, "the stream is cleaned up")
 })
 
+test("nobody can take every place alone", async () => {
+  const streams = Array.from({ length: 501 }, () => server.live.connect("greedy"))
+  assert.equal(streams.filter((stream) => stream === null).length, 1)
+  const other = server.live.connect("somebody else")
+  assert.ok(other)
+  await Promise.all([other, ...streams].map((stream) => stream?.cancel()))
+  assert.equal(server.live.size, 0)
+})
+
 const dropListener = () => server.sql`
   select pg_terminate_backend(pid) from pg_stat_activity
   where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'`

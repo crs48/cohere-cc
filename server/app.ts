@@ -10,7 +10,7 @@ import { HTTPException } from "hono/http-exception"
 import { secureHeaders } from "hono/secure-headers"
 import { PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
 import type { Sql } from "./db.ts"
-import { forget, identify, register, remember } from "./identity.ts"
+import { forget, type Identity, identify, register, remember } from "./identity.ts"
 import type { Live } from "./live.ts"
 import { createPages } from "./pages.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
@@ -28,17 +28,26 @@ export interface AppOptions {
   behindProxy?: boolean
 }
 
+/** Fetches the page again. If that does not help, twice more, a little later each time. */
+const RELOAD = `const tried = Number(sessionStorage.getItem(import.meta.url))
+sessionStorage.setItem(import.meta.url, tried + 1)
+if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
+`
+
 export function createApp({ sql, live, site, reviewQuestions = false, behindProxy = false }: AppOptions) {
   const app = new Hono()
 
-  // Generous, because a whole classroom can share one address.
+  // Generous, because everybody at a conference can share one address. A browser that is turned
+  // away tries again by itself, and nothing anybody answered is lost.
   const work = rateLimit({ burst: 600, perSecond: 60 })
-  const newPeople = rateLimit({ burst: 200, perSecond: 200 / 3600 })
-  const newQuestions = rateLimit({ burst: 20, perSecond: 20 / 3600 })
+  const answers = rateLimit({ burst: 10_000, perSecond: 100 })
+  const newPeople = rateLimit({ burst: 500, perSecond: 500 / 3600 })
+  const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
 
   const caller = (c: Context): string => {
     const forwarded = behindProxy ? c.req.header("x-real-ip") : undefined
-    return network(forwarded ?? (c.env?.incoming ? getConnInfo(c).remote.address : undefined) ?? "unknown")
+    const ip = forwarded ?? (c.env?.incoming ? getConnInfo(c).remote.address : undefined)
+    return ip ? network(ip) : "unknown"
   }
   const isSecure = (c: Context): boolean =>
     (behindProxy ? c.req.header("x-forwarded-proto") : undefined)?.startsWith("https") ??
@@ -66,14 +75,14 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse()
-    console.error(`${c.req.method} ${c.req.path}:`, error)
+    // The address as it was sent, still encoded, so that nobody can write lines of their own into the log.
+    console.error(`${c.req.method} ${new URL(c.req.url).pathname}:`, error)
     return c.json({ error: "unavailable" }, 503)
   })
 
-  app.get("/healthz", async (c) => {
-    await sql`select from sync_meta`
-    return c.text("ok")
-  })
+  // It says nothing about the database on purpose. The server only starts once it has reached it,
+  // and if it goes away later, a restart would not help, but take the pages down as well.
+  app.get("/healthz", (c) => c.text("ok"))
 
   // ---------------------------------------------------------------- api
 
@@ -106,12 +115,11 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     if (!c.req.header("content-type")?.startsWith("application/json")) return c.json({ error: "invalid" }, 415)
     const push = parsePush(await c.req.json().catch(() => null))
     if (!push) return c.json({ error: "invalid" }, 400)
-    const from = caller(c)
-    if (!work.take(from, push.votes.length / 10)) return slowDown(c)
+    if (!answers.take(caller(c), push.votes.length)) return slowDown(c)
 
     let { key, userId } = await identify(c, sql)
     if (!userId && push.votes.length + push.questions.length > 0) {
-      if (!newPeople.take(from)) return slowDown(c)
+      if (!newPeople.take(caller(c))) return slowDown(c)
       key ??= randomBytes(24).toString("base64url")
       userId = await register(sql, key)
     }
@@ -119,7 +127,7 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     const asked = userId
       ? await addQuestions(sql, userId, push.questions, {
           review: reviewQuestions,
-          allow: () => newQuestions.take(from),
+          allow: () => newQuestions.take(caller(c)),
         })
       : []
     if (userId) await recordVotes(sql, userId, push.votes)
@@ -137,7 +145,7 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
   })
 
   api.get("/live", (c) => {
-    const stream = live.connect()
+    const stream = live.connect(caller(c))
     if (!stream) return c.json({ error: "full" }, 503)
     c.header("Content-Type", "text/event-stream")
     c.header("Cache-Control", "no-store, no-transform")
@@ -157,12 +165,25 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
       origin: (c) => `${isSecure(c) ? "https" : "http"}://${new URL(c.req.url).host}`,
       template: readFileSync(join(site, "index.html"), "utf8"),
     })
-    app.get("/", async (c) => pages.home(c, await identify(c, sql)))
-    app.get("/topics", async (c) => pages.named(c, "Topics", await identify(c, sql)))
-    app.get("/ask", async (c) => pages.named(c, "Ask a question", await identify(c, sql)))
-    app.get("/you", async (c) => pages.named(c, "You", await identify(c, sql)))
-    app.get("/t/:id", async (c) => pages.topic(c, c.req.param("id"), await identify(c, sql)))
-    app.get("/q/:id", async (c) => pages.question(c, c.req.param("id"), await identify(c, sql)))
+    /**
+     * In a rush, or without the database, the page still comes, just without the questions in it.
+     * The app shows what the browser has, and keeps asking for the rest.
+     */
+    const page = (render: (c: Context, identity: Identity) => Promise<Response>) => async (c: Context) => {
+      if (!work.take(caller(c))) return pages.shell(c)
+      try {
+        return await render(c, await identify(c, sql))
+      } catch (error) {
+        console.error("A page had to go without its questions:", (error as Error).message)
+        return pages.shell(c)
+      }
+    }
+    app.get("/", page(pages.home))
+    app.get("/topics", page(pages.named("Topics")))
+    app.get("/ask", page(pages.named("Ask a question")))
+    app.get("/you", page(pages.named("You")))
+    app.get("/t/:id", page(pages.topic))
+    app.get("/q/:id", page(pages.question))
     app.get("/shell", (c) => pages.shell(c))
     app.get("/index.html", (c) => c.redirect("/", 301))
 
@@ -173,9 +194,14 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
         onFound: (_, c) => c.header("Cache-Control", cacheControl),
       })
     // Built files have a hash of their contents in the name, so a copy never goes stale.
-    app.get("/assets/*", files("public, max-age=31536000, immutable"), (c) => c.text("Not found", 404))
+    app.get("/assets/*", files("public, max-age=31536000, immutable"), (c) => {
+      c.header("Cache-Control", "no-store")
+      if (!c.req.path.endsWith(".js")) return c.text("Not found", 404)
+      // Somebody got their page just before a new version came, and the script for it just after.
+      return c.body(RELOAD, 200, { "Content-Type": "text/javascript; charset=utf-8" })
+    })
     app.get("/sw.js", files("no-cache"))
-    app.get("*", files("public, max-age=3600"), async (c) => pages.missing(c, await identify(c, sql)))
+    app.get("*", files("public, max-age=3600"), (c) => pages.missing(c))
   }
 
   return app

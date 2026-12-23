@@ -1,18 +1,18 @@
-import { MAX_BODY, MIN_BODY } from "../../shared/ask.ts"
+import { MAX_BODY } from "../../shared/ask.ts"
 import type { AskProblem } from "../../shared/protocol.ts"
 
 export function explain(problem: AskProblem | undefined): string {
   switch (problem) {
     case "short":
-      return `A question needs at least ${MIN_BODY} characters.`
+      return "A question needs a few more words."
     case "long":
       return `A question can have at most ${MAX_BODY} characters.`
     case "link":
-      return "Questions can’t contain links."
+      return "That looks like a link, and questions can’t contain any."
     case "duplicate":
       return "Somebody has already asked that."
     case "limit":
-      return "That’s a lot of questions for one day. Try again tomorrow."
+      return "That’s a lot of new questions for now. Try again later."
     case "topic":
       return "That topic isn’t there any more. Pick another one."
     default:

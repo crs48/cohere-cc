@@ -53,7 +53,7 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
     const touched = request.touched ?? []
 
     const [changes, votes] = await Promise.all([
-      readChanges(tx, since, horizon, touched),
+      readChanges(tx, since, horizon, request.userId, touched),
       request.userId === null
         ? []
         : tx<VoteRecord[]>`
@@ -76,7 +76,7 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
 export async function pullShared(sql: Sql, since: number): Promise<LiveMessage> {
   return sql.begin("isolation level repeatable read read only", async (tx) => {
     const { epoch, horizon } = await position(tx)
-    return { epoch, ...(await readChanges(tx, Math.min(since, horizon), horizon, [])) }
+    return { epoch, ...(await readChanges(tx, Math.min(since, horizon), horizon, null, [])) }
   })
 }
 
@@ -87,7 +87,13 @@ async function position(tx: Transaction): Promise<{ epoch: string; horizon: numb
   return { epoch: row!.epoch, horizon: Number(row!.horizon) }
 }
 
-async function readChanges(tx: Transaction, since: number, horizon: number, touched: string[]): Promise<Changes> {
+async function readChanges(
+  tx: Transaction,
+  since: number,
+  horizon: number,
+  userId: string | null,
+  touched: string[],
+): Promise<Changes> {
   const from = String(since)
   const [topics, questions, stats] = await Promise.all([
     tx<TopicRecord[]>`
@@ -98,11 +104,13 @@ async function readChanges(tx: Transaction, since: number, horizon: number, touc
              floor(extract(epoch from created_at) * 1000)::float8 as "createdAt"
       from questions where changed_xid >= ${from}::xid8 order by id`,
     // A question that has just become visible needs its tallies too, however old they are.
+    // One that is waiting for approval is only there for whoever asked it.
     tx<StatsRecord[]>`
       select s.question_id as id, s.agree, s.pass, s.disagree, s.heat, s.rev
       from question_stats s join questions q on q.id = s.question_id
       where (q.status = 'live' and (s.changed_xid >= ${from}::xid8 or q.changed_xid >= ${from}::xid8))
-         or s.question_id = any(${touched}::text[])`,
+         or (s.question_id = any(${touched}::text[])
+             and (q.status = 'live' or q.status = 'review' and q.author_id = ${userId}::bigint))`,
   ])
   const everything = since === 0
   return {

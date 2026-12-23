@@ -22,7 +22,7 @@ const vote = z.tuple([
 const question = z.object({
   // The prefix keeps made-up ids clear of the starter questions'.
   id: z.string().regex(/^u_[A-Za-z0-9]{12,32}$/),
-  topicId: z.string().max(40),
+  topicId: z.string().regex(/^[\w-]{1,40}$/),
   body: z.string().max(1000),
   createdAt: time,
 })
@@ -83,7 +83,9 @@ export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): P
       ${rows.map((r) => r[1])}::smallint[],
       ${rows.map((r) => r[2])}::float8[]
     ) as v (question_id, choice, at)
-    join questions q on q.id = v.question_id and q.status <> 'hidden'
+    join questions q on q.id = v.question_id
+      -- Until a question is approved, it is only there for whoever asked it.
+      and (q.status = 'live' or q.status = 'review' and q.author_id = ${userId}::bigint)
     -- Everybody takes locks in the same order, so two busy batches never wait on each other.
     order by q.id
     on conflict (user_id, question_id) do update
@@ -124,11 +126,14 @@ async function addQuestion(
     select status from questions where id = ${id} and author_id = ${userId}::bigint`
   if (mine) return mine.status === "hidden" ? { id, status: "rejected" } : { id, status: mine.status }
 
-  const [check] = await sql<{ topic: boolean; asked: number }[]>`
+  const [check] = await sql<{ topic: boolean; removed: boolean; asked: number }[]>`
     select exists (select from topics where id = ${topicId} and not hidden) as topic,
+           exists (select from questions where status = 'hidden' and fingerprint = fingerprint(${body})) as removed,
            (select count(*)::int from questions
             where author_id = ${userId}::bigint and created_at > now() - interval '1 day') as asked`
   if (!check!.topic) return { id, status: "rejected", problem: "topic" }
+  // What the owner has taken down does not come back because somebody asks it again.
+  if (check!.removed) return { id, status: "rejected" }
   if (check!.asked >= ASKS_PER_DAY || !allow()) return { id, status: "rejected", problem: "limit" }
 
   const status = review ? "review" : "live"

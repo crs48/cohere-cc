@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
+import { network } from "../server/ratelimit.ts"
 import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
@@ -237,11 +238,42 @@ describe("asking questions", () => {
     assert.equal(await problem("Hm?"), "short")
     assert.equal(await problem("x".repeat(141)), "long")
     assert.equal(await problem("Is https://example.com/ any good?"), "link")
-    assert.equal(await problem("Is example.com any good to visit?"), "link")
+    for (const address of ["example.com", "Example.AI", "example.de/x", "ex\u00adample.co.uk", "example.museum"]) {
+      assert.equal(await problem(`Is ${address} any good to visit?`), "link", address)
+    }
+    for (const invisible of ["\u3164", "\u2800", "\uffa0", "\u{e0041}", "\u200d", "\u00ad"]) {
+      assert.equal(await problem(`Hm?${invisible.repeat(20)}`), "short", "characters that show nothing do not count")
+    }
+    assert.equal(await problem("😀".repeat(20)), "short", "there are no words in it")
     assert.equal(await problem("Does this have a real topic?", "nowhere"), "topic")
     assert.equal(await problem("Is this one asked twice?"), undefined)
     assert.equal(await problem("is this ONE asked, twice"), "duplicate")
-    assert.equal(await problem("😀".repeat(140)), undefined, "an emoji is one character, as Postgres counts")
+    assert.equal(await problem("Is this\u200d one as\u200bked\ufe0f twice?"), "duplicate", "whatever is hidden in it")
+    assert.equal(await problem(`Smile ${"😀".repeat(134)}`), undefined, "an emoji is one character, as Postgres counts")
+    for (const fine of [
+      "Should schools teach Node.js at 8.30 a.m. or later, e.g. at 9?",
+      "Är t.ex. katter smartare än hundar?",
+    ]) {
+      assert.equal(await problem(fine), undefined, fine)
+    }
+  })
+
+  test("towers of accents are cut short, and what alphabets need stays", async () => {
+    const ann = person(server.app)
+    const tower = newQuestion(`Is z${"\u0335".repeat(60)} a letter?`)
+    const persian = newQuestion("آیا کتاب\u200cها مهم هستند؟ 👩\u200d👩\u200d👧")
+    const { questions } = await ann.push([], [tower, persian])
+    const bodyOf = (id: string) => questions.find((q) => q.id === id)?.body
+    assert.equal(bodyOf(tower.id), `Is z${"\u0335".repeat(4)} a letter?`)
+    assert.equal(bodyOf(persian.id), persian.body)
+  })
+
+  test("what has been taken down stays down", async () => {
+    const first = newQuestion("Should this be taken down?")
+    await person(server.app).push([], [first])
+    await server.sql`update questions set status = 'hidden' where id = ${first.id}`
+    const again = await person(server.app).push([], [newQuestion("SHOULD this be taken down")])
+    assert.deepEqual({ ...again.asked[0], id: "" }, { id: "", status: "rejected" })
   })
 
   test("nobody can take over somebody else's question", async () => {
@@ -278,9 +310,14 @@ describe("asking questions", () => {
     const response = await ann.push([[question.id, 1, Date.now()]], [question])
     assert.deepEqual(response.asked, [{ id: question.id, status: "review" }])
     assert.deepEqual(statsFor(response, question.id)?.slice(1, 4), [1, 0, 0])
-    assert.ok(!(await bob.sync()).questions.some((q) => q.id === question.id))
+    const guess = await bob.push({ [question.id]: -1 })
+    assert.ok(!guess.questions.some((q) => q.id === question.id))
+    assert.equal(statsFor(guess, question.id), undefined, "somebody who knows its id learns nothing")
+    assert.equal(voteFor(guess, question.id), undefined, "and cannot answer it")
     await server.sql`update questions set status = 'live' where id = ${question.id}`
-    assert.ok((await bob.sync()).questions.some((q) => q.id === question.id))
+    const approved = await bob.sync()
+    assert.ok(approved.questions.some((q) => q.id === question.id))
+    assert.deepEqual(statsFor(approved, question.id)?.slice(1, 4), [1, 0, 0])
   })
 })
 
@@ -436,5 +473,12 @@ describe("requests that should not work", () => {
     const statuses = await Promise.all(Array.from({ length: 700 }, () => push("198.51.100.2").then((r) => r.status)))
     assert.ok(statuses.filter((s) => s === 429).length >= 50)
     assert.equal((await push("198.51.100.3")).status, 400)
+  })
+
+  test("one network is one caller, however many addresses it has", () => {
+    assert.equal(network("203.0.113.7"), "203.0.113.7")
+    assert.equal(network("::ffff:203.0.113.7"), "203.0.113.7")
+    assert.equal(network("2001:db8:0:1::1"), network("2001:DB8:0:1:9:8:7:6"))
+    assert.notEqual(network("2001:db8:0:1::1"), network("2001:db8:0:2::1"))
   })
 })

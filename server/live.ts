@@ -8,10 +8,12 @@ const HEARTBEAT_MS = 25_000
 /** A browser this many bytes behind is cut off. It reconnects and catches up in one go. */
 const MAX_BACKLOG = 1_000_000
 const MAX_CLIENTS = 5_000
+/** Room for a conference behind a single address, while nobody can take every place alone. */
+const MAX_PER_CALLER = 500
 
 export interface Live {
-  /** Server-sent events for one browser, or null if the server is full. */
-  connect(): ReadableStream<Uint8Array> | null
+  /** Server-sent events for one browser, or null if there is no more room. */
+  connect(caller: string): ReadableStream<Uint8Array> | null
   /** Counts up whenever anything everybody can see has changed. */
   readonly version: number
   /** How many browsers are listening. */
@@ -25,7 +27,7 @@ export interface Live {
  */
 export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): Promise<Live> {
   const encoder = new TextEncoder()
-  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
+  const clients = new Map<ReadableStreamDefaultController<Uint8Array>, string>()
   let { epoch, cursor } = await pullShared(sql, Number.MAX_SAFE_INTEGER)
   let version = 1
   let timer: NodeJS.Timeout | undefined
@@ -33,7 +35,8 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
   let again = false
   let closed = false
 
-  function schedule(delay = options.gatherMs ?? GATHER_MS): void {
+  // The more people are listening, the longer it gathers, so that a crowd costs little more than a few.
+  function schedule(delay = Math.max(options.gatherMs ?? GATHER_MS, clients.size)): void {
     if (closed) return
     if (reading) again = true
     else timer ??= setTimeout(read, delay)
@@ -64,7 +67,7 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
 
   function broadcast(text: string): void {
     const bytes = encoder.encode(text)
-    for (const client of clients) send(client, bytes)
+    for (const client of clients.keys()) send(client, bytes)
   }
 
   function send(client: ReadableStreamDefaultController<Uint8Array>, bytes: Uint8Array): void {
@@ -97,14 +100,15 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
     get size() {
       return clients.size
     },
-    connect() {
+    connect(caller) {
       if (closed || clients.size >= MAX_CLIENTS) return null
+      if ([...clients.values()].filter((each) => each === caller).length >= MAX_PER_CALLER) return null
       let self: ReadableStreamDefaultController<Uint8Array>
       return new ReadableStream<Uint8Array>(
         {
           start(controller) {
             self = controller
-            clients.add(controller)
+            clients.set(controller, caller)
             controller.enqueue(encoder.encode("event: beat\ndata: 1\n\n"))
           },
           cancel() {
@@ -118,7 +122,7 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
       closed = true
       clearTimeout(timer)
       clearInterval(heartbeat)
-      for (const client of clients) drop(client)
+      for (const client of clients.keys()) drop(client)
       await subscription.unlisten().catch(() => {})
     },
   }

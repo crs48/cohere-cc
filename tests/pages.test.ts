@@ -4,8 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { brotliDecompressSync } from "node:zlib"
+import { connect } from "../server/db.ts"
 import type { SyncResponse } from "../shared/protocol.ts"
-import { addQuestions, newQuestion, person, startServer, type TestServer } from "./helpers.ts"
+import { addQuestions, newKey, newQuestion, person, startServer, type TestServer } from "./helpers.ts"
 
 let server: TestServer
 let app: TestServer["app"]
@@ -89,14 +90,18 @@ test("link previews point to the address the visitor used, whatever others use",
 })
 
 test("unknown addresses are a 404 that still opens the app", async () => {
-  for (const path of ["/q/nope", "/t/nope", "/wp-login.php", "/a/b/c"]) {
+  for (const path of ["/q/nope", "/t/nope", "/q/%00", "/t/%E0%A4%A", "/wp-login.php", "/a/b/c"]) {
     const response = await app.request(path)
     assert.equal(response.status, 404, path)
-    assert.match(await response.text(), /<div id="root">/)
+    const html = await response.text()
+    assert.match(html, /<div id="root">/)
+    assert.equal(snapshotIn(html), null, "robots that try every address get a small page")
   }
-  const missing = await app.request("/assets/gone.js")
-  assert.equal(missing.status, 404)
-  assert.ok(!(await missing.text()).includes("<html"), "never answer a script request with a page")
+  assert.equal((await app.request("/assets/gone.css")).status, 404)
+  const old = await app.request("/assets/gone.js")
+  assert.match(old.headers.get("content-type")!, /javascript/)
+  assert.equal(old.headers.get("cache-control"), "no-store")
+  assert.match(await old.text(), /location\.reload\(\)/, "a page from before an update fetches itself again")
   assert.equal((await app.request("/api/nope", { headers: { "x-cohere-protocol": "1" } })).status, 404)
 })
 
@@ -113,12 +118,38 @@ test("compression and caching", async () => {
   assert.equal((await app.request("/index.html")).headers.get("location"), "/")
 })
 
+test("in a rush everybody gets a page, if not always with the questions in it", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "rush")) as [string]
+  const busy = server.another({ site: directory, behindProxy: true })
+  const visit = async (ip: string) => {
+    const response = await busy.request(`/q/${id}`, { headers: { "x-real-ip": ip } })
+    assert.equal(response.status, 200)
+    return snapshotIn(await response.text()) !== null
+  }
+  const visits = await Promise.all(Array.from({ length: 700 }, () => visit("198.51.100.4")))
+  const complete = visits.filter(Boolean).length
+  assert.ok(complete >= 600 && complete < 700, `${complete} of 700 pages with questions in them`)
+  assert.equal(await visit("198.51.100.5"), true, "others do not notice")
+})
+
 test("the offline shell has no data in it", async () => {
   const html = await (await app.request("/shell")).text()
   assert.equal(snapshotIn(html), null)
   assert.match(html, /<div id="root">/)
 })
 
-test("the health check answers", async () => {
-  assert.equal(await (await app.request("/healthz")).text(), "ok")
+test("without the database there is still a page, for whoever comes from wherever", async () => {
+  const lost = connect("postgres://nobody@127.0.0.1:1/nothing")
+  const alone = server.another({ site: directory, sql: lost })
+  for (const path of ["/", "/topics", "/t/topic-a", "/q/some-question"]) {
+    for (const cookie of ["", `cohere_key=${newKey()}`]) {
+      const response = await alone.request(path, { headers: { cookie } })
+      assert.equal(response.status, 200, path)
+      const html = await response.text()
+      assert.match(html, /<div id="root">/)
+      assert.equal(snapshotIn(html), null)
+    }
+  }
+  assert.equal((await alone.request("/healthz")).status, 200, "a restart would not bring the database back")
+  await lost.end()
 })
