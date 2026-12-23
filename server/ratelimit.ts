@@ -1,0 +1,30 @@
+/**
+ * A token bucket for each caller: `burst` at once, then `perSecond` after that.
+ * Kept in memory, so each server counts for itself. That is enough to blunt abuse.
+ */
+export function rateLimit({ burst, perSecond }: { burst: number; perSecond: number }, now: () => number = Date.now) {
+  const buckets = new Map<string, { tokens: number; at: number }>()
+  const level = (bucket: { tokens: number; at: number }) =>
+    Math.min(burst, bucket.tokens + ((now() - bucket.at) / 1000) * perSecond)
+
+  return {
+    /** True if the caller may go ahead. */
+    take(caller: string, cost = 1): boolean {
+      if (buckets.size > 10_000) {
+        for (const [key, bucket] of buckets) if (level(bucket) >= burst) buckets.delete(key)
+      }
+      const tokens = level(buckets.get(caller) ?? { tokens: burst, at: now() })
+      const allowed = tokens >= cost
+      buckets.set(caller, { tokens: allowed ? tokens - cost : tokens, at: now() })
+      return allowed
+    },
+  }
+}
+
+/** One IPv6 customer gets a whole /64 of addresses, so count them as one caller. */
+export function network(ip: string): string {
+  if (!ip.includes(":")) return ip
+  if (ip.toLowerCase().startsWith("::ffff:") && ip.includes(".")) return ip.slice(7)
+  const groups = (ip.split("::")[0] ?? "").split(":").filter(Boolean)
+  return [...groups, "0", "0", "0", "0"].slice(0, 4).join(":").toLowerCase()
+}

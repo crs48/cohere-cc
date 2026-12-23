@@ -1,0 +1,194 @@
+import { type DBSchema, type IDBPDatabase, openDB } from "idb"
+import type { Question, StatsRow, Topic } from "../../shared/protocol.ts"
+import type { Asked, Meta, Patch, Saved, Vote } from "./store.ts"
+
+interface Schema extends DBSchema {
+  topics: { key: string; value: Topic }
+  questions: { key: string; value: Question }
+  stats: { key: string; value: StatsRow }
+  votes: { key: string; value: Vote }
+  asked: { key: string; value: Asked }
+  /** "sync" holds the cursors, "key" holds this browser's identity. */
+  meta: { key: string; value: Meta | string }
+}
+const STORES = ["topics", "questions", "stats", "votes", "asked", "meta"] as const
+
+/**
+ * The copy of everything that this browser keeps in IndexedDB, so that the next visit
+ * starts at once, even with no connection.
+ *
+ * Several tabs may write to it. Each write is one transaction that never replaces something
+ * newer with something older, so whichever tab wrote last, the copy is sound.
+ *
+ * If the browser will not let us store anything, the app carries on without it.
+ */
+export class Local {
+  readonly #name: string
+  #database: Promise<IDBPDatabase<Schema>> | undefined
+
+  constructor(name = "cohere") {
+    this.#name = name
+  }
+
+  #open(): Promise<IDBPDatabase<Schema>> {
+    const forget = () => {
+      this.#database = undefined
+    }
+    this.#database ??= openDB<Schema>(this.#name, 1, {
+      upgrade(database) {
+        for (const store of STORES) database.createObjectStore(store)
+      },
+      // A newer version of the app in another tab wants to upgrade. Get out of its way.
+      blocking(_current, _blocked, event) {
+        ;(event.target as IDBDatabase).close()
+        forget()
+      },
+      terminated: forget,
+    }).catch((error) => {
+      forget()
+      throw error
+    })
+    return this.#database
+  }
+
+  /** Safari sometimes drops the connection to its storage. Opening it again is enough. */
+  async #attempt<T>(work: (database: IDBPDatabase<Schema>) => Promise<T>): Promise<T | null> {
+    for (const last of [false, true]) {
+      let database: IDBPDatabase<Schema> | undefined
+      try {
+        database = await this.#open()
+        return await work(database)
+      } catch (error) {
+        database?.close()
+        this.#database = undefined
+        if (last) console.warn("Could not use this browser's storage:", error)
+      }
+    }
+    return null
+  }
+
+  /** What was saved last time, or null if the browser will not say. */
+  async load(): Promise<Saved | null> {
+    return this.#attempt(async (database) => {
+      const tx = database.transaction(STORES)
+      const [topics, questions, stats, votes, asked, meta, key] = await Promise.all([
+        tx.objectStore("topics").getAll(),
+        tx.objectStore("questions").getAll(),
+        tx.objectStore("stats").getAll(),
+        tx.objectStore("votes").getAll(),
+        tx.objectStore("asked").getAll(),
+        tx.objectStore("meta").get("sync"),
+        tx.objectStore("meta").get("key"),
+      ])
+      return {
+        topics,
+        questions,
+        stats,
+        votes,
+        asked,
+        meta: (meta as Meta | undefined) ?? null,
+        key: (key as string | undefined) ?? null,
+      }
+    })
+  }
+
+  /**
+   * Save something you just did. The whole write is handed to the browser at once, so it
+   * goes through even if the page is closed a moment later.
+   */
+  async saveOwn({ votes, asked }: Patch): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(["votes", "asked"], "readwrite")
+      for (const vote of votes) void tx.objectStore("votes").put(vote, vote.questionId)
+      for (const item of asked) void tx.objectStore("asked").put(item, item.question.id)
+      tx.commit()
+      await tx.done
+    })
+  }
+
+  /** Save what came from the server. IndexedDB runs writes in the order they were asked for. */
+  async save(patch: Patch): Promise<void> {
+    await this.#attempt((database) => writePatch(database, patch))
+  }
+
+  /** This browser's identity, made up the first time it is needed. Every tab gets the same one. */
+  async identity(): Promise<string | null> {
+    return this.#attempt(async (database) => {
+      const tx = database.transaction("meta", "readwrite")
+      let key = (await tx.store.get("key")) as string | undefined
+      if (!key) {
+        key = randomKey()
+        await tx.store.put(key, "key")
+      }
+      await tx.done
+      return key
+    })
+  }
+
+  async clear(): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(STORES, "readwrite")
+      await Promise.all([...STORES.map((store) => tx.objectStore(store).clear()), tx.done])
+    })
+  }
+}
+
+async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise<void> {
+  const tx = database.transaction(STORES, "readwrite")
+  const topics = tx.objectStore("topics")
+  const questions = tx.objectStore("questions")
+  const stats = tx.objectStore("stats")
+  const votes = tx.objectStore("votes")
+  const asked = tx.objectStore("asked")
+  const meta = tx.objectStore("meta")
+  const work: Promise<unknown>[] = []
+
+  const saved = (await meta.get("sync")) as Meta | undefined
+  if (patch.replace) {
+    work.push(topics.clear(), questions.clear(), stats.clear())
+    for (const topic of patch.topics) work.push(topics.put(topic, topic.id))
+    for (const question of patch.questions) work.push(questions.put(question, question.id))
+    for (const row of patch.stats) work.push(stats.put(row, row[0]))
+    work.push(meta.put(patch.meta, "sync"))
+  } else if (saved?.epoch === patch.meta.epoch) {
+    // (With another epoch, a different tab has started over, and changes to the old copy are of no use.)
+    const { cursor, votesCursor } = patch.meta
+    if (cursor >= saved.cursor) {
+      for (const topic of patch.topics) work.push(topics.put(topic, topic.id))
+      for (const question of patch.questions) work.push(questions.put(question, question.id))
+      for (const id of patch.removedTopics) work.push(topics.delete(id))
+      for (const id of patch.removedQuestions) work.push(questions.delete(id))
+    }
+    for (const row of patch.stats) {
+      work.push(stats.get(row[0]).then((old) => (old && old[5] > row[5] ? undefined : stats.put(row, row[0]))))
+    }
+    // A cursor promises that nothing before it is missing. If an earlier write failed, leave
+    // it where it is, and the next visit will ask for everything since then.
+    if (patch.from <= saved.cursor) {
+      const furthest = {
+        epoch: saved.epoch,
+        cursor: Math.max(cursor, saved.cursor),
+        votesCursor: Math.max(votesCursor, saved.votesCursor),
+      }
+      work.push(meta.put(furthest, "sync"))
+    }
+  }
+
+  for (const vote of patch.votes) {
+    const id = vote.questionId
+    work.push(votes.get(id).then((old) => (old && old.at > vote.at ? undefined : votes.put(vote, id))))
+  }
+  for (const id of patch.removedVotes) work.push(votes.delete(id))
+  for (const item of patch.asked) work.push(asked.put(item, item.question.id))
+  for (const id of patch.removedAsked) work.push(asked.delete(id))
+  if (patch.key) work.push(meta.put(patch.key, "key"))
+  await Promise.all([...work, tx.done])
+}
+
+/** 24 random bytes, as text that is safe in a header or a cookie. */
+export function randomKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+}

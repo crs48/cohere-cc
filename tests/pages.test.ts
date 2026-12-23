@@ -1,0 +1,117 @@
+import assert from "node:assert/strict"
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { after, before, test } from "node:test"
+import { brotliDecompressSync } from "node:zlib"
+import type { SyncResponse } from "../shared/protocol.ts"
+import { addQuestions, newQuestion, person, startServer, type TestServer } from "./helpers.ts"
+
+let server: TestServer
+let app: TestServer["app"]
+let directory: string
+const origin = "https://cohere.test"
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), "cohere-site-"))
+  await mkdir(join(directory, "assets"))
+  await writeFile(
+    join(directory, "index.html"),
+    `<!doctype html><html><head><!--meta--><title>Dev</title><!--/meta--></head><body><div id="root"></div><!--snapshot--></body></html>`,
+  )
+  await writeFile(join(directory, "assets", "app-abc123.js"), "console.log(1)")
+  await writeFile(join(directory, "assets", "app-abc123.js.br"), "compressed")
+  await writeFile(join(directory, "sw.js"), "// worker")
+  server = await startServer()
+  app = server.another({ site: { directory, origin } })
+})
+after(() => server.close())
+
+const snapshotIn = (html: string): SyncResponse | null => {
+  const match = html.match(/<script type="application\/json" id="snapshot">(.*?)<\/script>/s)
+  return match ? JSON.parse(match[1]!) : null
+}
+
+test("a first visit carries the questions with it", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "page")) as [string]
+  const response = await app.request("/")
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("cache-control"), "private, no-cache")
+  assert.match(response.headers.get("content-security-policy")!, /default-src 'self'.*frame-ancestors 'none'/)
+  const html = await response.text()
+  assert.match(html, /<title>Cohere<\/title>/)
+  assert.ok(!html.includes("<!--"))
+  const snapshot = snapshotIn(html)!
+  assert.equal(snapshot.reset, true)
+  assert.equal(snapshot.key, null)
+  assert.ok(snapshot.questions.some((q) => q.id === id))
+})
+
+test("somebody we know gets their own answers, and nobody else does", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "mine")) as [string]
+  const ann = person(server.app)
+  await ann.push({ [id]: 1 })
+  const html = await (await app.request("/", { headers: { cookie: `cohere_key=${ann.state.key}` } })).text()
+  assert.deepEqual(
+    snapshotIn(html)!.votes.map((v) => v.slice(0, 2)),
+    [[id, 1]],
+  )
+  assert.ok(!html.includes(ann.state.key!), "the key itself is not in the page")
+  assert.deepEqual(snapshotIn(await (await app.request("/")).text())!.votes, [])
+})
+
+test("what people write cannot break out of the page", async () => {
+  const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot-->`
+  const question = newQuestion(nasty)
+  await person(server.app).push([], [question])
+  const fresh = server.another({ site: { directory, origin } })
+  const html = await (await fresh.request(`/q/${question.id}`)).text()
+  assert.equal(html.match(/<script/g)?.length, 1)
+  assert.equal(html.match(/<\/script/g)?.length, 1)
+  assert.ok(!html.includes("<script>alert"))
+  assert.match(html, /<meta property="og:title" content="&#60;\/script&#62;/)
+  assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty))
+})
+
+test("link previews name the question or the topic", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "og")) as [string]
+  const question = await (await app.request(`/q/${id}`)).text()
+  assert.match(question, /<meta property="og:title" content="Is this og-001 a question\?">/)
+  assert.match(question, new RegExp(`<meta property="og:url" content="https://cohere\\.test/q/${id}">`))
+  assert.match(question, /<meta property="og:image" content="https:\/\/cohere\.test\/og\.png">/)
+  assert.match(await (await app.request("/t/topic-a")).text(), /<title>Topic A · Cohere<\/title>/)
+})
+
+test("unknown addresses are a 404 that still opens the app", async () => {
+  for (const path of ["/q/nope", "/t/nope", "/wp-login.php", "/a/b/c"]) {
+    const response = await app.request(path)
+    assert.equal(response.status, 404, path)
+    assert.match(await response.text(), /<div id="root">/)
+  }
+  const missing = await app.request("/assets/gone.js")
+  assert.equal(missing.status, 404)
+  assert.ok(!(await missing.text()).includes("<html"), "never answer a script request with a page")
+  assert.equal((await app.request("/api/nope", { headers: { "x-cohere-protocol": "1" } })).status, 404)
+})
+
+test("compression and caching", async () => {
+  const home = await app.request("/", { headers: { "accept-encoding": "gzip, deflate, br" } })
+  assert.equal(home.headers.get("content-encoding"), "br")
+  assert.ok(snapshotIn(brotliDecompressSync(Buffer.from(await home.arrayBuffer())).toString()))
+
+  const script = await app.request("/assets/app-abc123.js", { headers: { "accept-encoding": "br" } })
+  assert.equal(script.headers.get("content-encoding"), "br")
+  assert.equal(script.headers.get("cache-control"), "public, max-age=31536000, immutable")
+  assert.match(script.headers.get("content-type")!, /javascript/)
+  assert.equal((await app.request("/sw.js")).headers.get("cache-control"), "no-cache")
+  assert.equal((await app.request("/index.html")).headers.get("location"), "/")
+})
+
+test("the offline shell has no data in it", async () => {
+  const html = await (await app.request("/shell")).text()
+  assert.equal(snapshotIn(html), null)
+  assert.match(html, /<div id="root">/)
+})
+
+test("the health check answers", async () => {
+  assert.equal(await (await app.request("/healthz")).text(), "ok")
+})

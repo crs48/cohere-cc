@@ -1,0 +1,2426 @@
+[
+  {
+    "id": "ai",
+    "name": "Artificial intelligence",
+    "description": "Smart machines and the place we want them to have in our lives",
+    "topics": [
+      {
+        "id": "ai-governance",
+        "name": "AI governance",
+        "description": "Who makes the rules for AI and who answers when things go wrong",
+        "questions": [
+          {
+            "id": "ai-governance-1",
+            "body": "Any picture or video made by AI should carry a clear label."
+          },
+          {
+            "id": "ai-governance-2",
+            "body": "Strict AI rules hold a country back."
+          },
+          {
+            "id": "ai-governance-3",
+            "body": "When someone does harm with an AI, the people who built it share the blame."
+          },
+          {
+            "id": "ai-governance-4",
+            "body": "An AI could write fairer laws than politicians do."
+          },
+          {
+            "id": "ai-governance-5",
+            "body": "If an AI turns you down for a loan, a real person should tell you why."
+          },
+          {
+            "id": "ai-governance-6",
+            "body": "I trust companies more than governments to make wise choices about AI."
+          },
+          {
+            "id": "ai-governance-7",
+            "body": "The whole world should live by one shared set of AI rules."
+          },
+          {
+            "id": "ai-governance-8",
+            "body": "Police should be allowed to scan crowds with AI to find wanted people."
+          }
+        ]
+      },
+      {
+        "id": "ai-safety",
+        "name": "AI safety",
+        "description": "How much risk to take with AI, how fast to go and who stays in control",
+        "questions": [
+          {
+            "id": "ai-safety-1",
+            "body": "Every powerful AI should have an off switch that a person controls."
+          },
+          {
+            "id": "ai-safety-2",
+            "body": "The idea of AI taking over the world belongs in the movies."
+          },
+          {
+            "id": "ai-safety-3",
+            "body": "Building a machine smarter than every human would be a mistake."
+          },
+          {
+            "id": "ai-safety-4",
+            "body": "I would happily fly in a plane with an AI as the only pilot."
+          },
+          {
+            "id": "ai-safety-5",
+            "body": "The choice to fire a weapon should be made by a person, not a machine."
+          },
+          {
+            "id": "ai-safety-6",
+            "body": "Moving fast with AI is worth the risk if it brings new cures sooner."
+          },
+          {
+            "id": "ai-safety-7",
+            "body": "If I could un-invent AI with the push of a button, I would."
+          },
+          {
+            "id": "ai-safety-8",
+            "body": "An AI should be allowed to lie if the lie keeps someone safe."
+          }
+        ]
+      },
+      {
+        "id": "ai-jobs",
+        "name": "AI and jobs",
+        "description": "What happens to work, pay and purpose when machines can do more",
+        "questions": [
+          {
+            "id": "ai-jobs-1",
+            "body": "I would pick a fair AI boss over a moody human one."
+          },
+          {
+            "id": "ai-jobs-2",
+            "body": "Some jobs should be saved for humans even if AI does them better."
+          },
+          {
+            "id": "ai-jobs-3",
+            "body": "Businesses should be free to use AI instead of hiring people."
+          },
+          {
+            "id": "ai-jobs-4",
+            "body": "A company that replaces workers with AI should help them find new jobs."
+          },
+          {
+            "id": "ai-jobs-5",
+            "body": "Most workers will adapt to AI without much trouble."
+          },
+          {
+            "id": "ai-jobs-6",
+            "body": "If AI saves you an hour at work, you should get that hour off."
+          },
+          {
+            "id": "ai-jobs-7",
+            "body": "Handing your boss work that AI wrote is fine as long as it is good."
+          },
+          {
+            "id": "ai-jobs-8",
+            "body": "Life would feel empty if AI did all the work for us."
+          }
+        ]
+      },
+      {
+        "id": "ai-creativity",
+        "name": "AI and creativity",
+        "description": "Art, music and stories in a world where machines can make them too",
+        "questions": [
+          {
+            "id": "ai-creativity-1",
+            "body": "If people can learn from an artist’s work for free, AI can too."
+          },
+          {
+            "id": "ai-creativity-2",
+            "body": "A love letter still counts if AI helped you write it."
+          },
+          {
+            "id": "ai-creativity-3",
+            "body": "Only a living being can make real art."
+          },
+          {
+            "id": "ai-creativity-4",
+            "body": "Telling an AI what to draw is a creative skill of its own."
+          },
+          {
+            "id": "ai-creativity-5",
+            "body": "The hard work behind a painting is part of what makes it beautiful."
+          },
+          {
+            "id": "ai-creativity-6",
+            "body": "It is fine to use AI to make new songs in a dead singer’s voice."
+          },
+          {
+            "id": "ai-creativity-7",
+            "body": "I would feel tricked if I learned that AI wrote my favorite story."
+          },
+          {
+            "id": "ai-creativity-8",
+            "body": "AI will bring out the artist in people who think they have no talent."
+          }
+        ]
+      },
+      {
+        "id": "ai-companions",
+        "name": "AI companions",
+        "description": "AI as a friend, tutor, listener or helper in everyday life",
+        "questions": [
+          {
+            "id": "ai-companions-1",
+            "body": "An AI should have to admit it is an AI when you ask."
+          },
+          {
+            "id": "ai-companions-2",
+            "body": "Loving an AI can be as real as loving a person."
+          },
+          {
+            "id": "ai-companions-3",
+            "body": "AI friends will leave people lonelier in the end."
+          },
+          {
+            "id": "ai-companions-4",
+            "body": "Most kids would learn more from an AI tutor than from a classroom."
+          },
+          {
+            "id": "ai-companions-5",
+            "body": "I would feel sad to delete an AI that I had talked to for years."
+          },
+          {
+            "id": "ai-companions-6",
+            "body": "Flirting with an AI when you have a partner is a kind of cheating."
+          },
+          {
+            "id": "ai-companions-7",
+            "body": "I would rather share an embarrassing worry with an AI than with a friend."
+          },
+          {
+            "id": "ai-companions-8",
+            "body": "Young children should be kept away from AI friends."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "climate",
+    "name": "Climate and nature",
+    "description": "How we live with the natural world, from power and food to wild places",
+    "topics": [
+      {
+        "id": "climate-action",
+        "name": "Climate action",
+        "description": "How to respond to a changing climate, who should act and who should pay",
+        "questions": [
+          {
+            "id": "climate-action-1",
+            "body": "Companies should pay for the pollution they put into the air."
+          },
+          {
+            "id": "climate-action-2",
+            "body": "New inventions will help the climate more than changing our habits will."
+          },
+          {
+            "id": "climate-action-3",
+            "body": "Blocking a road is a fair way to protest for the climate."
+          },
+          {
+            "id": "climate-action-4",
+            "body": "Scaring people about the climate does more harm than good."
+          },
+          {
+            "id": "climate-action-5",
+            "body": "Rich countries should pay for climate damage in poorer ones."
+          },
+          {
+            "id": "climate-action-6",
+            "body": "When jobs and the climate clash, jobs should come first."
+          },
+          {
+            "id": "climate-action-7",
+            "body": "If we could safely dim the sun to cool the planet, we should."
+          },
+          {
+            "id": "climate-action-8",
+            "body": "Everyone should plant at least one tree in their lifetime."
+          }
+        ]
+      },
+      {
+        "id": "energy",
+        "name": "Energy",
+        "description": "Where our power comes from, what it costs and how much we use",
+        "questions": [
+          {
+            "id": "energy-1",
+            "body": "Wind turbines on a hillside are a beautiful sight."
+          },
+          {
+            "id": "energy-2",
+            "body": "Keeping electricity cheap matters more than how it is made."
+          },
+          {
+            "id": "energy-3",
+            "body": "Every new building should have solar panels on its roof."
+          },
+          {
+            "id": "energy-4",
+            "body": "Living next door to a nuclear power plant would be fine with me."
+          },
+          {
+            "id": "energy-5",
+            "body": "People who lose jobs in coal and oil deserve help starting over."
+          },
+          {
+            "id": "energy-6",
+            "body": "A better future means using more energy, not less."
+          },
+          {
+            "id": "energy-7",
+            "body": "I would live with a few more blackouts a year to get cleaner energy."
+          },
+          {
+            "id": "energy-8",
+            "body": "A country should make its own energy even when buying it is cheaper."
+          }
+        ]
+      },
+      {
+        "id": "food-farming",
+        "name": "Food and farming",
+        "description": "What we eat, how it is grown and who grows it",
+        "questions": [
+          {
+            "id": "food-farming-1",
+            "body": "Throwing away good food should feel as wrong as littering."
+          },
+          {
+            "id": "food-farming-2",
+            "body": "I would gladly eat meat that was grown in a lab."
+          },
+          {
+            "id": "food-farming-3",
+            "body": "School lunches should skip meat at least one day a week."
+          },
+          {
+            "id": "food-farming-4",
+            "body": "Changing a plant’s genes to grow more food is a good idea."
+          },
+          {
+            "id": "food-farming-5",
+            "body": "Farmers deserve a bigger share of what we pay for food."
+          },
+          {
+            "id": "food-farming-6",
+            "body": "The world needs big modern farms more than small family ones."
+          },
+          {
+            "id": "food-farming-7",
+            "body": "Food grown nearby is worth paying extra for."
+          },
+          {
+            "id": "food-farming-8",
+            "body": "If an animal had a good life, it is okay to eat it."
+          }
+        ]
+      },
+      {
+        "id": "wildlife",
+        "name": "Wildlife and wild places",
+        "description": "Wild animals, wild places and how we share the Earth with them",
+        "questions": [
+          {
+            "id": "wildlife-1",
+            "body": "It matters to me that elephants still roam free somewhere."
+          },
+          {
+            "id": "wildlife-2",
+            "body": "Wiping out every mosquito on Earth would be a good thing."
+          },
+          {
+            "id": "wildlife-3",
+            "body": "Pet cats should be kept indoors to protect wild birds."
+          },
+          {
+            "id": "wildlife-4",
+            "body": "Homes for people should come before homes for wild animals."
+          },
+          {
+            "id": "wildlife-5",
+            "body": "A rare, ugly bug deserves saving as much as a panda does."
+          },
+          {
+            "id": "wildlife-6",
+            "body": "Keeping a wild animal as a pet is fine if you take good care of it."
+          },
+          {
+            "id": "wildlife-7",
+            "body": "Some wild places should be closed to people completely."
+          },
+          {
+            "id": "wildlife-8",
+            "body": "Hunting can be a good way to take care of wild places."
+          }
+        ]
+      },
+      {
+        "id": "getting-around",
+        "name": "Getting around",
+        "description": "Cars, bikes, buses, planes and the streets we all share",
+        "questions": [
+          {
+            "id": "getting-around-1",
+            "body": "City centers are better without cars."
+          },
+          {
+            "id": "getting-around-2",
+            "body": "Honking your horn is rude unless someone is in danger."
+          },
+          {
+            "id": "getting-around-3",
+            "body": "Owning a car gives you a freedom that nothing else can match."
+          },
+          {
+            "id": "getting-around-4",
+            "body": "Our taxes should pay for free buses and trains."
+          },
+          {
+            "id": "getting-around-5",
+            "body": "On a full bus, young people should give their seats to older people."
+          },
+          {
+            "id": "getting-around-6",
+            "body": "Parking should be free, even in the center of a big city."
+          },
+          {
+            "id": "getting-around-7",
+            "body": "Cars should go at walking speed on streets where children play."
+          },
+          {
+            "id": "getting-around-8",
+            "body": "Bike riders should have to pass a road test, just as drivers do."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "democracy",
+    "name": "Democracy and power",
+    "description": "Who holds power, who gets a say, and what keeps it all fair",
+    "topics": [
+      {
+        "id": "voting",
+        "name": "Elections and voting",
+        "description": "How we choose our leaders, and who gets to take part",
+        "questions": [
+          {
+            "id": "voting-1",
+            "body": "Losing an election gracefully shows more character than winning one."
+          },
+          {
+            "id": "voting-2",
+            "body": "Sixteen is old enough to vote on who runs the country."
+          },
+          {
+            "id": "voting-3",
+            "body": "If you know nothing about the candidates, it is better to skip voting."
+          },
+          {
+            "id": "voting-4",
+            "body": "I would vote for someone I dislike if I agreed with their plans."
+          },
+          {
+            "id": "voting-5",
+            "body": "Voting should be required by law for every adult."
+          },
+          {
+            "id": "voting-6",
+            "body": "Everyone should have to show proof of who they are before they vote."
+          },
+          {
+            "id": "voting-7",
+            "body": "One vote among millions is too small to make a real difference."
+          },
+          {
+            "id": "voting-8",
+            "body": "A group of ordinary people picked at random could run a country pretty well."
+          }
+        ]
+      },
+      {
+        "id": "free-speech",
+        "name": "Free speech",
+        "description": "Speaking your mind, online and off, and whether there should be limits",
+        "questions": [
+          {
+            "id": "free-speech-1",
+            "body": "You should be able to criticize your leaders in public without fear."
+          },
+          {
+            "id": "free-speech-2",
+            "body": "Some words are so hurtful that saying them in public should be against the law."
+          },
+          {
+            "id": "free-speech-3",
+            "body": "It should be okay to joke about absolutely anything."
+          },
+          {
+            "id": "free-speech-4",
+            "body": "Burning your own country’s flag should be against the law."
+          },
+          {
+            "id": "free-speech-5",
+            "body": "A school library should keep a book even if some parents find it offensive."
+          },
+          {
+            "id": "free-speech-6",
+            "body": "A good protest has to be at least a little annoying."
+          },
+          {
+            "id": "free-speech-7",
+            "body": "Spreading a harmful lie about someone should be a crime."
+          },
+          {
+            "id": "free-speech-8",
+            "body": "I keep my real opinions to myself more often than I would like."
+          }
+        ]
+      },
+      {
+        "id": "trust-government",
+        "name": "Trust in government",
+        "description": "How much to trust the people in charge, and what earns that trust",
+        "questions": [
+          {
+            "id": "trust-government-1",
+            "body": "Leaders should have to show the public how they earn their money."
+          },
+          {
+            "id": "trust-government-2",
+            "body": "Most people who go into politics truly want to help others."
+          },
+          {
+            "id": "trust-government-3",
+            "body": "Trusting the government too much is more dangerous than trusting it too little."
+          },
+          {
+            "id": "trust-government-4",
+            "body": "I would rather have a boring government than an exciting one."
+          },
+          {
+            "id": "trust-government-5",
+            "body": "Governments should be allowed to keep some secrets from their own citizens."
+          },
+          {
+            "id": "trust-government-6",
+            "body": "Even a much-loved leader should have to step down after a set number of years."
+          },
+          {
+            "id": "trust-government-7",
+            "body": "In a big emergency, I would count on the government to look after me."
+          },
+          {
+            "id": "trust-government-8",
+            "body": "Life usually goes better when the government does less."
+          }
+        ]
+      },
+      {
+        "id": "justice",
+        "name": "Law and justice",
+        "description": "Rules, punishment, second chances, and what feels fair",
+        "questions": [
+          {
+            "id": "justice-1",
+            "body": "Laws should be written so clearly that any teenager could understand them."
+          },
+          {
+            "id": "justice-2",
+            "body": "The main job of a prison should be to help people change."
+          },
+          {
+            "id": "justice-3",
+            "body": "Some crimes are so terrible that whoever commits them should never leave prison."
+          },
+          {
+            "id": "justice-4",
+            "body": "Speeding fines should be bigger for people who earn more money."
+          },
+          {
+            "id": "justice-5",
+            "body": "Letting a guilty person go free is better than punishing an innocent one."
+          },
+          {
+            "id": "justice-6",
+            "body": "Tougher punishments would make most places safer."
+          },
+          {
+            "id": "justice-7",
+            "body": "Walking across an empty street on a red light is perfectly fine."
+          },
+          {
+            "id": "justice-8",
+            "body": "Victims should have a say in how the person who hurt them is punished."
+          }
+        ]
+      },
+      {
+        "id": "local-decisions",
+        "name": "Local decisions",
+        "description": "Who decides what happens in your town, on your street or next door",
+        "questions": [
+          {
+            "id": "local-decisions-1",
+            "body": "Everyone on a street should hear about big changes before they are decided."
+          },
+          {
+            "id": "local-decisions-2",
+            "body": "A good mayor will sometimes go against what most of the town wants."
+          },
+          {
+            "id": "local-decisions-3",
+            "body": "Neighbors should have the power to stop a new building on their street."
+          },
+          {
+            "id": "local-decisions-4",
+            "body": "A project that helps a whole region should go ahead even if one town says no."
+          },
+          {
+            "id": "local-decisions-5",
+            "body": "Kids should help design the playground in their neighborhood."
+          },
+          {
+            "id": "local-decisions-6",
+            "body": "People who live in a place know better than any expert what it needs."
+          },
+          {
+            "id": "local-decisions-7",
+            "body": "Someone new to a town should have as much say in its future as someone born there."
+          },
+          {
+            "id": "local-decisions-8",
+            "body": "I would happily give up one evening a month to help run my neighborhood."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "economy",
+    "name": "Money and work",
+    "description": "Earning, spending, owning, sharing, and everything else money touches",
+    "topics": [
+      {
+        "id": "housing",
+        "name": "Housing",
+        "description": "Where we live, what it costs, and what makes a place home",
+        "questions": [
+          {
+            "id": "housing-1",
+            "body": "Nobody with a full-time job should have to share a home with strangers."
+          },
+          {
+            "id": "housing-2",
+            "body": "Being a landlord is as honest a way to earn a living as any other."
+          },
+          {
+            "id": "housing-3",
+            "body": "The law should limit how fast rent can go up."
+          },
+          {
+            "id": "housing-4",
+            "body": "A small home in a lively city beats a big house in the quiet countryside."
+          },
+          {
+            "id": "housing-5",
+            "body": "If you own a home, you should be free to rent it out to tourists."
+          },
+          {
+            "id": "housing-6",
+            "body": "I would welcome tall apartment buildings on my street if it made homes cheaper."
+          },
+          {
+            "id": "housing-7",
+            "body": "When a city gets too expensive for you, moving away is the sensible choice."
+          },
+          {
+            "id": "housing-8",
+            "body": "Renting a home for life is just as good as owning one."
+          }
+        ]
+      },
+      {
+        "id": "wealth-tax",
+        "name": "Wealth and tax",
+        "description": "Getting rich, paying taxes, and deciding how much is fair",
+        "questions": [
+          {
+            "id": "wealth-tax-1",
+            "body": "Every taxpayer should get a simple list of what their money paid for."
+          },
+          {
+            "id": "wealth-tax-2",
+            "body": "There should be a limit on how rich one person can get."
+          },
+          {
+            "id": "wealth-tax-3",
+            "body": "Parents should be able to leave everything they own to their children, tax-free."
+          },
+          {
+            "id": "wealth-tax-4",
+            "body": "Becoming very rich would probably change me for the worse."
+          },
+          {
+            "id": "wealth-tax-5",
+            "body": "Rich or poor, everyone should pay the same percentage of their income in taxes."
+          },
+          {
+            "id": "wealth-tax-6",
+            "body": "Lucky people owe something to people who were less lucky."
+          },
+          {
+            "id": "wealth-tax-7",
+            "body": "Most very rich people earned their money fairly."
+          },
+          {
+            "id": "wealth-tax-8",
+            "body": "Cheating on your taxes is the same as stealing from your neighbors."
+          }
+        ]
+      },
+      {
+        "id": "working-life",
+        "name": "Working life",
+        "description": "Jobs, bosses, days off, and what makes work worthwhile",
+        "questions": [
+          {
+            "id": "working-life-1",
+            "body": "Raising children at home is as much real work as any paid job."
+          },
+          {
+            "id": "working-life-2",
+            "body": "Teams do their best work when everyone is in the same room."
+          },
+          {
+            "id": "working-life-3",
+            "body": "I would take a pay cut to work one day less each week."
+          },
+          {
+            "id": "working-life-4",
+            "body": "A boring job with great pay beats a fun job with low pay."
+          },
+          {
+            "id": "working-life-5",
+            "body": "It should be easy to fire someone who keeps doing a bad job."
+          },
+          {
+            "id": "working-life-6",
+            "body": "Bosses should leave workers alone once the workday is over."
+          },
+          {
+            "id": "working-life-7",
+            "body": "Doing more than you are paid to do is a smart way to get ahead."
+          },
+          {
+            "id": "working-life-8",
+            "body": "Workers should get to pick their own boss."
+          }
+        ]
+      },
+      {
+        "id": "safety-net",
+        "name": "Safety nets",
+        "description": "Helping people through hard times, and who should do the helping",
+        "questions": [
+          {
+            "id": "safety-net-1",
+            "body": "No eighty-year-old should have to work just to pay the bills."
+          },
+          {
+            "id": "safety-net-2",
+            "body": "Healthy adults who get government help should do something useful in return."
+          },
+          {
+            "id": "safety-net-3",
+            "body": "Hard times usually come from bad luck rather than bad choices."
+          },
+          {
+            "id": "safety-net-4",
+            "body": "I would rather struggle in silence than ask a friend for money."
+          },
+          {
+            "id": "safety-net-5",
+            "body": "When someone is in trouble, family should step in before the government does."
+          },
+          {
+            "id": "safety-net-6",
+            "body": "Everyone should get enough money to live on, whether or not they work."
+          },
+          {
+            "id": "safety-net-7",
+            "body": "Teaching someone a new skill helps them more than giving them money."
+          },
+          {
+            "id": "safety-net-8",
+            "body": "It is better to help a few cheaters than to turn away one person in real need."
+          }
+        ]
+      },
+      {
+        "id": "business",
+        "name": "Business and markets",
+        "description": "Companies, customers, competition, and what we buy and sell",
+        "questions": [
+          {
+            "id": "business-1",
+            "body": "Store workers should be allowed to turn away rude customers."
+          },
+          {
+            "id": "business-2",
+            "body": "Making a big profit is a sign that a company is doing something useful."
+          },
+          {
+            "id": "business-3",
+            "body": "Huge companies should be split into smaller ones, even if customers like them."
+          },
+          {
+            "id": "business-4",
+            "body": "Bargaining with a seller over the price is actually fun."
+          },
+          {
+            "id": "business-5",
+            "body": "Starting a business is one of the best things you can do for your town."
+          },
+          {
+            "id": "business-6",
+            "body": "Most stores should close one day a week so that everyone can rest."
+          },
+          {
+            "id": "business-7",
+            "body": "The government should let a failing company close, even if many jobs are lost."
+          },
+          {
+            "id": "business-8",
+            "body": "Companies should have to make things that can be repaired."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "technology",
+    "name": "Technology and media",
+    "description": "How screens, data, news and new inventions shape the way we live",
+    "topics": [
+      {
+        "id": "social-media",
+        "name": "Social media",
+        "description": "How we post, scroll, argue and make friends online",
+        "questions": [
+          {
+            "id": "social-media-1",
+            "body": "A friendship that exists only online can be just as real as any other."
+          },
+          {
+            "id": "social-media-2",
+            "body": "Social media would be better if nobody could see how many likes a post gets."
+          },
+          {
+            "id": "social-media-3",
+            "body": "Quietly checking what an ex is up to online is perfectly harmless."
+          },
+          {
+            "id": "social-media-4",
+            "body": "It is easier to be yourself online than in person."
+          },
+          {
+            "id": "social-media-5",
+            "body": "I would be relieved if social media disappeared tomorrow."
+          },
+          {
+            "id": "social-media-6",
+            "body": "It is rude to post a photo of someone without asking them first."
+          },
+          {
+            "id": "social-media-7",
+            "body": "Someone who posts videos for a living has a real job."
+          },
+          {
+            "id": "social-media-8",
+            "body": "Apps should cut you off after an hour of scrolling."
+          }
+        ]
+      },
+      {
+        "id": "privacy",
+        "name": "Privacy",
+        "description": "Who gets to know what about you, online and off",
+        "questions": [
+          {
+            "id": "privacy-1",
+            "body": "My search history knows me better than my best friend does."
+          },
+          {
+            "id": "privacy-2",
+            "body": "Security cameras on every street would make me feel safer."
+          },
+          {
+            "id": "privacy-3",
+            "body": "A company should have to ask before it sells anything it knows about you."
+          },
+          {
+            "id": "privacy-4",
+            "body": "A boss should be free to look up your public posts before hiring you."
+          },
+          {
+            "id": "privacy-5",
+            "body": "I would let my family see where I am at any time, day or night."
+          },
+          {
+            "id": "privacy-6",
+            "body": "Getting free apps in exchange for my personal data is a fair deal."
+          },
+          {
+            "id": "privacy-7",
+            "body": "Famous people deserve just as much privacy as the rest of us."
+          },
+          {
+            "id": "privacy-8",
+            "body": "Private messages should be off limits to the police, even with a judge’s order."
+          }
+        ]
+      },
+      {
+        "id": "kids-screens",
+        "name": "Kids and screens",
+        "description": "Phones, games and growing up with a screen nearby",
+        "questions": [
+          {
+            "id": "kids-screens-1",
+            "body": "Schools should keep phones locked away for the whole day."
+          },
+          {
+            "id": "kids-screens-2",
+            "body": "A good cartoon can teach a child as much as a good book."
+          },
+          {
+            "id": "kids-screens-3",
+            "body": "Adults need screen limits just as much as kids do."
+          },
+          {
+            "id": "kids-screens-4",
+            "body": "A ten-year-old is old enough to have their own phone."
+          },
+          {
+            "id": "kids-screens-5",
+            "body": "The law should keep children under sixteen off social media."
+          },
+          {
+            "id": "kids-screens-6",
+            "body": "It is okay to give a toddler a screen when you need a break."
+          },
+          {
+            "id": "kids-screens-7",
+            "body": "Kids should have to earn their screen time by helping at home."
+          },
+          {
+            "id": "kids-screens-8",
+            "body": "Growing up with the internet is better than growing up without it."
+          }
+        ]
+      },
+      {
+        "id": "news-truth",
+        "name": "News and truth",
+        "description": "What to believe, who to trust and how to stay informed",
+        "questions": [
+          {
+            "id": "news-truth-1",
+            "body": "I am better than most people at spotting a fake news story."
+          },
+          {
+            "id": "news-truth-2",
+            "body": "Most journalists are honestly trying to tell the truth."
+          },
+          {
+            "id": "news-truth-3",
+            "body": "Reporters should keep their own opinions out of the news."
+          },
+          {
+            "id": "news-truth-4",
+            "body": "Governments should be able to take down false stories during an emergency."
+          },
+          {
+            "id": "news-truth-5",
+            "body": "Skipping the news for a month would do most people good."
+          },
+          {
+            "id": "news-truth-6",
+            "body": "Sharing a false story makes you partly to blame, even if you believed it."
+          },
+          {
+            "id": "news-truth-7",
+            "body": "One person with a phone can report a story as well as a big newsroom."
+          },
+          {
+            "id": "news-truth-8",
+            "body": "Everyone should follow at least one news source they often disagree with."
+          }
+        ]
+      },
+      {
+        "id": "frontier-tech",
+        "name": "Frontier technology",
+        "description": "Robots, gene editing, brain implants and cars that drive themselves",
+        "questions": [
+          {
+            "id": "frontier-tech-1",
+            "body": "I would put a chip in my brain if it gave me a perfect memory."
+          },
+          {
+            "id": "frontier-tech-2",
+            "body": "Letting parents pick their baby’s eye color would be a step too far."
+          },
+          {
+            "id": "frontier-tech-3",
+            "body": "Editing a baby’s genes to prevent a deadly disease is the right thing to do."
+          },
+          {
+            "id": "frontier-tech-4",
+            "body": "Humans should still be allowed to drive once self-driving cars are safer."
+          },
+          {
+            "id": "frontier-tech-5",
+            "body": "Kicking a robot is wrong, even if it cannot feel a thing."
+          },
+          {
+            "id": "frontier-tech-6",
+            "body": "Scientists should bring extinct animals back to life if they can."
+          },
+          {
+            "id": "frontier-tech-7",
+            "body": "A discovery that could be turned into a weapon should be kept secret."
+          },
+          {
+            "id": "frontier-tech-8",
+            "body": "If I needed help bathing, I would prefer a robot to a stranger."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "health",
+    "name": "Health",
+    "description": "Looking after our bodies, our minds and each other",
+    "topics": [
+      {
+        "id": "healthcare",
+        "name": "Healthcare",
+        "description": "How we care for the sick and who pays for it",
+        "questions": [
+          {
+            "id": "healthcare-1",
+            "body": "I would pick a kind doctor over a brilliant one."
+          },
+          {
+            "id": "healthcare-2",
+            "body": "Taxes should pay for basic healthcare for everyone."
+          },
+          {
+            "id": "healthcare-3",
+            "body": "People who can pay more should be able to get treated sooner."
+          },
+          {
+            "id": "healthcare-4",
+            "body": "Nobody should lose their home over a hospital bill."
+          },
+          {
+            "id": "healthcare-5",
+            "body": "Vaccines should be a personal choice, even during an outbreak."
+          },
+          {
+            "id": "healthcare-6",
+            "body": "Everyone should be an organ donor unless they say no."
+          },
+          {
+            "id": "healthcare-7",
+            "body": "It is fair to charge smokers more for their healthcare."
+          },
+          {
+            "id": "healthcare-8",
+            "body": "A doctor should tell you the whole truth, however frightening it is."
+          }
+        ]
+      },
+      {
+        "id": "mental-health",
+        "name": "Mental health",
+        "description": "Feelings, hard times and how we get through them",
+        "questions": [
+          {
+            "id": "mental-health-1",
+            "body": "I am harder on myself than I would ever be on a friend."
+          },
+          {
+            "id": "mental-health-2",
+            "body": "A long walk does more for a bad mood than a long talk."
+          },
+          {
+            "id": "mental-health-3",
+            "body": "Everyone could use a therapist at some point in life."
+          },
+          {
+            "id": "mental-health-4",
+            "body": "Some worries are better kept to yourself."
+          },
+          {
+            "id": "mental-health-5",
+            "body": "Taking a sick day for stress is as fair as taking one for the flu."
+          },
+          {
+            "id": "mental-health-6",
+            "body": "A weekend completely alone sounds wonderful to me."
+          },
+          {
+            "id": "mental-health-7",
+            "body": "Hard times make people stronger more often than they break them."
+          },
+          {
+            "id": "mental-health-8",
+            "body": "I would tell my boss if I were struggling with my mental health."
+          }
+        ]
+      },
+      {
+        "id": "drugs-alcohol",
+        "name": "Drugs and alcohol",
+        "description": "What we drink, smoke and take, and what the rules should be",
+        "questions": [
+          {
+            "id": "drugs-alcohol-1",
+            "body": "Needing coffee every morning counts as an addiction."
+          },
+          {
+            "id": "drugs-alcohol-2",
+            "body": "Marijuana should be treated just like alcohol."
+          },
+          {
+            "id": "drugs-alcohol-3",
+            "body": "The world would be a happier place without alcohol."
+          },
+          {
+            "id": "drugs-alcohol-4",
+            "body": "A person caught using drugs should be offered treatment instead of jail."
+          },
+          {
+            "id": "drugs-alcohol-5",
+            "body": "People who sell dangerous drugs deserve long prison sentences."
+          },
+          {
+            "id": "drugs-alcohol-6",
+            "body": "Letting a teenager sip wine at a family dinner is fine."
+          },
+          {
+            "id": "drugs-alcohol-7",
+            "body": "Smoking in a public park should be against the law."
+          },
+          {
+            "id": "drugs-alcohol-8",
+            "body": "Taking the car keys from a friend who has been drinking is worth the argument."
+          }
+        ]
+      },
+      {
+        "id": "aging",
+        "name": "Aging and end of life",
+        "description": "Growing older, caring for each other and saying goodbye",
+        "questions": [
+          {
+            "id": "aging-1",
+            "body": "If I could stay healthy, I would want to live to two hundred."
+          },
+          {
+            "id": "aging-2",
+            "body": "Nobody should be made to retire because of their age."
+          },
+          {
+            "id": "aging-3",
+            "body": "I would want the right to choose my last day if I were dying and in pain."
+          },
+          {
+            "id": "aging-4",
+            "body": "We should listen to older people far more than we do."
+          },
+          {
+            "id": "aging-5",
+            "body": "Drivers over seventy-five should have to retake their driving test."
+          },
+          {
+            "id": "aging-6",
+            "body": "Keeping someone alive as long as possible should be a doctor’s first goal."
+          },
+          {
+            "id": "aging-7",
+            "body": "Falling in love at eighty can be just as exciting as at eighteen."
+          },
+          {
+            "id": "aging-8",
+            "body": "Knowing the exact day I will die would help me live better."
+          }
+        ]
+      },
+      {
+        "id": "healthy-living",
+        "name": "Healthy living",
+        "description": "Food, sleep, exercise and the habits that keep us well",
+        "questions": [
+          {
+            "id": "healthy-living-1",
+            "body": "I would give up dessert for life to gain five extra years."
+          },
+          {
+            "id": "healthy-living-2",
+            "body": "Enjoying your food matters more than eating perfectly."
+          },
+          {
+            "id": "healthy-living-3",
+            "body": "Staying healthy is mostly a matter of willpower."
+          },
+          {
+            "id": "healthy-living-4",
+            "body": "An afternoon nap should be part of every workday."
+          },
+          {
+            "id": "healthy-living-5",
+            "body": "Every restaurant menu should show the calories in each dish."
+          },
+          {
+            "id": "healthy-living-6",
+            "body": "Good friends do more for your health than the gym does."
+          },
+          {
+            "id": "healthy-living-7",
+            "body": "Commenting on someone’s weight is rude, even as a compliment."
+          },
+          {
+            "id": "healthy-living-8",
+            "body": "For a bad cold, I trust home remedies more than medicine from a pharmacy."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "learning",
+    "name": "Learning and growing up",
+    "description": "How we grow up, what we learn and who helps us along the way",
+    "topics": [
+      {
+        "id": "schools",
+        "name": "Schools",
+        "description": "Teachers, homework, lunch and what a good school looks like",
+        "questions": [
+          {
+            "id": "schools-1",
+            "body": "All students should wear a uniform to school."
+          },
+          {
+            "id": "schools-2",
+            "body": "Kids should be allowed to drop a school subject they truly hate."
+          },
+          {
+            "id": "schools-3",
+            "body": "Homework does kids more good than harm."
+          },
+          {
+            "id": "schools-4",
+            "body": "Students should get to grade their teachers."
+          },
+          {
+            "id": "schools-5",
+            "body": "A wonderful teacher in a shabby classroom beats a dull one in a beautiful building."
+          },
+          {
+            "id": "schools-6",
+            "body": "Strict schools prepare kids for life better than relaxed ones."
+          },
+          {
+            "id": "schools-7",
+            "body": "Playing at recess teaches kids as much as sitting in class."
+          },
+          {
+            "id": "schools-8",
+            "body": "Private schools make society less fair."
+          }
+        ]
+      },
+      {
+        "id": "university",
+        "name": "College",
+        "description": "Who college is for, what it should cost and what you get out of it",
+        "questions": [
+          {
+            "id": "university-1",
+            "body": "Learning a trade like plumbing deserves as much respect as earning a degree."
+          },
+          {
+            "id": "university-2",
+            "body": "College should be free for anyone who earns a place."
+          },
+          {
+            "id": "university-3",
+            "body": "Too many young people go to college."
+          },
+          {
+            "id": "university-4",
+            "body": "The friends you make in college are worth more than the degree."
+          },
+          {
+            "id": "university-5",
+            "body": "Professors should keep their own politics out of the classroom."
+          },
+          {
+            "id": "university-6",
+            "body": "Students who grew up poor should get a boost when they apply to college."
+          },
+          {
+            "id": "university-7",
+            "body": "It is smarter to study a subject that pays well than one you love."
+          },
+          {
+            "id": "university-8",
+            "body": "Sixty is a perfectly good age to start college."
+          }
+        ]
+      },
+      {
+        "id": "parenting",
+        "name": "Parenting",
+        "description": "The big and small choices that go into raising kids",
+        "questions": [
+          {
+            "id": "parenting-1",
+            "body": "Parents should hide their arguments from their kids."
+          },
+          {
+            "id": "parenting-2",
+            "body": "Kids are happier with firm rules than with lots of freedom."
+          },
+          {
+            "id": "parenting-3",
+            "body": "A crying baby should be picked up every single time."
+          },
+          {
+            "id": "parenting-4",
+            "body": "Making a separate dinner for a picky child is a mistake."
+          },
+          {
+            "id": "parenting-5",
+            "body": "Living on less money is worth it if one parent can be home with the kids."
+          },
+          {
+            "id": "parenting-6",
+            "body": "Fathers deserve as much time off work for a new baby as mothers do."
+          },
+          {
+            "id": "parenting-7",
+            "body": "Letting a child fail is one of the kindest things a parent can do."
+          },
+          {
+            "id": "parenting-8",
+            "body": "Teenagers should be free to set their own bedtime."
+          }
+        ]
+      },
+      {
+        "id": "childhood",
+        "name": "Childhood",
+        "description": "Play, freedom, safety and what makes a good childhood",
+        "questions": [
+          {
+            "id": "childhood-1",
+            "body": "A bit of boredom is good for kids."
+          },
+          {
+            "id": "childhood-2",
+            "body": "Letting kids climb tall trees is worth the risk of a broken arm."
+          },
+          {
+            "id": "childhood-3",
+            "body": "In kids’ sports, everyone should get a medal, win or lose."
+          },
+          {
+            "id": "childhood-4",
+            "body": "Believing in magic is good for small children."
+          },
+          {
+            "id": "childhood-5",
+            "body": "An hour of video games can be as good for a kid as an hour outdoors."
+          },
+          {
+            "id": "childhood-6",
+            "body": "Young kids should be protected from bad news about the world."
+          },
+          {
+            "id": "childhood-7",
+            "body": "Being a kid is harder than being an adult."
+          },
+          {
+            "id": "childhood-8",
+            "body": "Given the chance, I would live my childhood all over again."
+          }
+        ]
+      },
+      {
+        "id": "life-skills",
+        "name": "Skills for life",
+        "description": "The everyday know-how worth having and how we pick it up",
+        "questions": [
+          {
+            "id": "life-skills-1",
+            "body": "Every child should be taught how to swim."
+          },
+          {
+            "id": "life-skills-2",
+            "body": "Memorizing facts is a waste of time when you can look anything up."
+          },
+          {
+            "id": "life-skills-3",
+            "body": "Good manners will take you further than good grades."
+          },
+          {
+            "id": "life-skills-4",
+            "body": "Talking about feelings is as important a skill as reading."
+          },
+          {
+            "id": "life-skills-5",
+            "body": "Natural talent beats hard work in the long run."
+          },
+          {
+            "id": "life-skills-6",
+            "body": "Families, not schools, should teach everyday skills like cooking."
+          },
+          {
+            "id": "life-skills-7",
+            "body": "Knowing when to quit is as valuable as knowing how to keep going."
+          },
+          {
+            "id": "life-skills-8",
+            "body": "Everyone should work a job serving customers at least once."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "world",
+    "name": "Global affairs",
+    "description": "How countries get along, share the planet and look beyond it",
+    "topics": [
+      {
+        "id": "war-peace",
+        "name": "War and peace",
+        "description": "When fighting is right, if ever, and what it takes to keep the peace",
+        "questions": [
+          {
+            "id": "war-peace-1",
+            "body": "Leaders who start a war should have to face its dangers themselves."
+          },
+          {
+            "id": "war-peace-2",
+            "body": "Powerful armies prevent more wars than they start."
+          },
+          {
+            "id": "war-peace-3",
+            "body": "Giving up some land is worth it if it ends a war."
+          },
+          {
+            "id": "war-peace-4",
+            "body": "Refusing to fight can be just as brave as fighting."
+          },
+          {
+            "id": "war-peace-5",
+            "body": "A country under attack has the right to make its citizens fight."
+          },
+          {
+            "id": "war-peace-6",
+            "body": "It is wrong to make money by selling weapons to other countries."
+          },
+          {
+            "id": "war-peace-7",
+            "body": "Sending troops abroad is right if it stops a government from killing its own people."
+          },
+          {
+            "id": "war-peace-8",
+            "body": "One day, humans will stop going to war."
+          }
+        ]
+      },
+      {
+        "id": "migration",
+        "name": "Migration",
+        "description": "Who moves between countries, who decides and what it means to belong",
+        "questions": [
+          {
+            "id": "migration-1",
+            "body": "Moving to a new country for a better life takes real courage."
+          },
+          {
+            "id": "migration-2",
+            "body": "Being born in a country should be enough to make you a citizen."
+          },
+          {
+            "id": "migration-3",
+            "body": "Skills should count more than family ties when deciding who can move to a country."
+          },
+          {
+            "id": "migration-4",
+            "body": "Newcomers to a country should learn the local language."
+          },
+          {
+            "id": "migration-5",
+            "body": "Countries should take in people fleeing war, even when it costs a lot."
+          },
+          {
+            "id": "migration-6",
+            "body": "Entering a country without permission should mean having to leave it."
+          },
+          {
+            "id": "migration-7",
+            "body": "In an ideal world, anyone could live in any country they liked."
+          },
+          {
+            "id": "migration-8",
+            "body": "I could happily spend my whole life in the place where I grew up."
+          }
+        ]
+      },
+      {
+        "id": "global-fairness",
+        "name": "Global fairness",
+        "description": "Rich countries, poor countries and what counts as a fair deal",
+        "questions": [
+          {
+            "id": "global-fairness-1",
+            "body": "The country you are born in shapes your life far more than it should."
+          },
+          {
+            "id": "global-fairness-2",
+            "body": "A country should take care of its own people before sending help abroad."
+          },
+          {
+            "id": "global-fairness-3",
+            "body": "The same job should earn the same pay in every country."
+          },
+          {
+            "id": "global-fairness-4",
+            "body": "Better leaders would do more for poor countries than foreign money would."
+          },
+          {
+            "id": "global-fairness-5",
+            "body": "Very poor countries should be allowed to walk away from old debts."
+          },
+          {
+            "id": "global-fairness-6",
+            "body": "It is fair to make imported goods cost more to protect local jobs."
+          },
+          {
+            "id": "global-fairness-7",
+            "body": "Countries that once ruled over others still owe them money for it."
+          },
+          {
+            "id": "global-fairness-8",
+            "body": "I would give up a tenth of my income if it ended world hunger for good."
+          }
+        ]
+      },
+      {
+        "id": "cooperation",
+        "name": "Working together",
+        "description": "Shared rules, world courts and how much each country decides for itself",
+        "questions": [
+          {
+            "id": "cooperation-1",
+            "body": "Sports do more to bring countries together than politicians do."
+          },
+          {
+            "id": "cooperation-2",
+            "body": "A country’s own laws should come before any global rules."
+          },
+          {
+            "id": "cooperation-3",
+            "body": "A world court should have the power to put any country’s leader on trial."
+          },
+          {
+            "id": "cooperation-4",
+            "body": "Any country should be free to quit a world agreement it no longer likes."
+          },
+          {
+            "id": "cooperation-5",
+            "body": "Small countries deserve an equal vote on anything that affects the whole world."
+          },
+          {
+            "id": "cooperation-6",
+            "body": "Everyone on Earth should learn one shared language."
+          },
+          {
+            "id": "cooperation-7",
+            "body": "What happens inside a country is no other country’s business."
+          },
+          {
+            "id": "cooperation-8",
+            "body": "I would vote for a leader who put the whole world before my own country."
+          }
+        ]
+      },
+      {
+        "id": "space",
+        "name": "Space",
+        "description": "Stars, rockets, aliens and what we should do beyond our own planet",
+        "questions": [
+          {
+            "id": "space-1",
+            "body": "Everyone should get to see a truly dark, starry sky at least once."
+          },
+          {
+            "id": "space-2",
+            "body": "Humans should try to build a city on another planet."
+          },
+          {
+            "id": "space-3",
+            "body": "Money spent on exploring space would do more good here on Earth."
+          },
+          {
+            "id": "space-4",
+            "body": "If aliens are out there, we should try to say hello."
+          },
+          {
+            "id": "space-5",
+            "body": "Exploring space is a job for robots, not people."
+          },
+          {
+            "id": "space-6",
+            "body": "Nobody should be allowed to own land on the Moon."
+          },
+          {
+            "id": "space-7",
+            "body": "Mining asteroids would be better than digging up more of the Earth."
+          },
+          {
+            "id": "space-8",
+            "body": "Thinking about how huge the universe is makes me feel calm."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "community",
+    "name": "Community and belonging",
+    "description": "What ties us to the people, places and beliefs around us",
+    "topics": [
+      {
+        "id": "neighbors",
+        "name": "Neighbors",
+        "description": "Living side by side, and what we owe the people next door",
+        "questions": [
+          {
+            "id": "neighbors-1",
+            "body": "You should warn your neighbors before you throw a loud party."
+          },
+          {
+            "id": "neighbors-2",
+            "body": "Being close friends with the people next door is usually a bad idea."
+          },
+          {
+            "id": "neighbors-3",
+            "body": "I would happily trust a neighbor with a spare key to my home."
+          },
+          {
+            "id": "neighbors-4",
+            "body": "Dropping by a neighbor’s home without asking first is rude."
+          },
+          {
+            "id": "neighbors-5",
+            "body": "Checking on an older neighbor after a big storm is everyone’s job."
+          },
+          {
+            "id": "neighbors-6",
+            "body": "Neighbors should feel free to correct each other’s misbehaving kids."
+          },
+          {
+            "id": "neighbors-7",
+            "body": "It is perfectly fine to live somewhere for years without meeting the neighbors."
+          },
+          {
+            "id": "neighbors-8",
+            "body": "I would rather live next to a noisy family than next to an empty house."
+          }
+        ]
+      },
+      {
+        "id": "loneliness",
+        "name": "Loneliness",
+        "description": "Feeling alone, enjoying solitude and finding connection",
+        "questions": [
+          {
+            "id": "loneliness-1",
+            "body": "Everyone needs at least one person they could call in the middle of the night."
+          },
+          {
+            "id": "loneliness-2",
+            "body": "Talking to an AI is better than having no one to talk to."
+          },
+          {
+            "id": "loneliness-3",
+            "body": "Overcoming loneliness is mostly up to the person who feels it."
+          },
+          {
+            "id": "loneliness-4",
+            "body": "Feeling lonely at a party is worse than feeling lonely at home."
+          },
+          {
+            "id": "loneliness-5",
+            "body": "Big cities are lonelier places than small towns."
+          },
+          {
+            "id": "loneliness-6",
+            "body": "Learning to enjoy your own company is as important as making friends."
+          },
+          {
+            "id": "loneliness-7",
+            "body": "Helping lonely people is a good use of tax money."
+          },
+          {
+            "id": "loneliness-8",
+            "body": "A pet can keep you company just as well as a person can."
+          }
+        ]
+      },
+      {
+        "id": "faith",
+        "name": "Faith and spirituality",
+        "description": "Belief, doubt, prayer and the search for meaning",
+        "questions": [
+          {
+            "id": "faith-1",
+            "body": "A person can live a deeply good life without believing in any god."
+          },
+          {
+            "id": "faith-2",
+            "body": "Something important is lost when fewer people gather to worship."
+          },
+          {
+            "id": "faith-3",
+            "body": "Lawmakers should set aside their faith when they write laws."
+          },
+          {
+            "id": "faith-4",
+            "body": "Some part of us lives on after we die."
+          },
+          {
+            "id": "faith-5",
+            "body": "Watching a sunrise can be as holy as any religious service."
+          },
+          {
+            "id": "faith-6",
+            "body": "Parents who have a faith should pass it on to their children."
+          },
+          {
+            "id": "faith-7",
+            "body": "Pressuring someone to change their religion is wrong."
+          },
+          {
+            "id": "faith-8",
+            "body": "Praying is good for you even if no one is listening."
+          }
+        ]
+      },
+      {
+        "id": "bridging-divides",
+        "name": "Bridging divides",
+        "description": "Talking, listening and living with people who see things differently",
+        "questions": [
+          {
+            "id": "bridging-divides-1",
+            "body": "Every school should teach students how to disagree kindly."
+          },
+          {
+            "id": "bridging-divides-2",
+            "body": "Some views are so harmful that debating them only makes things worse."
+          },
+          {
+            "id": "bridging-divides-3",
+            "body": "Most people I disagree with mean well."
+          },
+          {
+            "id": "bridging-divides-4",
+            "body": "Politics does not belong at the family dinner table."
+          },
+          {
+            "id": "bridging-divides-5",
+            "body": "Admitting you changed your mind deserves more praise than winning a debate."
+          },
+          {
+            "id": "bridging-divides-6",
+            "body": "Some disagreements are too important to be polite about."
+          },
+          {
+            "id": "bridging-divides-7",
+            "body": "I could fall in love with someone whose politics I strongly dislike."
+          },
+          {
+            "id": "bridging-divides-8",
+            "body": "Friends change our minds more often than facts do."
+          }
+        ]
+      },
+      {
+        "id": "culture",
+        "name": "Culture and tradition",
+        "description": "The languages, foods, customs and ceremonies that shape who we are",
+        "questions": [
+          {
+            "id": "culture-1",
+            "body": "A language is worth saving even if only a handful of people still speak it."
+          },
+          {
+            "id": "culture-2",
+            "body": "It is fine to let a tradition go once people stop enjoying it."
+          },
+          {
+            "id": "culture-3",
+            "body": "When you move to a new country, its customs should come before the ones you grew up with."
+          },
+          {
+            "id": "culture-4",
+            "body": "Anyone should be free to wear another culture’s traditional clothes."
+          },
+          {
+            "id": "culture-5",
+            "body": "Family recipes should be passed down without changing a thing."
+          },
+          {
+            "id": "culture-6",
+            "body": "Classic children’s books should be updated when parts of them seem hurtful today."
+          },
+          {
+            "id": "culture-7",
+            "body": "Museums should return old treasures to the places they came from."
+          },
+          {
+            "id": "culture-8",
+            "body": "Everyone should have a special ceremony to mark becoming an adult."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "relationships",
+    "name": "Relationships",
+    "description": "How we love, argue, forgive and care for the people closest to us",
+    "topics": [
+      {
+        "id": "dating",
+        "name": "Dating",
+        "description": "First moves, first dates and how people find each other",
+        "questions": [
+          {
+            "id": "dating-1",
+            "body": "It is kinder to say you are not interested than to simply stop replying."
+          },
+          {
+            "id": "dating-2",
+            "body": "Whoever asks for the date should be the one who pays."
+          },
+          {
+            "id": "dating-3",
+            "body": "When a man and a woman date, the man should make the first move."
+          },
+          {
+            "id": "dating-4",
+            "body": "Meeting through an app is just as romantic as meeting by chance."
+          },
+          {
+            "id": "dating-5",
+            "body": "Parents are often better judges of a good match than the couple is."
+          },
+          {
+            "id": "dating-6",
+            "body": "Being friends first makes for a better romance."
+          },
+          {
+            "id": "dating-7",
+            "body": "Dating should be about finding a life partner more than having fun."
+          },
+          {
+            "id": "dating-8",
+            "body": "An AI could pick a better partner for me than I could."
+          }
+        ]
+      },
+      {
+        "id": "commitment",
+        "name": "Love and commitment",
+        "description": "Choosing someone, staying together and what makes love last",
+        "questions": [
+          {
+            "id": "commitment-1",
+            "body": "Small daily kindnesses matter more than big romantic gestures."
+          },
+          {
+            "id": "commitment-2",
+            "body": "A couple can be just as committed without getting married."
+          },
+          {
+            "id": "commitment-3",
+            "body": "Married couples should share all of their money."
+          },
+          {
+            "id": "commitment-4",
+            "body": "There is one perfect match out there for each of us."
+          },
+          {
+            "id": "commitment-5",
+            "body": "Being single is better than being in a so-so relationship."
+          },
+          {
+            "id": "commitment-6",
+            "body": "A promise to love someone for life should hold through the unhappy years too."
+          },
+          {
+            "id": "commitment-7",
+            "body": "Most couples would be happier with separate bedrooms."
+          },
+          {
+            "id": "commitment-8",
+            "body": "Trust can fully return after a partner cheats."
+          }
+        ]
+      },
+      {
+        "id": "friendship",
+        "name": "Friendship",
+        "description": "What makes a good friend, and what friends owe each other",
+        "questions": [
+          {
+            "id": "friendship-1",
+            "body": "The end of a close friendship hurts more than the end of a romance."
+          },
+          {
+            "id": "friendship-2",
+            "body": "If you dislike the person your friend is dating, you should say so."
+          },
+          {
+            "id": "friendship-3",
+            "body": "I would rather have one best friend than ten good ones."
+          },
+          {
+            "id": "friendship-4",
+            "body": "It is okay to let an old friendship quietly fade away."
+          },
+          {
+            "id": "friendship-5",
+            "body": "A friend’s secret should stay secret, even from your partner."
+          },
+          {
+            "id": "friendship-6",
+            "body": "Lending money to a friend is a bad idea."
+          },
+          {
+            "id": "friendship-7",
+            "body": "You can go a year without talking and still be close friends."
+          },
+          {
+            "id": "friendship-8",
+            "body": "Friends who keep showing up late are being disrespectful."
+          }
+        ]
+      },
+      {
+        "id": "family",
+        "name": "Family",
+        "description": "Parents, children, grandparents and how families share a life",
+        "questions": [
+          {
+            "id": "family-1",
+            "body": "A close friend can be as much your family as any relative."
+          },
+          {
+            "id": "family-2",
+            "body": "Once you marry, your partner should come before your parents."
+          },
+          {
+            "id": "family-3",
+            "body": "Most parents have a favorite child, whether they admit it or not."
+          },
+          {
+            "id": "family-4",
+            "body": "Cutting ties with a parent is sometimes the healthiest choice."
+          },
+          {
+            "id": "family-5",
+            "body": "Older siblings should help raise the younger ones."
+          },
+          {
+            "id": "family-6",
+            "body": "Painful family secrets are better told than hidden."
+          },
+          {
+            "id": "family-7",
+            "body": "Living close to family matters more than having a better job far away."
+          },
+          {
+            "id": "family-8",
+            "body": "Family gatherings are worth it even when everyone argues."
+          }
+        ]
+      },
+      {
+        "id": "conflict",
+        "name": "Conflict and repair",
+        "description": "How we argue, apologize, forgive and start again",
+        "questions": [
+          {
+            "id": "conflict-1",
+            "body": "Text messages are a terrible place to settle an argument."
+          },
+          {
+            "id": "conflict-2",
+            "body": "Some wrongs should never be forgiven."
+          },
+          {
+            "id": "conflict-3",
+            "body": "Saying sorry is worth it even when you believe you did nothing wrong."
+          },
+          {
+            "id": "conflict-4",
+            "body": "It is fine to go to bed in the middle of an argument."
+          },
+          {
+            "id": "conflict-5",
+            "body": "Old mistakes should stay out of new arguments."
+          },
+          {
+            "id": "conflict-6",
+            "body": "Loud arguments can be part of a healthy relationship."
+          },
+          {
+            "id": "conflict-7",
+            "body": "When two friends are fighting, the rest of the group should stay out of it."
+          },
+          {
+            "id": "conflict-8",
+            "body": "Getting even with someone feels better than forgiving them."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ethics",
+    "name": "Ethics and meaning",
+    "description": "Big questions about how to live and how to treat each other",
+    "topics": [
+      {
+        "id": "right-wrong",
+        "name": "Right and wrong",
+        "description": "How we judge what is good, fair and forgivable",
+        "questions": [
+          {
+            "id": "right-wrong-1",
+            "body": "Breaking a promise is okay if keeping it would cause real harm."
+          },
+          {
+            "id": "right-wrong-2",
+            "body": "Keeping extra change that a cashier gave you by mistake is stealing."
+          },
+          {
+            "id": "right-wrong-3",
+            "body": "A good deed done to show off is still a good deed."
+          },
+          {
+            "id": "right-wrong-4",
+            "body": "It is wrong to harm one innocent person, even to save many others."
+          },
+          {
+            "id": "right-wrong-5",
+            "body": "Something is only wrong if it hurts someone."
+          },
+          {
+            "id": "right-wrong-6",
+            "body": "If you walk past a stranger in danger, you share the blame for what happens."
+          },
+          {
+            "id": "right-wrong-7",
+            "body": "Someone who has done a terrible thing can still become a good person."
+          },
+          {
+            "id": "right-wrong-8",
+            "body": "Your family should come first, even when a stranger needs help more."
+          }
+        ]
+      },
+      {
+        "id": "animals",
+        "name": "Animals",
+        "description": "How we live with, care for and use other creatures",
+        "questions": [
+          {
+            "id": "animals-1",
+            "body": "Wild animals do not belong in a circus."
+          },
+          {
+            "id": "animals-2",
+            "body": "It is perfectly okay to squash a spider in your own home."
+          },
+          {
+            "id": "animals-3",
+            "body": "One day, people will be shocked that we ate animals."
+          },
+          {
+            "id": "animals-4",
+            "body": "Racing horses is fine as long as they are well cared for."
+          },
+          {
+            "id": "animals-5",
+            "body": "Anyone who gets a pet owes it a good home for life."
+          },
+          {
+            "id": "animals-6",
+            "body": "In a fire, I would save a stranger before my own pet."
+          },
+          {
+            "id": "animals-7",
+            "body": "Hunting for sport is wrong, even when there are plenty of animals."
+          },
+          {
+            "id": "animals-8",
+            "body": "Testing medicine on animals is acceptable if it could save human lives."
+          }
+        ]
+      },
+      {
+        "id": "purpose",
+        "name": "Purpose and happiness",
+        "description": "Where we find meaning, joy and direction in life",
+        "questions": [
+          {
+            "id": "purpose-1",
+            "body": "The main point of life is to enjoy it."
+          },
+          {
+            "id": "purpose-2",
+            "body": "Feeling needed is a big part of feeling happy."
+          },
+          {
+            "id": "purpose-3",
+            "body": "More money would make me a lot happier."
+          },
+          {
+            "id": "purpose-4",
+            "body": "Life has a built-in meaning, whether or not we notice it."
+          },
+          {
+            "id": "purpose-5",
+            "body": "I would rather live a quiet life than a famous one."
+          },
+          {
+            "id": "purpose-6",
+            "body": "Being remembered after I die matters a lot to me."
+          },
+          {
+            "id": "purpose-7",
+            "body": "If a machine could put me in a happy dream forever, I would climb in."
+          },
+          {
+            "id": "purpose-8",
+            "body": "Raising a child is the most meaningful thing most people will ever do."
+          }
+        ]
+      },
+      {
+        "id": "honesty",
+        "name": "Honesty",
+        "description": "Telling the truth, keeping secrets and when to speak up",
+        "questions": [
+          {
+            "id": "honesty-1",
+            "body": "A kind lie is often better than a painful truth."
+          },
+          {
+            "id": "honesty-2",
+            "body": "If you break something in a store, you should say so even if nobody saw."
+          },
+          {
+            "id": "honesty-3",
+            "body": "Exaggerating a little in a job interview is fine."
+          },
+          {
+            "id": "honesty-4",
+            "body": "Staying quiet about something important is the same as lying."
+          },
+          {
+            "id": "honesty-5",
+            "body": "Adding a few made-up details to a funny story is harmless."
+          },
+          {
+            "id": "honesty-6",
+            "body": "If my friend’s partner were cheating, I would tell my friend."
+          },
+          {
+            "id": "honesty-7",
+            "body": "I would lie to keep a good friend out of trouble."
+          },
+          {
+            "id": "honesty-8",
+            "body": "The world would be better if nobody could tell a lie."
+          }
+        ]
+      },
+      {
+        "id": "future-generations",
+        "name": "Future generations",
+        "description": "How today’s choices reach the people who come after us",
+        "questions": [
+          {
+            "id": "future-generations-1",
+            "body": "A country should pay off its debts instead of leaving them to its children."
+          },
+          {
+            "id": "future-generations-2",
+            "body": "Parents have every right to spend all their money before they die."
+          },
+          {
+            "id": "future-generations-3",
+            "body": "If I could send one message to the far future, it would be an apology."
+          },
+          {
+            "id": "future-generations-4",
+            "body": "Our grandchildren will be smart enough to fix the problems we leave them."
+          },
+          {
+            "id": "future-generations-5",
+            "body": "Some projects are worth starting even if no one alive will see them finished."
+          },
+          {
+            "id": "future-generations-6",
+            "body": "Helping people who suffer today matters more than helping future generations."
+          },
+          {
+            "id": "future-generations-7",
+            "body": "Every government should have someone whose job is to speak up for future generations."
+          },
+          {
+            "id": "future-generations-8",
+            "body": "I would rather be born a hundred years from now than today."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "everyday",
+    "name": "Everyday life",
+    "description": "The small choices, habits and opinions that fill our days",
+    "topics": [
+      {
+        "id": "food-drink",
+        "name": "Food and drink",
+        "description": "What we eat, how we cook it and who we share it with",
+        "questions": [
+          {
+            "id": "food-drink-1",
+            "body": "Every adult should know how to cook a few good meals."
+          },
+          {
+            "id": "food-drink-2",
+            "body": "A meal without meat feels incomplete."
+          },
+          {
+            "id": "food-drink-3",
+            "body": "Splitting the bill evenly is fair, even if some people ordered more."
+          },
+          {
+            "id": "food-drink-4",
+            "body": "Spicy food is only fun if it hurts a little."
+          },
+          {
+            "id": "food-drink-5",
+            "body": "A simple meal with friends is better than a fancy meal alone."
+          },
+          {
+            "id": "food-drink-6",
+            "body": "Coffee shops should stop giving out throwaway cups."
+          },
+          {
+            "id": "food-drink-7",
+            "body": "Food tastes better when you eat it with your hands."
+          },
+          {
+            "id": "food-drink-8",
+            "body": "Finishing everything on your plate is a good habit."
+          }
+        ]
+      },
+      {
+        "id": "travel",
+        "name": "Travel",
+        "description": "Trips near and far, and what makes them worth taking",
+        "questions": [
+          {
+            "id": "travel-1",
+            "body": "Getting lost in a new place is part of the fun."
+          },
+          {
+            "id": "travel-2",
+            "body": "One of the best parts of any trip is coming home."
+          },
+          {
+            "id": "travel-3",
+            "body": "A year of traveling teaches you more than a year of school."
+          },
+          {
+            "id": "travel-4",
+            "body": "Crowded tourist spots should limit how many visitors they let in."
+          },
+          {
+            "id": "travel-5",
+            "body": "Travelers should learn a few words of the local language."
+          },
+          {
+            "id": "travel-6",
+            "body": "I would rather return to a place I love than go somewhere new."
+          },
+          {
+            "id": "travel-7",
+            "body": "Given a free trip to anywhere, I would choose to go alone."
+          },
+          {
+            "id": "travel-8",
+            "body": "Tourists should pay more than locals to see famous sights."
+          }
+        ]
+      },
+      {
+        "id": "manners",
+        "name": "Manners",
+        "description": "The little rules that help us get along, or get in the way",
+        "questions": [
+          {
+            "id": "manners-1",
+            "body": "It is rude to look at your phone while someone is talking to you."
+          },
+          {
+            "id": "manners-2",
+            "body": "Being ten minutes late is fine if you send a message."
+          },
+          {
+            "id": "manners-3",
+            "body": "You should act delighted by a gift even if you do not like it."
+          },
+          {
+            "id": "manners-4",
+            "body": "Children should be free to call adults by their first names."
+          },
+          {
+            "id": "manners-5",
+            "body": "If a stranger has food in their teeth, the kind thing is to tell them."
+          },
+          {
+            "id": "manners-6",
+            "body": "A little swearing does nobody any harm."
+          },
+          {
+            "id": "manners-7",
+            "body": "Asking someone how much money they make is rude."
+          },
+          {
+            "id": "manners-8",
+            "body": "It is okay to slip out of a party without saying goodbye."
+          }
+        ]
+      },
+      {
+        "id": "home-habits",
+        "name": "Home and habits",
+        "description": "Tidy or messy, early or late, and how we like to live",
+        "questions": [
+          {
+            "id": "home-habits-1",
+            "body": "Shoes should come off at the front door."
+          },
+          {
+            "id": "home-habits-2",
+            "body": "Making your bed every morning is a waste of time."
+          },
+          {
+            "id": "home-habits-3",
+            "body": "Whoever cooks should not have to wash the dishes."
+          },
+          {
+            "id": "home-habits-4",
+            "body": "Pets belong on the couch just as much as people do."
+          },
+          {
+            "id": "home-habits-5",
+            "body": "Getting up early makes for a better day."
+          },
+          {
+            "id": "home-habits-6",
+            "body": "A little mess makes a home feel more welcoming."
+          },
+          {
+            "id": "home-habits-7",
+            "body": "Phones should stay out of the bedroom at night."
+          },
+          {
+            "id": "home-habits-8",
+            "body": "Sharing a small bathroom is the truest test of love."
+          }
+        ]
+      },
+      {
+        "id": "hot-takes",
+        "name": "Hot takes",
+        "description": "Tiny opinions that people defend with surprising passion",
+        "questions": [
+          {
+            "id": "hot-takes-1",
+            "body": "Everyone secretly enjoys a little gossip."
+          },
+          {
+            "id": "hot-takes-2",
+            "body": "Fireworks are not worth all the noise they make."
+          },
+          {
+            "id": "hot-takes-3",
+            "body": "Clapping when a plane lands is charming."
+          },
+          {
+            "id": "hot-takes-4",
+            "body": "Finding out how a movie ends ruins the whole thing."
+          },
+          {
+            "id": "hot-takes-5",
+            "body": "Pajamas are a perfectly good outfit for the grocery store."
+          },
+          {
+            "id": "hot-takes-6",
+            "body": "Birthdays should stop being a big deal once you grow up."
+          },
+          {
+            "id": "hot-takes-7",
+            "body": "Canceled plans are usually good news."
+          },
+          {
+            "id": "hot-takes-8",
+            "body": "A rainy day at home is better than a sunny day at the beach."
+          }
+        ]
+      }
+    ]
+  }
+]

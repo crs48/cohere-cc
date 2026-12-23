@@ -1,0 +1,417 @@
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { after, before, describe, test } from "node:test"
+import { migrate } from "../server/migrate.ts"
+import type { Choice, SyncResponse } from "../shared/protocol.ts"
+import {
+  addQuestions,
+  countMismatches,
+  newKey,
+  newQuestion,
+  person,
+  root,
+  startServer,
+  type TestServer,
+  until,
+} from "./helpers.ts"
+
+let server: TestServer
+before(async () => {
+  server = await startServer()
+})
+after(() => server.close())
+
+const statsFor = (response: SyncResponse, id: string) => response.stats.find((row) => row[0] === id)
+const voteFor = (response: SyncResponse, id: string) => response.votes.find((row) => row[0] === id)
+
+describe("database", () => {
+  test("migrating twice changes nothing", async () => {
+    assert.deepEqual(await migrate(server.sql, root), { applied: [] })
+  })
+
+  test("several servers can start at once", async () => {
+    const results = await Promise.all(Array.from({ length: 5 }, () => migrate(server.sql, root)))
+    assert.deepEqual(
+      results.flatMap((r) => r.applied),
+      [],
+    )
+  })
+
+  test("the same question with other punctuation is a duplicate", async () => {
+    await server.sql`insert into questions (id, topic_id, body) values ('dup-1', 'topic-a', 'Cats are better than dogs.')`
+    await assert.rejects(
+      server.sql`insert into questions (id, topic_id, body) values ('dup-2', 'topic-a', '  cats ARE better, than dogs!!')`,
+      /questions_fingerprint/,
+    )
+    await server.sql`update questions set status = 'hidden' where id = 'dup-1'`
+    await server.sql`insert into questions (id, topic_id, body) values ('dup-2', 'topic-a', 'Cats are better than dogs')`
+  })
+
+  test("a newer answer weighs more in the trending score, and it stays finite", async () => {
+    const [row] = await server.sql<{ one: number; two: number; far: number; old: number }[]>`
+      select warmer(null) as one, warmer(warmer(null)) as two, warmer(-1e6) as far, warmer(1e6) as old`
+    assert.ok(Math.abs(row!.two - row!.one - 1) < 1e-6, "two answers at once are worth one doubling")
+    assert.ok(Math.abs(row!.far - row!.one) < 1e-6, "ancient answers count for nothing")
+    assert.equal(row!.old, 1e6)
+  })
+})
+
+describe("sync", () => {
+  test("a first visit gets everything, and has no identity yet", async () => {
+    const [id] = await addQuestions(server.sql, 1, "first")
+    const visitor = person(server.app, null)
+    const response = await visitor.sync()
+    assert.equal(response.reset, true)
+    assert.equal(response.key, null)
+    assert.deepEqual(response.votes, [])
+    assert.ok(response.questions.some((q) => q.id === id))
+    assert.deepEqual(statsFor(response, id!)?.slice(1, 4), [0, 0, 0])
+    assert.ok(response.topics.some((t) => t.id === "topic-a" && t.parentId === "area"))
+    const [people] = await server.sql`select count(*)::int as n from users`
+    const again = await visitor.sync()
+    assert.equal(again.reset, false)
+    assert.deepEqual(
+      await server.sql`select count(*)::int as n from users`.then((r) => r[0]),
+      people,
+      "looking creates nobody",
+    )
+  })
+
+  test("answers are counted, returned and changed", async () => {
+    const [q1, q2, q3] = (await addQuestions(server.sql, 3, "count")) as [string, string, string]
+    const ann = person(server.app)
+    const bob = person(server.app)
+    await ann.sync()
+    const first = await ann.push({ [q1]: 1, [q2]: 0, [q3]: -1 })
+    assert.equal(first.key, ann.state.key)
+    assert.deepEqual(statsFor(first, q1)?.slice(1, 4), [1, 0, 0])
+    assert.deepEqual(statsFor(first, q2)?.slice(1, 4), [0, 1, 0])
+    assert.deepEqual(statsFor(first, q3)?.slice(1, 4), [0, 0, 1])
+    assert.equal(voteFor(first, q3)?.[1], -1)
+
+    await bob.push({ [q1]: 1 })
+    const changed = await ann.push([[q1, -1, Date.now() + 5]])
+    assert.deepEqual(statsFor(changed, q1)?.slice(1, 4), [1, 0, 1])
+    assert.equal(voteFor(changed, q1)?.[1], -1)
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+
+  test("sending the same batch again counts nobody twice", async () => {
+    const ids = await addQuestions(server.sql, 5, "retry")
+    const ann = person(server.app)
+    const batch = ids.map((id): [string, Choice, number] => [id, 1, Date.now()])
+    await Promise.all(Array.from({ length: 6 }, () => ann.push(batch)))
+    const response = await ann.push(batch)
+    for (const id of ids) assert.deepEqual(statsFor(response, id)?.slice(1, 4), [1, 0, 0])
+    const [people] = await server.sql`select count(*)::int as n from votes where question_id = ${ids[0]!}`
+    assert.equal(people!.n, 1, "six first requests at once are still one person")
+  })
+
+  test("an older answer that arrives late loses", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "late")) as [string]
+    const ann = person(server.app)
+    const now = Date.now()
+    await ann.push([[id, 1, now]])
+    const late = await ann.push([[id, -1, now - 1000]])
+    assert.equal(voteFor(late, id)?.[1], 1, "the reply says what the server has")
+    const twice = await ann.push([
+      [id, 0, now + 1],
+      [id, -1, now + 3],
+      [id, 1, now + 2],
+    ])
+    assert.equal(voteFor(twice, id)?.[1], -1, "the newest in a batch wins, whatever the order")
+  })
+
+  test("a clock that runs fast does not lock anybody out of changing their mind", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "clock")) as [string]
+    const ann = person(server.app)
+    const tomorrow = Date.now() + 86_400_000
+    const first = await ann.push([[id, 1, tomorrow]])
+    const at = voteFor(first, id)![2]
+    assert.ok(at <= Date.now() + 1000, "stored as now, not tomorrow")
+    const second = await ann.push([[id, -1, Math.max(Date.now(), at + 1)]])
+    assert.equal(voteFor(second, id)?.[1], -1)
+  })
+
+  test("nothing is missed when transactions finish out of order", async () => {
+    const [slow, fast] = (await addQuestions(server.sql, 2, "order")) as [string, string]
+    const watcher = person(server.app)
+    await watcher.sync()
+
+    // A slow transaction takes its number first, but a later one commits before it.
+    const held = await server.sql.reserve()
+    await held`begin`
+    await held`update questions set body = 'Slow change to a question' where id = ${slow}`
+    await server.sql`update questions set body = 'Fast change to a question' where id = ${fast}`
+
+    // Transaction numbers are shared by every database on the server, so with other tests
+    // running a row may come twice. That does no harm. Not at all would.
+    const has = (response: SyncResponse, body: string) => response.questions.some((q) => q.body === body)
+    const early = await watcher.sync()
+    assert.ok(has(early, "Fast change to a question"))
+    assert.ok(!has(early, "Slow change to a question"))
+    await held`commit`
+    held.release()
+
+    assert.ok(has(await watcher.sync(), "Slow change to a question"), "the slow change still arrives")
+    await until(async () => (await watcher.sync()).questions.length === 0, "it is quiet again")
+  })
+
+  test("hiding a question removes it, and showing it again brings back its tallies", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "hide")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: 1 })
+    await server.sql`update questions set status = 'hidden' where id = ${id}`
+    assert.deepEqual((await ann.sync()).removedQuestions, [id])
+
+    const stranger = person(server.app, null)
+    const fresh = await stranger.sync()
+    assert.ok(!fresh.questions.some((q) => q.id === id) && !statsFor(fresh, id), "newcomers never hear of it")
+    assert.deepEqual(fresh.removedQuestions, [])
+
+    const refused = await person(server.app).push({ [id]: 1 })
+    assert.equal(voteFor(refused, id), undefined, "nobody can answer a hidden question")
+
+    await server.sql`update questions set status = 'live' where id = ${id}`
+    const back = await stranger.sync()
+    assert.ok(back.questions.some((q) => q.id === id))
+    assert.deepEqual(statsFor(back, id)?.slice(1, 4), [1, 0, 0])
+  })
+
+  test("a restored database makes browsers start over", async () => {
+    const ann = person(server.app)
+    await ann.sync()
+    await server.sql`select after_restore()`
+    const response = await ann.sync()
+    assert.equal(response.reset, true)
+    assert.ok(response.questions.length > 0)
+    assert.equal((await ann.sync()).reset, false)
+    ann.state.since = Number.MAX_SAFE_INTEGER
+    assert.equal((await ann.sync()).reset, true, "a cursor from the future is not trusted")
+  })
+})
+
+describe("asking questions", () => {
+  test("a new question reaches everybody, with its author's answer", async () => {
+    const ann = person(server.app)
+    const bob = person(server.app)
+    await bob.sync()
+    const question = newQuestion("  Is  this a\nbrand new question? ")
+    const response = await ann.push([[question.id, 1, Date.now()]], [question])
+    assert.deepEqual(response.asked, [{ id: question.id, status: "live" }])
+    assert.equal(voteFor(response, question.id)?.[1], 1)
+    const seen = (await bob.sync()).questions.find((q) => q.id === question.id)
+    assert.equal(seen?.body, "Is this a brand new question?")
+
+    const again = await ann.push([], [question])
+    assert.deepEqual(again.asked, [{ id: question.id, status: "live" }], "a retry is not a duplicate")
+  })
+
+  test("bad questions are refused, with the reason", async () => {
+    const ann = person(server.app)
+    const problem = async (body: string, topic?: string) =>
+      (await ann.push([], [newQuestion(body, topic)])).asked[0]?.problem
+    assert.equal(await problem("Hm?"), "short")
+    assert.equal(await problem("x".repeat(141)), "long")
+    assert.equal(await problem("Is https://example.com/ any good?"), "link")
+    assert.equal(await problem("Is example.com any good to visit?"), "link")
+    assert.equal(await problem("Does this have a real topic?", "nowhere"), "topic")
+    assert.equal(await problem("Is this one asked twice?"), undefined)
+    assert.equal(await problem("is this ONE asked, twice"), "duplicate")
+    assert.equal(await problem("😀".repeat(140)), undefined, "an emoji is one character, as Postgres counts")
+  })
+
+  test("nobody can take over somebody else's question", async () => {
+    const question = newQuestion("Who does this question belong to?")
+    await person(server.app).push([], [question])
+    const thief = await person(server.app).push([], [{ ...question, body: "Mine now, thank you very much" }])
+    assert.equal(thief.asked[0]?.status, "rejected")
+    const [row] = await server.sql`select body from questions where id = ${question.id}`
+    assert.equal(row!.body, "Who does this question belong to?")
+  })
+
+  test("twenty a day is enough for one person", async () => {
+    const app = server.another()
+    const ann = person(app)
+    const questions = Array.from({ length: 22 }, (_, i) => newQuestion(`Is number ${i} one too many?`))
+    // From several addresses, so that only the limit for each person is in play.
+    const asked = [
+      ...(await ann.push([], questions.slice(0, 10))).asked,
+      ...(await person(server.another(), ann.state.key).push([], questions.slice(10, 20))).asked,
+      ...(await person(server.another(), ann.state.key).push([], questions.slice(20))).asked,
+    ]
+    assert.deepEqual(
+      asked.map((a) => a.status),
+      [...Array(20).fill("live"), "rejected", "rejected"],
+    )
+    assert.equal(asked.at(-1)?.problem, "limit")
+  })
+
+  test("with review on, only the author sees it until it is approved", async () => {
+    const app = server.another({ reviewQuestions: true })
+    const ann = person(app)
+    const bob = person(app)
+    const question = newQuestion("Does somebody check this first?")
+    const response = await ann.push([[question.id, 1, Date.now()]], [question])
+    assert.deepEqual(response.asked, [{ id: question.id, status: "review" }])
+    assert.deepEqual(statsFor(response, question.id)?.slice(1, 4), [1, 0, 0])
+    assert.ok(!(await bob.sync()).questions.some((q) => q.id === question.id))
+    await server.sql`update questions set status = 'live' where id = ${question.id}`
+    assert.ok((await bob.sync()).questions.some((q) => q.id === question.id))
+  })
+})
+
+describe("identity", () => {
+  const cookieOf = (response: Response) => response.headers.get("set-cookie") ?? ""
+
+  test("the cookie alone is enough to be recognised", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "cookie")) as [string]
+    const ann = person(server.app)
+    const pushed = await ann.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
+    const cookie = cookieOf(pushed)
+    assert.match(cookie, /^cohere_key=[\w-]+; Max-Age=34560000; Path=\/; HttpOnly; SameSite=Lax$/i)
+
+    const forgetful = await server.app.request("/api/sync", {
+      headers: { "x-cohere-protocol": "1", cookie: cookie.split(";")[0]! },
+    })
+    const response = (await forgetful.json()) as SyncResponse
+    assert.equal(response.key, ann.state.key, "and the browser gets its key back")
+    assert.equal(voteFor(response, id)?.[1], 1)
+    assert.equal(cookieOf(forgetful), "", "no need to set it again")
+  })
+
+  test("the key alone is enough too, and restores the cookie", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "key")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: -1 })
+    const response = await server.app.request("/api/sync", {
+      headers: { "x-cohere-protocol": "1", "x-cohere-key": ann.state.key! },
+    })
+    assert.match(cookieOf(response), new RegExp(`cohere_key=${ann.state.key}`))
+  })
+
+  test("a known identity beats a new key made up since", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "both")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: 1 })
+    const response = await server.app.request("/api/sync", {
+      headers: { "x-cohere-protocol": "1", "x-cohere-key": newKey(), cookie: `cohere_key=${ann.state.key}` },
+    })
+    assert.equal(((await response.json()) as SyncResponse).key, ann.state.key)
+  })
+
+  test("a browser with no key at all is given one when it answers", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "nokey")) as [string]
+    const response = await person(server.app, null).push({ [id]: 1 })
+    assert.match(response.key ?? "", /^[\w-]{32}$/)
+  })
+
+  test("the server never stores the key itself", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "hash")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: 1 })
+    const hashed = createHash("sha256").update(ann.state.key!).digest("hex")
+    const rows = await server.sql`select * from users where key_hash = ${hashed}`
+    assert.equal(rows.length, 1)
+    assert.ok(!JSON.stringify(rows).includes(ann.state.key!))
+  })
+
+  test("the cookie is secure behind https", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "https")) as [string]
+    const ann = person(server.another({ behindProxy: true }))
+    const response = await ann.raw(
+      { epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] },
+      { "x-forwarded-proto": "https", "x-real-ip": "203.0.113.9" },
+    )
+    assert.match(cookieOf(response), /; Secure/i)
+  })
+
+  test("deleting my answers takes them out of every tally", async () => {
+    const ids = await addQuestions(server.sql, 3, "forget")
+    const ann = person(server.app)
+    const bob = person(server.app)
+    const question = newQuestion("Will this outlive its author?")
+    await ann.push(
+      ids.map((id): [string, Choice, number] => [id, 1, Date.now()]),
+      [question],
+    )
+    await bob.push({ [ids[0]!]: -1 })
+    const response = await server.app.request("/api/me", {
+      method: "DELETE",
+      headers: { "x-cohere-protocol": "1", "x-cohere-key": ann.state.key! },
+    })
+    assert.equal(response.status, 200)
+    assert.match(cookieOf(response), /cohere_key=; Max-Age=0/i)
+    const seen = await person(server.app, null).sync()
+    assert.deepEqual(statsFor(seen, ids[0]!)?.slice(1, 4), [0, 0, 1])
+    assert.deepEqual(statsFor(seen, ids[1]!)?.slice(1, 4), [0, 0, 0])
+    assert.ok(
+      seen.questions.some((q) => q.id === question.id),
+      "the question stays, without a name on it",
+    )
+    assert.deepEqual((await ann.sync()).votes, [])
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+})
+
+describe("requests that should not work", () => {
+  test("without the protocol header, which another site cannot send", async () => {
+    for (const [path, init] of [
+      ["/api/sync", {}],
+      ["/api/push?protocol=1", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }],
+      ["/api/me?protocol=1", { method: "DELETE" }],
+      ["/api/live", {}],
+    ] as const) {
+      const response = await server.app.request(path, init)
+      assert.equal(response.status, 409, path)
+      assert.equal(response.headers.get("access-control-allow-origin"), null)
+    }
+  })
+
+  test("nonsense is refused politely", async () => {
+    const ann = person(server.app)
+    assert.equal((await ann.raw("not json")).status, 400)
+    assert.equal((await ann.raw({})).status, 400)
+    assert.equal((await ann.raw("{}", { "content-type": "text/plain" })).status, 415)
+    assert.equal((await ann.raw({ junk: "x".repeat(70_000) })).status, 413)
+    const tooMany = Array.from({ length: 201 }, (_, i) => [`seed-${i}`, 1, 0])
+    assert.equal((await ann.raw({ epoch: null, since: 0, votesSince: 0, votes: tooMany, questions: [] })).status, 400)
+  })
+
+  test("one bad item does not hold up the rest", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "mixed")) as [string]
+    const ann = person(server.app)
+    const votes = [
+      [id, 1, Date.now()],
+      [id, 7, Date.now()],
+      ["../../etc", 1, 1],
+      "junk",
+      null,
+      ["missing-question", 1, 1],
+    ]
+    const response = await ann.raw({ epoch: null, since: 0, votesSince: 0, votes, questions: [{ id: "bad" }, null] })
+    assert.equal(response.status, 200)
+    const body = (await response.json()) as SyncResponse
+    assert.deepEqual(
+      body.votes.map((v) => v[0]),
+      [id],
+    )
+    assert.deepEqual(body.asked, [])
+  })
+
+  test("a flood from one address is slowed down, and others are not", async () => {
+    const app = server.another({ behindProxy: true })
+    const hit = (ip: string) =>
+      app.request("/api/sync?since=1", { headers: { "x-cohere-protocol": "2", "x-real-ip": ip } })
+    assert.equal((await hit("198.51.100.1")).status, 409, "old pages are told to update before anything else")
+    const push = async (ip: string) =>
+      app.request("/api/push", {
+        method: "POST",
+        headers: { "x-cohere-protocol": "1", "content-type": "application/json", "x-real-ip": ip },
+        body: "{}",
+      })
+    const statuses = await Promise.all(Array.from({ length: 700 }, () => push("198.51.100.2").then((r) => r.status)))
+    assert.ok(statuses.filter((s) => s === 429).length >= 50)
+    assert.equal((await push("198.51.100.3")).status, 400)
+  })
+})

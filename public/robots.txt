@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /shell
+Disallow: /ask
+Disallow: /you

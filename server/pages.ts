@@ -1,0 +1,155 @@
+import { promisify } from "node:util"
+import { brotliCompress, constants, gzip } from "node:zlib"
+import type { Context } from "hono"
+import type { SyncResponse } from "../shared/protocol.ts"
+import type { Sql } from "./db.ts"
+import type { Identity } from "./identity.ts"
+import type { Live } from "./live.ts"
+import { pull } from "./sync.ts"
+
+/**
+ * The HTML page. Every address gets the same page with two things filled in: a title and
+ * description for link previews, and a snapshot of the questions, so that a first visit
+ * can show the list without waiting for a second request.
+ */
+
+const DEFAULT = {
+  title: "Cohere",
+  heading: "Find common ground",
+  description: "Agree, disagree or pass. Answer quick questions and see where everyone stands.",
+}
+
+/** Past this size it is quicker to show the page first and fetch the questions after. */
+const MAX_SNAPSHOT = 600_000
+/** However busy the site is, rebuild the shared snapshot at most this often. Browsers catch up from it. */
+const SNAPSHOT_MS = 1_000
+
+export interface PageOptions {
+  sql: Sql
+  live: Live
+  template: string
+  /** Where the site lives, for link previews: "https://example.com". */
+  origin: string
+}
+
+type Meta = typeof DEFAULT
+
+export function createPages({ sql, live, template, origin }: PageOptions) {
+  let shared: { version: number; at: number; snapshot: Promise<string> } | undefined
+  const home = new Map<string, { snapshot: string; body: Promise<Uint8Array<ArrayBuffer>> }>()
+
+  /** What a new visitor sees. The same for everybody, so it is built once and reused. */
+  function sharedSnapshot(): Promise<string> {
+    if (shared && (shared.version === live.version || Date.now() - shared.at < SNAPSHOT_MS)) return shared.snapshot
+    const snapshot = readSnapshot(null)
+    const entry = { version: live.version, at: Date.now(), snapshot }
+    shared = entry
+    snapshot.catch(() => {
+      if (shared === entry) shared = undefined
+    })
+    return snapshot
+  }
+
+  async function readSnapshot(userId: string | null): Promise<string> {
+    const pulled = await pull(sql, { epoch: null, since: 0, votesSince: 0, userId })
+    const text = embed({ ...pulled, key: null, asked: [] } satisfies SyncResponse)
+    return text.length > MAX_SNAPSHOT ? "" : text
+  }
+
+  async function render(c: Context, meta: Meta, identity: Identity | null, status: 200 | 404 = 200): Promise<Response> {
+    let snapshot = ""
+    if (identity) {
+      try {
+        snapshot = await (identity.userId === null ? sharedSnapshot() : readSnapshot(identity.userId))
+      } catch (error) {
+        // The page still works without it: the browser shows what it has and keeps trying.
+        console.error("pages: could not read a snapshot:", (error as Error).message)
+      }
+    }
+
+    const encoding = preferredEncoding(c.req.header("accept-encoding"))
+    const build = () => encode(fill(template, { ...meta, url: origin + c.req.path }, snapshot, origin), encoding)
+    let body: Promise<Uint8Array<ArrayBuffer>>
+    if (meta === DEFAULT && c.req.path === "/" && identity?.userId === null) {
+      const cached = home.get(encoding)
+      body = cached?.snapshot === snapshot ? cached.body : build()
+      home.set(encoding, { snapshot, body })
+    } else {
+      body = build()
+    }
+
+    c.header("Content-Type", "text/html; charset=utf-8")
+    c.header("Cache-Control", "private, no-cache")
+    c.header("Vary", "Accept-Encoding, Cookie")
+    if (encoding !== "identity") c.header("Content-Encoding", encoding)
+    return c.body(await body, status)
+  }
+
+  return {
+    home: (c: Context, identity: Identity) => render(c, DEFAULT, identity),
+    named: (c: Context, name: string, identity: Identity) =>
+      render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name }, identity),
+
+    async topic(c: Context, id: string, identity: Identity) {
+      const [topic] = await sql<{ name: string; description: string }[]>`
+        select name, description from topics where id = ${id} and not hidden`
+      if (!topic) return render(c, DEFAULT, identity, 404)
+      const description = topic.description || DEFAULT.description
+      return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description }, identity)
+    },
+
+    async question(c: Context, id: string, identity: Identity) {
+      const [question] = await sql<{ body: string }[]>`
+        select body from questions where id = ${id} and status = 'live'`
+      if (!question) return render(c, DEFAULT, identity, 404)
+      const description = "Agree, disagree or pass? Answer to see where everyone stands."
+      return render(c, { title: `${question.body} · Cohere`, heading: question.body, description }, identity)
+    },
+
+    missing: (c: Context, identity: Identity) => render(c, DEFAULT, identity, 404),
+
+    /** The page with no data in it, for the service worker to keep for offline use. */
+    shell: (c: Context) => render(c, DEFAULT, null),
+  }
+}
+
+function fill(template: string, meta: Meta & { url: string }, snapshot: string, origin: string): string {
+  const head = [
+    `<title>${escapeHtml(meta.title)}</title>`,
+    `<meta name="description" content="${escapeHtml(meta.description)}">`,
+    `<meta property="og:site_name" content="Cohere">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:title" content="${escapeHtml(meta.heading)}">`,
+    `<meta property="og:description" content="${escapeHtml(meta.description)}">`,
+    `<meta property="og:url" content="${escapeHtml(meta.url)}">`,
+    `<meta property="og:image" content="${escapeHtml(origin)}/og.png">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join("\n    ")
+  const data = snapshot && `<script type="application/json" id="snapshot">${snapshot}</script>`
+  // Replacement functions, because a "$&" in somebody's question must stay a "$&".
+  return template.replace(/<!--meta-->.*<!--\/meta-->/s, () => head).replace("<!--snapshot-->", () => data)
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+/** JSON that cannot break out of the <script> element it sits in. */
+const embed = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c")
+
+type Encoding = "br" | "gzip" | "identity"
+
+function preferredEncoding(accepted = ""): Encoding {
+  const names = accepted.split(",").map((part) => part.trim())
+  return names.includes("br") ? "br" : names.includes("gzip") ? "gzip" : "identity"
+}
+
+const brotli = promisify(brotliCompress)
+const zip = promisify(gzip)
+
+async function encode(text: string, encoding: Encoding): Promise<Uint8Array<ArrayBuffer>> {
+  if (encoding === "br") {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_SIZE_HINT]: text.length }
+    return new Uint8Array(await brotli(text, { params }))
+  }
+  if (encoding === "gzip") return new Uint8Array(await zip(text))
+  return new TextEncoder().encode(text)
+}

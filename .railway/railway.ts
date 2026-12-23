@@ -1,0 +1,24 @@
+/**
+ * Everything Cohere runs on, on Railway. After a change:
+ *
+ *   railway config plan    shows what would be different
+ *   railway config apply   makes it so
+ */
+import { defineRailway, github, postgres, project, service } from "railway/iac"
+
+export default defineRailway(() => {
+  const db = postgres("Postgres", { volume: { backupSchedules: ["DAILY", "WEEKLY", "MONTHLY"] } })
+
+  const web = service("cohere", {
+    // Whatever lands on main goes live as soon as the tests have passed.
+    source: github("crs48/cohere-cc", { branch: "main", checkSuites: true }),
+    build: { builder: "DOCKERFILE" },
+    // The old version keeps answering until the new one says it is healthy.
+    healthcheck: "/healthz",
+    healthcheckTimeout: 120,
+    deploy: { overlapSeconds: 5, drainingSeconds: 15, restartPolicyType: "ALWAYS" },
+    env: { DATABASE_URL: db.env.DATABASE_URL },
+  })
+
+  return project("cohere-cc", { resources: [db, web] })
+})

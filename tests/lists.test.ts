@@ -1,0 +1,152 @@
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import type { Question, StatsRow, Topic } from "../shared/protocol.ts"
+import { arrange, childrenOf, similar, trail, type Wanted } from "../src/lib/arrange.ts"
+import { coherence, formatCount, plural, shares, withMajority } from "../src/lib/numbers.ts"
+import { Store, type Vote } from "../src/sync/store.ts"
+
+const topic = (id: string, parentId: string | null, position = 0): Topic => ({
+  id,
+  parentId,
+  name: `Topic ${id}`,
+  description: "",
+  position,
+})
+const question = (id: string, topicId: string, body: string, createdAt = 0): Question => ({
+  id,
+  topicId,
+  body,
+  createdAt,
+})
+const vote = (questionId: string): Vote => ({ questionId, choice: 1, at: 1, counted: 1, dirty: false })
+
+function fixture(): Store {
+  const store = new Store()
+  store.hydrate({
+    topics: [topic("tech", null, 2), topic("ai", "tech", 1), topic("chips", "ai"), topic("food", null, 1)],
+    questions: [
+      question("q1", "ai", "Should artists be paid when AI learns from them?", 1),
+      question("q2", "chips", "Is a café a good place for a party?", 4),
+      question("q3", "food", "Is cereal soup?", 3),
+      question("q4", "food", "Should tips be part of the price?", 2),
+    ],
+    stats: [
+      ["q1", 1, 0, 0, 9, 1],
+      ["q2", 5, 5, 0, 1, 1],
+      ["q3", 3, 0, 0, null, 1],
+      ["q4", 0, 0, 0, null, 0],
+    ] satisfies StatsRow[],
+    votes: [vote("q3")],
+    asked: [],
+    meta: null,
+    key: null,
+  })
+  return store
+}
+const everything: Wanted = { topicId: null, sort: "popular", show: "all", search: "", seed: 1 }
+
+describe("lists", () => {
+  const store = fixture()
+  const list = (wanted: Partial<Wanted>) => arrange(store, { ...everything, ...wanted })
+
+  test("sort by popular, trending and new", () => {
+    assert.deepEqual(list({}), ["q2", "q3", "q1", "q4"])
+    assert.deepEqual(list({ sort: "trending" }).slice(0, 2), ["q1", "q2"])
+    assert.deepEqual(list({ sort: "new" }), ["q2", "q3", "q4", "q1"])
+  })
+  test("only what you have not answered, or only what you have", () => {
+    assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
+    assert.deepEqual(list({ show: "answered" }), ["q3"])
+  })
+  test("a topic includes everything below it", () => {
+    assert.deepEqual(list({ topicId: "tech" }), ["q2", "q1"])
+    assert.deepEqual(list({ topicId: "chips" }), ["q2"])
+  })
+  test("search looks at the start of words, in questions and topic names, and forgives accents", () => {
+    assert.deepEqual(list({ search: "art" }), ["q1"])
+    assert.deepEqual(list({ search: "CAFE party" }), ["q2"])
+    assert.deepEqual(list({ search: "food" }), ["q3", "q4"])
+    assert.deepEqual(list({ search: "  " }), ["q2", "q3", "q1", "q4"])
+    assert.deepEqual(list({ search: "nothing like it" }), [])
+  })
+  test("a shuffle is repeatable, complete and different each time", () => {
+    const big = new Store()
+    big.hydrate({
+      ...{ topics: [], stats: [], votes: [], asked: [], meta: null, key: null },
+      questions: Array.from({ length: 200 }, (_, i) => question(`q${i}`, "ai", `Number ${i}?`)),
+    })
+    const shuffle = (seed: number) => arrange(big, { ...everything, sort: "shuffle", seed })
+    assert.deepEqual(shuffle(5), shuffle(5))
+    assert.notDeepEqual(shuffle(5), shuffle(6))
+    assert.equal(new Set(shuffle(5)).size, 200)
+    // Every question gets its turn at the top half, not just some.
+    const early = new Map<string, number>()
+    for (let seed = 0; seed < 200; seed++)
+      for (const id of shuffle(seed).slice(0, 100)) early.set(id, (early.get(id) ?? 0) + 1)
+    assert.equal(early.size, 200)
+    assert.ok(Math.min(...early.values()) > 60 && Math.max(...early.values()) < 140, "evenly spread")
+  })
+  test("breadcrumbs and the order of topics", () => {
+    assert.deepEqual(
+      trail(store.topics, "chips").map((t) => t.id),
+      ["tech", "ai", "chips"],
+    )
+    assert.deepEqual(trail(store.topics, "gone"), [])
+    assert.deepEqual(
+      childrenOf(store.topics, null).map((t) => t.id),
+      ["food", "tech"],
+    )
+  })
+  test("similar questions turn up while somebody types", () => {
+    const all = [...store.questions.values()]
+    assert.deepEqual(
+      similar(all, "is cereal a soup").map((q) => q.id),
+      ["q3"],
+    )
+    assert.deepEqual(
+      similar(all, "Should tipping be in the price").map((q) => q.id),
+      [],
+    )
+    assert.deepEqual(
+      similar(all, "tips should not be part of prices").map((q) => q.id),
+      ["q4"],
+    )
+    assert.deepEqual(similar(all, "is it"), [])
+  })
+})
+
+describe("numbers", () => {
+  const tally = (agree: number, pass: number, disagree: number) => ({
+    agree,
+    pass,
+    disagree,
+    total: agree + pass + disagree,
+  })
+
+  test("percentages always add up to 100", () => {
+    assert.deepEqual(shares(tally(1, 1, 1)), { agree: 34, pass: 33, disagree: 33 })
+    assert.deepEqual(shares(tally(5, 2, 3)), { agree: 50, pass: 20, disagree: 30 })
+    assert.deepEqual(shares(tally(0, 0, 0)), { agree: 0, pass: 0, disagree: 0 })
+    for (let i = 0; i < 2000; i++) {
+      const counts = tally(i % 7, (i * 13) % 31, (i * 7) % 101)
+      const { agree, pass, disagree } = shares(counts)
+      assert.equal(agree + pass + disagree, counts.total === 0 ? 0 : 100)
+      assert.ok(Math.min(agree, pass, disagree) >= 0)
+    }
+  })
+  test("counts read naturally", () => {
+    assert.equal(formatCount(1204), "1,204")
+    assert.equal(formatCount(12_345), "12.3K")
+    assert.equal(plural(1, "answer"), "1 answer")
+    assert.equal(plural(2, "answer"), "2 answers")
+  })
+  test("coherence, and being with the majority", () => {
+    assert.equal(coherence(tally(2, 9, 2)), null)
+    assert.equal(coherence(tally(5, 9, 0)), 1)
+    assert.equal(coherence(tally(5, 0, 5)), 0)
+    assert.equal(withMajority({ choice: 1, ...tally(9, 0, 1) }), true)
+    assert.equal(withMajority({ choice: -1, ...tally(9, 0, 1) }), false)
+    assert.equal(withMajority({ choice: 0, ...tally(9, 0, 1) }), null)
+    assert.equal(withMajority({ choice: 1, ...tally(5, 0, 5) }), null)
+  })
+})

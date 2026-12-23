@@ -1,0 +1,60 @@
+const HOUR = 60 * 60_000
+
+/**
+ * The service worker keeps a copy of the app in the browser, so it opens at once and works
+ * offline. When there is a new version it is fetched in the background, and the page
+ * switches over the next time nobody is looking at it.
+ */
+export function keepCopy(): void {
+  if (!("serviceWorker" in navigator) || !import.meta.env.PROD) return
+  const { serviceWorker } = navigator
+  // The first worker ever comes with the version that is on the screen already.
+  let installed = serviceWorker.controller !== null
+  let outdated = false
+  let checked = Date.now()
+
+  const switchOver = () => {
+    if (outdated && document.hidden) location.reload()
+  }
+  serviceWorker.addEventListener("controllerchange", () => {
+    outdated = installed
+    installed = true
+    switchOver()
+  })
+  document.addEventListener("visibilitychange", () => {
+    switchOver()
+    // Browsers look for a new version when a page is opened, but on a phone it can stay open for weeks.
+    if (document.hidden || Date.now() - checked < HOUR) return
+    checked = Date.now()
+    void serviceWorker.ready.then((registration) => registration.update()).catch(() => {})
+  })
+
+  const register = () => void serviceWorker.register("/sw.js").catch(() => {})
+  if (document.readyState === "complete") register()
+  else addEventListener("load", register)
+}
+
+/** The server no longer understands this version of the page. Get the new one right away. */
+export async function updateNow(): Promise<void> {
+  // If that is what just happened, the new version is not out everywhere yet. Give it a minute.
+  const [arrival] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
+  if (arrival?.type === "reload" && performance.now() < 60_000) return
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration()
+    await registration?.update()
+    const incoming = registration?.installing ?? registration?.waiting
+    if (incoming) await settled(incoming)
+  } catch {
+    // Then an ordinary reload has to do.
+  }
+  location.reload()
+}
+
+/** Wait until a new worker has taken over, or has given up. */
+function settled(worker: ServiceWorker): Promise<void> {
+  return new Promise((done) => {
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "activated" || worker.state === "redundant") done()
+    })
+  })
+}

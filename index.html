@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--meta-->
+    <title>Cohere</title>
+    <!--/meta-->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121316" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2"
+      crossorigin
+    />
+  </head>
+  <body>
+    <div id="root">
+      <!-- What you see if loading takes more than a moment. It has the shape of the real page. -->
+      <div class="skeleton mx-auto max-w-2xl" aria-hidden="true">
+        <div class="flex h-14 items-center gap-2 px-4 text-[1.3125rem] font-extrabold tracking-[-0.035em]">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="3.4" stroke-linecap="round" class="size-6.5" aria-hidden="true">
+            <path d="M2.7 9.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-agree" />
+            <path d="M2.7 16.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-disagree" />
+          </svg>
+          Cohere
+        </div>
+        <div class="h-42 border-b"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+      </div>
+      <noscript>
+        <p class="mx-auto max-w-2xl p-4">Cohere needs JavaScript. Please turn it on and load the page again.</p>
+      </noscript>
+    </div>
+    <!--snapshot-->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
