@@ -21,5 +21,15 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
-  "include": [".railway", "server", "shared", "src", "tests", "e2e", "scripts", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    ".railway",
+    "server",
+    "shared",
+    "src",
+    "tests",
+    "e2e",
+    "scripts",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }
