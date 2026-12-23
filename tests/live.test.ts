@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net"
 import { after, before, test } from "node:test"
 import { serve } from "@hono/node-server"
 import type { LiveMessage } from "../shared/protocol.ts"
-import { addQuestions, person, startServer, type TestServer, until } from "./helpers.ts"
+import { addQuestions, newEpoch, person, startServer, type TestServer, until } from "./helpers.ts"
 
 let server: TestServer
 let http: Server
@@ -91,18 +91,34 @@ test("a page that has gone away is forgotten", async () => {
   await until(() => server.live.size === 0, "the stream is cleaned up")
 })
 
+const dropListener = () => server.sql`
+  select pg_terminate_backend(pid) from pg_stat_activity
+  where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'`
+
 test("a database connection that drops comes back, and nothing is lost", async () => {
   const [id] = (await addQuestions(server.sql, 1, "drop")) as [string]
   const page = await listen()
-  await server.sql`
-    select pg_terminate_backend(pid) from pg_stat_activity
-    where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'`
+  await dropListener()
   await person(server.app).push({ [id]: 1 })
   await until(
     () => page.messages.some((m) => m.stats.some((s) => s[0] === id && s[1] === 1)),
     "the answer arrives",
     15_000,
   )
+  await page.stop()
+})
+
+test("after a restart of the database, open pages hear that they have to start over, and then go on", async () => {
+  const page = await listen()
+  const [id] = (await addQuestions(server.sql, 1, "restart")) as [string]
+  await until(() => page.messages.some((m) => m.questions.some((q) => q.id === id)), "nothing else is on its way")
+  await newEpoch(server.sql)
+  await dropListener()
+  const ann = person(server.app)
+  const { epoch } = await ann.sync()
+  await until(() => page.messages.at(-1)?.epoch === epoch, "the page is told", 15_000)
+  await ann.push({ [id]: 1 })
+  await until(() => page.messages.at(-1)?.stats.some((s) => s[0] === id && s[1] === 1) === true, "news arrives")
   await page.stop()
 })
 

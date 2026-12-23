@@ -3,7 +3,16 @@ import { after, afterEach, before, describe, test } from "node:test"
 import { pullShared } from "../server/sync.ts"
 import type { LiveMessage } from "../shared/protocol.ts"
 import { closeAll, type Network, offline, online, browser as openBrowser, type Tab, tally } from "./browser.ts"
-import { addQuestions, countMismatches, newQuestion, person, startServer, type TestServer, until } from "./helpers.ts"
+import {
+  addQuestions,
+  countMismatches,
+  newEpoch,
+  newQuestion,
+  person,
+  startServer,
+  type TestServer,
+  until,
+} from "./helpers.ts"
 
 let server: TestServer
 before(async () => {
@@ -372,7 +381,7 @@ describe("when things go badly wrong", () => {
       await Promise.all([ann.engine.flush(), bob.engine.flush()])
       // The backup is from before either of them ever answered.
       await own.sql`delete from users`
-      await own.sql`select after_restore()`
+      await newEpoch(own.sql)
       await ann.engine.flush()
       await bob.engine.flush()
       await ann.engine.flush()

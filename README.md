@@ -56,13 +56,8 @@ One small Node server, one Postgres database, and a browser that does most of th
 ### Questions
 
 - **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning.
-- **Anybody can ask a question**, and it goes live at once. To approve them first, set `NEW_QUESTIONS=review` on the service.
-- **Take a question down** in the database. It disappears from every screen within a second. In Railway, open the Postgres service, then Data:
-
-  ```sql
-  update questions set status = 'hidden' where id = 'u_…';   -- the id is in the question's address
-  update questions set status = 'live' where status = 'review' and id = 'u_…';   -- approve one
-  ```
+- **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen within a second.
+- **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`, until you change it to `live`.
 
 ### Settings
 
@@ -75,15 +70,16 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ## Host it on Railway
 
-[`.railway/railway.ts`](.railway/railway.ts) describes the whole setup: the server, the database, its backups, and a deploy for every push to `main` that passes the tests. For a copy of your own, fork this repository, put your repository's name in that file, and then:
+[`.railway/railway.ts`](.railway/railway.ts) describes the whole setup: the server, the database, its archive, and a deploy for every push to `main` that passes the tests. For a copy of your own, fork this repository, put its name in that file, and then:
 
 ```sh
 npm install
 railway login
 railway init --name cohere
+railway add --database postgres
+railway postgres pitr enable --service Postgres
 railway config apply
 railway domain --service cohere
-railway postgres pitr enable --service Postgres
 ```
 
 It runs anywhere else that takes a Dockerfile and has a Postgres. The server brings the database up to date and adds the starter questions every time it starts.
@@ -93,13 +89,12 @@ It runs anywhere else that takes a Dockerfile and has a Postgres. The server bri
 - **Snapshots**: daily (kept for 6 days), weekly (a month) and monthly (3 months).
 - **Point-in-time recovery**: back to any moment in the last four weeks.
 
-To go back to an earlier moment, restore into a new service next to the old one, look at it, and then switch over:
+To go back to an earlier moment, make a copy of the database as it was then. The original stays as it is:
 
 ```sh
 railway postgres pitr restore --service Postgres --at "2027-01-15T09:30:00Z" --new-service-name Postgres-restored
 ```
 
-1. Once, on the restored database, run `select after_restore();`. It makes every browser download a fresh copy and send back any answers of its own that the backup had lost.
-2. Point the server at it: set `DATABASE_URL` on the `cohere` service to `${{Postgres-restored.DATABASE_URL}}`.
+Have a look at the copy, and if it is what you want, set `DATABASE_URL` on the `cohere` service to `${{Postgres-restored.DATABASE_URL}}`. You can restore a snapshot under Backups in the Postgres service.
 
-Do step 1 after restoring a snapshot too.
+That is all. Browsers notice by themselves that the database has changed, download a fresh copy, and send back any answers of their own that the backup did not have yet.

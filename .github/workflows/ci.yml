@@ -57,7 +57,13 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install ${{ matrix.browser }}
+        # This download gets stuck now and then, and Railway waits for this workflow.
+        run: |
+          for attempt in 1 2 3; do
+            timeout 150 npx playwright install --with-deps ${{ matrix.browser }} && exit 0
+          done
+          exit 1
       - run: npm run build
       - run: npm run e2e -- --project=${{ matrix.device }}
       - uses: actions/upload-artifact@v7

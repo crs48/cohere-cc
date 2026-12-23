@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { join } from "node:path"
 import type { Hono } from "hono"
 import { type AppOptions, createApp } from "../server/app.ts"
-import { connect, type Sql } from "../server/db.ts"
+import { connect, type Sql, type Transaction } from "../server/db.ts"
 import { type Live, startLive } from "../server/live.ts"
 import { migrate } from "../server/migrate.ts"
 import {
@@ -118,6 +118,11 @@ export function person(app: Hono, key: string | null = newKey()) {
       return remember((await response.json()) as SyncResponse)
     },
   }
+}
+
+/** What browsers see of a restart of Postgres, which is also how every restore from a backup ends. */
+export async function newEpoch(sql: Sql | Transaction): Promise<void> {
+  await sql.unsafe(`create or replace view sync_meta as select '${randomUUID()}'::text as epoch`)
 }
 
 /** The rule everything else rests on: tallies equal a fresh count of the votes. */

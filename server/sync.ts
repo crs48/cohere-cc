@@ -45,7 +45,7 @@ export type Pulled = Omit<SyncResponse, "key" | "asked">
 export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
   return sql.begin("isolation level repeatable read read only", async (tx) => {
     const { epoch, horizon } = await position(tx)
-    // A cursor from the future means the database was restored to an earlier moment.
+    // A cursor from another epoch means nothing in this one, and one from the future means nothing at all.
     const reset =
       request.epoch !== epoch || request.since <= 0 || request.since > horizon || request.votesSince > horizon
     const since = reset ? 0 : request.since

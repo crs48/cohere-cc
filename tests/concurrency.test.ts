@@ -76,27 +76,6 @@ test("people deleting their answers while others answer never deadlock", async (
   assert.equal(row!.agree, 20)
 })
 
-test("starting over after a restore, in the middle of all this, does not deadlock either", async () => {
-  const ids = await addQuestions(server.sql, 30, "restore")
-  const next = random(4)
-  let busy = true
-  const crowd = Promise.all(
-    Array.from({ length: 24 }, async (_, n) => {
-      while (busy) {
-        const someone = person(server.app)
-        for (let round = 0; round < 3; round++) {
-          await someone.push(ids.filter(() => next() < 0.5).map((id) => [id, 1, Date.now() + round]))
-        }
-        if (n % 3 === 0) await server.app.request("/api/me", { method: "DELETE", headers: someone.headers() })
-      }
-    }),
-  )
-  for (let i = 0; i < 5; i++) await server.sql`select after_restore()`
-  busy = false
-  await crowd
-  assert.equal(await countMismatches(server.sql), 0)
-})
-
 test("the tallies and your own answers in a reply are from the same instant", async () => {
   const [id] = (await addQuestions(server.sql, 1, "instant")) as [string]
   const ann = person(server.app)

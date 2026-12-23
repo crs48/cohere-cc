@@ -26,7 +26,7 @@ export interface Live {
 export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): Promise<Live> {
   const encoder = new TextEncoder()
   const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
-  let { cursor } = await pullShared(sql, Number.MAX_SAFE_INTEGER)
+  let { epoch, cursor } = await pullShared(sql, Number.MAX_SAFE_INTEGER)
   let version = 1
   let timer: NodeJS.Timeout | undefined
   let reading = false
@@ -45,8 +45,9 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
     let retry: number | undefined
     try {
       const message: LiveMessage = await pullShared(sql, cursor)
-      if (hasChanges(message)) {
-        cursor = message.cursor
+      // In a new epoch everybody has to start over. Browsers do when they see it in a message.
+      if (hasChanges(message) || message.epoch !== epoch) {
+        ;({ epoch, cursor } = message)
         version++
         broadcast(`data: ${JSON.stringify(message)}\n\n`)
       }

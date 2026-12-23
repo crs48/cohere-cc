@@ -3,15 +3,16 @@ import { after, test } from "node:test"
 import { pullShared } from "../server/sync.ts"
 import type { Choice } from "../shared/protocol.ts"
 import { browser, closeAll, type Network, online, tally } from "./browser.ts"
-import { addQuestions, countMismatches, startServer } from "./helpers.ts"
+import { addQuestions, countMismatches, newEpoch, startServer } from "./helpers.ts"
 
 after(closeAll)
 
 /**
  * Twelve people with one or two tabs each answer at random, while requests and replies go
- * missing, tabs are killed and opened, live messages come late or twice, and the database
- * is restored halfway through. Then the network recovers, and everybody must see exactly
- * what the database says, with their own last answers in it.
+ * missing, tabs are killed and opened, live messages come late or twice, and halfway through
+ * the database is restored from a backup that lacks many of the answers. Then the network
+ * recovers, and everybody must see exactly what the database says, with their own last
+ * answers in it.
  *
  * Timing makes every run different. STORM_SEED=n tries a different storm.
  */
@@ -64,7 +65,13 @@ test("many browsers on a terrible network all end up with the same, right number
           }
         }),
       )
-      if (round === 15) await server.sql`select after_restore()`
+      if (round === 15) {
+        await server.sql.begin(async (tx) => {
+          await tx`lock table votes, question_stats in share row exclusive mode`
+          await tx`delete from votes where random() < 0.4`
+          await newEpoch(tx)
+        })
+      }
       // Nobody answers in two tabs within the same millisecond.
       await sleep(2)
     }

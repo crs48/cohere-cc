@@ -6,6 +6,7 @@ import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
+  newEpoch,
   newKey,
   newQuestion,
   person,
@@ -35,6 +36,28 @@ describe("database", () => {
       results.flatMap((r) => r.applied),
       [],
     )
+  })
+
+  test("rows copied from another Postgres are sent once, not with every sync", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "moved")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: 1 })
+    // pg_dump takes the numbers of the old database's transactions along.
+    for (const table of ["topics", "questions", "question_stats", "votes"]) {
+      await server.sql.unsafe(`
+        alter table ${table} disable trigger user;
+        update ${table} set changed_xid = '999999999999';
+        alter table ${table} enable trigger user`)
+    }
+    const news = async () => {
+      await ann.sync()
+      const { topics, questions, stats, votes } = await ann.sync()
+      return topics.length + questions.length + stats.length + votes.length
+    }
+    assert.ok((await news()) > 0, "this is what the server has to prevent")
+    await migrate(server.sql, root)
+    await until(async () => (await news()) === 0, "there is nothing left to send")
+    assert.deepEqual(statsFor(await person(server.app).sync(), id)?.slice(1, 4), [1, 0, 0])
   })
 
   test("the same question with other punctuation is a duplicate", async () => {
@@ -178,10 +201,10 @@ describe("sync", () => {
     assert.deepEqual(statsFor(back, id)?.slice(1, 4), [1, 0, 0])
   })
 
-  test("a restored database makes browsers start over", async () => {
+  test("a restart of the database makes browsers start over", async () => {
     const ann = person(server.app)
     await ann.sync()
-    await server.sql`select after_restore()`
+    await newEpoch(server.sql)
     const response = await ann.sync()
     assert.equal(response.reset, true)
     assert.ok(response.questions.length > 0)
