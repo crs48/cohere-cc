@@ -7,7 +7,7 @@
       {
         "id": "ai-governance",
         "name": "AI governance",
-        "description": "Who makes the rules for AI and who answers when things go wrong",
+        "description": "Laws and regulation: who makes the rules for AI, and who answers when things go wrong",
         "questions": [
           {
             "id": "ai-governance-1",
@@ -85,7 +85,7 @@
       {
         "id": "ai-jobs",
         "name": "AI and jobs",
-        "description": "What happens to work, pay and purpose when machines can do more",
+        "description": "Automation, and what happens to work, pay and purpose when machines can do more",
         "questions": [
           {
             "id": "ai-jobs-1",
@@ -163,7 +163,7 @@
       {
         "id": "ai-companions",
         "name": "AI companions",
-        "description": "AI as a friend, tutor, listener or helper in everyday life",
+        "description": "Chatbots as friends, tutors, listeners and helpers in everyday life",
         "questions": [
           {
             "id": "ai-companions-1",
@@ -209,7 +209,7 @@
       {
         "id": "climate-action",
         "name": "Climate action",
-        "description": "How to respond to a changing climate, who should act and who should pay",
+        "description": "Climate change, global warming and pollution: who should protect the environment, and who should pay",
         "questions": [
           {
             "id": "climate-action-1",
@@ -248,7 +248,7 @@
       {
         "id": "energy",
         "name": "Energy",
-        "description": "Where our power comes from, what it costs and how much we use",
+        "description": "Solar, wind, nuclear, oil and gas: where our power comes from, and how much of it we use",
         "questions": [
           {
             "id": "energy-1",
@@ -287,7 +287,7 @@
       {
         "id": "food-farming",
         "name": "Food and farming",
-        "description": "What we eat, how it is grown and who grows it",
+        "description": "Meat, vegetarian and vegan food, farms and waste: what we eat, and how it is grown",
         "questions": [
           {
             "id": "food-farming-1",
@@ -326,7 +326,7 @@
       {
         "id": "wildlife",
         "name": "Wildlife and wild places",
-        "description": "Wild animals, wild places and how we share the Earth with them",
+        "description": "Conservation, endangered species, and how we share the Earth with wild animals",
         "questions": [
           {
             "id": "wildlife-1",
@@ -365,7 +365,7 @@
       {
         "id": "getting-around",
         "name": "Getting around",
-        "description": "Cars, bikes, buses, planes and the streets we all share",
+        "description": "Cars, bikes, parking, traffic and public transport, and the streets we all share",
         "questions": [
           {
             "id": "getting-around-1",
@@ -406,12 +406,12 @@
   {
     "id": "democracy",
     "name": "Democracy and power",
-    "description": "Who holds power, who gets a say, and what keeps it all fair",
+    "description": "Who holds power, and what keeps it fair",
     "topics": [
       {
         "id": "voting",
         "name": "Elections and voting",
-        "description": "How we choose our leaders, and who gets to take part",
+        "description": "Politics, voters, candidates and presidents: how we choose our leaders, and who gets a say",
         "questions": [
           {
             "id": "voting-1",
@@ -450,7 +450,7 @@
       {
         "id": "free-speech",
         "name": "Free speech",
-        "description": "Speaking your mind, online and off, and whether there should be limits",
+        "description": "Protest, censorship and hate speech: speaking your mind, and whether there should be limits",
         "questions": [
           {
             "id": "free-speech-1",
@@ -489,7 +489,7 @@
       {
         "id": "trust-government",
         "name": "Trust in government",
-        "description": "How much to trust the people in charge, and what earns that trust",
+        "description": "Politicians, secrets and corruption: how much to trust the people in charge",
         "questions": [
           {
             "id": "trust-government-1",
@@ -528,7 +528,7 @@
       {
         "id": "justice",
         "name": "Law and justice",
-        "description": "Rules, punishment, second chances, and what feels fair",
+        "description": "Crimes, criminals, prison, punishment, second chances, and what feels fair",
         "questions": [
           {
             "id": "justice-1",
@@ -567,7 +567,7 @@
       {
         "id": "local-decisions",
         "name": "Local decisions",
-        "description": "Who decides what happens in your town, on your street or next door",
+        "description": "Mayors, neighborhoods and new buildings: who decides what happens in your town",
         "questions": [
           {
             "id": "local-decisions-1",
@@ -613,7 +613,7 @@
       {
         "id": "housing",
         "name": "Housing",
-        "description": "Where we live, what it costs, and what makes a place home",
+        "description": "Rent, landlords, homelessness, buying a house, and what makes a place home",
         "questions": [
           {
             "id": "housing-1",
@@ -652,7 +652,7 @@
       {
         "id": "wealth-tax",
         "name": "Wealth and tax",
-        "description": "Getting rich, paying taxes, and deciding how much is fair",
+        "description": "Billionaires, inheritance, inequality, taxes, and how much is fair",
         "questions": [
           {
             "id": "wealth-tax-1",
@@ -691,7 +691,7 @@
       {
         "id": "working-life",
         "name": "Working life",
-        "description": "Jobs, bosses, days off, and what makes work worthwhile",
+        "description": "Careers, wages and salaries, bosses, remote work, days off, and what makes a job worthwhile",
         "questions": [
           {
             "id": "working-life-1",
@@ -730,7 +730,7 @@
       {
         "id": "safety-net",
         "name": "Safety nets",
-        "description": "Helping people through hard times, and who should do the helping",
+        "description": "Poverty, welfare, pensions and basic income: who should help people through hard times",
         "questions": [
           {
             "id": "safety-net-1",
@@ -769,7 +769,7 @@
       {
         "id": "business",
         "name": "Business and markets",
-        "description": "Companies, customers, competition, and what we buy and sell",
+        "description": "Capitalism and the economy up close: companies, customers, advertising, and what we buy and sell",
         "questions": [
           {
             "id": "business-1",
@@ -815,7 +815,7 @@
       {
         "id": "social-media",
         "name": "Social media",
-        "description": "How we post, scroll, argue and make friends online",
+        "description": "Likes, influencers, exes and endless scrolling: how we treat each other on the internet",
         "questions": [
           {
             "id": "social-media-1",
@@ -854,7 +854,7 @@
       {
         "id": "privacy",
         "name": "Privacy",
-        "description": "Who gets to know what about you, online and off",
+        "description": "Surveillance, cameras, personal data, and who gets to know what about you",
         "questions": [
           {
             "id": "privacy-1",
@@ -893,7 +893,7 @@
       {
         "id": "kids-screens",
         "name": "Kids and screens",
-        "description": "Phones, games and growing up with a screen nearby",
+        "description": "Smartphones, video games, and growing up with a screen nearby",
         "questions": [
           {
             "id": "kids-screens-1",
@@ -932,7 +932,7 @@
       {
         "id": "news-truth",
         "name": "News and truth",
-        "description": "What to believe, who to trust and how to stay informed",
+        "description": "Journalism, fake news and misinformation: what to believe, and how to stay informed",
         "questions": [
           {
             "id": "news-truth-1",
@@ -971,7 +971,7 @@
       {
         "id": "frontier-tech",
         "name": "Frontier technology",
-        "description": "Robots, gene editing, brain implants and cars that drive themselves",
+        "description": "Science, robots, genetic engineering, brain implants and cars that drive themselves",
         "questions": [
           {
             "id": "frontier-tech-1",
@@ -1017,7 +1017,7 @@
       {
         "id": "healthcare",
         "name": "Healthcare",
-        "description": "How we care for the sick and who pays for it",
+        "description": "Medicine, doctors, hospitals, vaccines, insurance, and who pays for it all",
         "questions": [
           {
             "id": "healthcare-1",
@@ -1056,7 +1056,7 @@
       {
         "id": "mental-health",
         "name": "Mental health",
-        "description": "Feelings, hard times and how we get through them",
+        "description": "Stress, anxiety, depression, therapy, and how we get through hard times",
         "questions": [
           {
             "id": "mental-health-1",
@@ -1095,7 +1095,7 @@
       {
         "id": "drugs-alcohol",
         "name": "Drugs and alcohol",
-        "description": "What we drink, smoke and take, and what the rules should be",
+        "description": "Beer, tobacco, cannabis or weed, addiction, and what the rules should be",
         "questions": [
           {
             "id": "drugs-alcohol-1",
@@ -1134,7 +1134,7 @@
       {
         "id": "aging",
         "name": "Aging and end of life",
-        "description": "Growing older, caring for each other and saying goodbye",
+        "description": "Getting old, retirement, death, euthanasia, funerals and other goodbyes",
         "questions": [
           {
             "id": "aging-1",
@@ -1173,7 +1173,7 @@
       {
         "id": "healthy-living",
         "name": "Healthy living",
-        "description": "Food, sleep, exercise and the habits that keep us well",
+        "description": "Food, diets, weight, sleep, exercise, and the habits that keep us well",
         "questions": [
           {
             "id": "healthy-living-1",
@@ -1214,12 +1214,12 @@
   {
     "id": "learning",
     "name": "Learning and growing up",
-    "description": "How we grow up, what we learn and who helps us along the way",
+    "description": "How we grow up, what we learn, and who helps us along the way",
     "topics": [
       {
         "id": "schools",
         "name": "Schools",
-        "description": "Teachers, homework, lunch and what a good school looks like",
+        "description": "Education, teachers, students, homework, exams, uniforms, and what a good school looks like",
         "questions": [
           {
             "id": "schools-1",
@@ -1258,7 +1258,7 @@
       {
         "id": "university",
         "name": "College",
-        "description": "Who college is for, what it should cost and what you get out of it",
+        "description": "Universities, degrees and what they cost: who college is for, and what you get out of it",
         "questions": [
           {
             "id": "university-1",
@@ -1297,7 +1297,7 @@
       {
         "id": "parenting",
         "name": "Parenting",
-        "description": "The big and small choices that go into raising kids",
+        "description": "Babies, bedtimes, rules, and the other big and small choices in raising kids",
         "questions": [
           {
             "id": "parenting-1",
@@ -1336,7 +1336,7 @@
       {
         "id": "childhood",
         "name": "Childhood",
-        "description": "Play, freedom, safety and what makes a good childhood",
+        "description": "Play, sports, boredom, safety, and what makes a good childhood",
         "questions": [
           {
             "id": "childhood-1",
@@ -1375,7 +1375,7 @@
       {
         "id": "life-skills",
         "name": "Skills for life",
-        "description": "The everyday know-how worth having and how we pick it up",
+        "description": "Cooking, swimming, working hard, giving up: the know-how worth having, and how we pick it up",
         "questions": [
           {
             "id": "life-skills-1",
@@ -1421,7 +1421,7 @@
       {
         "id": "war-peace",
         "name": "War and peace",
-        "description": "When fighting is right, if ever, and what it takes to keep the peace",
+        "description": "The military, weapons, soldiers, and what it takes to keep the peace",
         "questions": [
           {
             "id": "war-peace-1",
@@ -1460,7 +1460,7 @@
       {
         "id": "migration",
         "name": "Migration",
-        "description": "Who moves between countries, who decides and what it means to belong",
+        "description": "Borders, immigration and refugees: how to treat immigrants, and what it means to belong",
         "questions": [
           {
             "id": "migration-1",
@@ -1499,7 +1499,7 @@
       {
         "id": "global-fairness",
         "name": "Global fairness",
-        "description": "Rich countries, poor countries and what counts as a fair deal",
+        "description": "Rich and poor countries, foreign aid, trade, debt, hunger, and what counts as a fair deal",
         "questions": [
           {
             "id": "global-fairness-1",
@@ -1538,7 +1538,7 @@
       {
         "id": "cooperation",
         "name": "Working together",
-        "description": "Shared rules, world courts and how much each country decides for itself",
+        "description": "The United Nations, world courts, shared rules, and how much each country decides for itself",
         "questions": [
           {
             "id": "cooperation-1",
@@ -1577,7 +1577,7 @@
       {
         "id": "space",
         "name": "Space",
-        "description": "Stars, rockets, aliens and what we should do beyond our own planet",
+        "description": "Stars, planets, rockets, aliens, and what we should do beyond our own world",
         "questions": [
           {
             "id": "space-1",
@@ -1623,7 +1623,7 @@
       {
         "id": "neighbors",
         "name": "Neighbors",
-        "description": "Living side by side, and what we owe the people next door",
+        "description": "Noise, spare keys, and what we owe the people next door",
         "questions": [
           {
             "id": "neighbors-1",
@@ -1662,7 +1662,7 @@
       {
         "id": "loneliness",
         "name": "Loneliness",
-        "description": "Feeling alone, enjoying solitude and finding connection",
+        "description": "Being alone, feeling alone, and finding company",
         "questions": [
           {
             "id": "loneliness-1",
@@ -1701,7 +1701,7 @@
       {
         "id": "faith",
         "name": "Faith and spirituality",
-        "description": "Belief, doubt, prayer and the search for meaning",
+        "description": "God, religion, church, prayer, doubt, and the search for meaning",
         "questions": [
           {
             "id": "faith-1",
@@ -1740,7 +1740,7 @@
       {
         "id": "bridging-divides",
         "name": "Bridging divides",
-        "description": "Talking, listening and living with people who see things differently",
+        "description": "Debate, politics at the dinner table, and living with people who see things differently",
         "questions": [
           {
             "id": "bridging-divides-1",
@@ -1825,7 +1825,7 @@
       {
         "id": "dating",
         "name": "Dating",
-        "description": "First moves, first dates and how people find each other",
+        "description": "First moves, dating apps, romance, and how people find each other",
         "questions": [
           {
             "id": "dating-1",
@@ -1864,7 +1864,7 @@
       {
         "id": "commitment",
         "name": "Love and commitment",
-        "description": "Choosing someone, staying together and what makes love last",
+        "description": "Weddings, marriage, breaking up or divorce, cheating, and what makes love last",
         "questions": [
           {
             "id": "commitment-1",
@@ -1942,7 +1942,7 @@
       {
         "id": "family",
         "name": "Family",
-        "description": "Parents, children, grandparents and how families share a life",
+        "description": "Parents, brothers and sisters, grandparents, and how families share a life",
         "questions": [
           {
             "id": "family-1",
@@ -1981,7 +1981,7 @@
       {
         "id": "conflict",
         "name": "Conflict and repair",
-        "description": "How we argue, apologize, forgive and start again",
+        "description": "How we argue, apologize, take revenge, forgive, and start again",
         "questions": [
           {
             "id": "conflict-1",
@@ -2027,7 +2027,7 @@
       {
         "id": "right-wrong",
         "name": "Right and wrong",
-        "description": "How we judge what is good, fair and forgivable",
+        "description": "Promises, stealing, innocence, and how we judge what is good and fair",
         "questions": [
           {
             "id": "right-wrong-1",
@@ -2066,7 +2066,7 @@
       {
         "id": "animals",
         "name": "Animals",
-        "description": "How we live with, care for and use other creatures",
+        "description": "Pets, dogs, cats, horses, hunting, and how we treat other creatures",
         "questions": [
           {
             "id": "animals-1",
@@ -2105,7 +2105,7 @@
       {
         "id": "purpose",
         "name": "Purpose and happiness",
-        "description": "Where we find meaning, joy and direction in life",
+        "description": "The meaning of life, money, fame, and what makes us happy",
         "questions": [
           {
             "id": "purpose-1",
@@ -2144,7 +2144,7 @@
       {
         "id": "honesty",
         "name": "Honesty",
-        "description": "Telling the truth, keeping secrets and when to speak up",
+        "description": "Lies, truth, keeping secrets, and when to speak up",
         "questions": [
           {
             "id": "honesty-1",
@@ -2229,7 +2229,7 @@
       {
         "id": "food-drink",
         "name": "Food and drink",
-        "description": "What we eat, how we cook it and who we share it with",
+        "description": "Cooking, restaurants, meat, coffee, and who does the dishes",
         "questions": [
           {
             "id": "food-drink-1",
@@ -2268,7 +2268,7 @@
       {
         "id": "travel",
         "name": "Travel",
-        "description": "Trips near and far, and what makes them worth taking",
+        "description": "Vacations, tourism, flights, and what makes a trip worth taking",
         "questions": [
           {
             "id": "travel-1",
@@ -2307,7 +2307,7 @@
       {
         "id": "manners",
         "name": "Manners",
-        "description": "The little rules that help us get along, or get in the way",
+        "description": "Being on time, gifts, swearing, and the other little rules that help us get along",
         "questions": [
           {
             "id": "manners-1",
@@ -2346,7 +2346,7 @@
       {
         "id": "home-habits",
         "name": "Home and habits",
-        "description": "Tidy or messy, early or late, and how we like to live",
+        "description": "Cleaning, dishes, pets, mornings, and how we like to live",
         "questions": [
           {
             "id": "home-habits-1",
@@ -2385,7 +2385,7 @@
       {
         "id": "hot-takes",
         "name": "Hot takes",
-        "description": "Tiny opinions that people defend with surprising passion",
+        "description": "Gossip, birthdays, fireworks, spoilers, and other tiny opinions people defend with passion",
         "questions": [
           {
             "id": "hot-takes-1",

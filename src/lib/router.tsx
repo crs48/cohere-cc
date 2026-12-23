@@ -36,12 +36,14 @@ addEventListener("popstate", () => {
   move()
 })
 
-export function navigate(to: string, { replace = false } = {}): void {
+/** Returns the key of the new place. */
+export function navigate(to: string, { replace = false } = {}): string {
   scrolls.set(place.key, scrollY)
   // Going where you already are starts the page afresh, without a second entry in the history.
   if (replace || to === location.pathname + location.search) history.replaceState({ key: newKey() }, "", to)
   else history.pushState({ key: newKey() }, "", to)
   move()
+  return place.key
 }
 
 /** Change what the address bar says about a place, unless you have moved on from it. */

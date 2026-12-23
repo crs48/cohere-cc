@@ -39,7 +39,7 @@ export interface PullRequest {
   touched?: string[]
 }
 
-export type Pulled = Omit<SyncResponse, "key">
+export type Pulled = Omit<SyncResponse, "key" | "contact">
 
 /**
  * Read everything that changed since the browser's cursors, as of one instant.

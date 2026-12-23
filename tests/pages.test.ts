@@ -46,6 +46,15 @@ test("a first visit carries the questions with it", async () => {
   assert.ok(snapshot.questions.some((q) => q.id === id))
 })
 
+test("the owner's address is only there if there is one", async () => {
+  const contact = "owner@example.com"
+  const reachable = server.another({ site: directory, contact })
+  assert.equal(snapshotIn(await (await app.request("/")).text())!.contact, null)
+  assert.equal(snapshotIn(await (await reachable.request("/")).text())!.contact, contact)
+  assert.equal((await person(reachable).sync()).contact, contact)
+  assert.equal((await person(reachable).push({})).contact, contact)
+})
+
 test("somebody we know gets their own answers, and nobody else does", async () => {
   const [id] = (await addQuestions(server.sql, 1, "mine")) as [string]
   const ann = person(server.app)

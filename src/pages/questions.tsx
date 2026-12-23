@@ -43,7 +43,8 @@ export function Questions({ topicId }: { topicId: string | null }) {
     for (const [name, value] of Object.entries({ sort, show, q: term, ...change })) {
       if (value && value !== "popular" && !(name === "show" && value === usual)) next.set(name, value)
     }
-    return next.size > 0 ? `${base}?${next}` : base
+    const added = next.toString()
+    return added ? `${base}?${added}` : base
   }
 
   const [newcomer] = useState(() => store.votes.size === 0)
@@ -134,10 +135,10 @@ export function Questions({ topicId }: { topicId: string | null }) {
         </label>
       </div>
 
-      {fresh > 0 && (
+      {fresh.length > 0 && (
         <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center">
           <Button size="sm" className="pointer-events-auto h-8 rounded-full px-4 shadow-md" onClick={refresh}>
-            {plural(fresh, "new question")}
+            {plural(fresh.length, "new question")}
           </Button>
         </div>
       )}
@@ -178,10 +179,10 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   }
   const arrangement = current
 
-  let fresh = 0
+  let fresh: string[] = []
   if (arrangement.revision !== revision && wanted.show !== "answered") {
     const known = new Set(arrangement.ids)
-    for (const id of arrange(store, { ...wanted, show: "unanswered", seed: 0 })) if (!known.has(id)) fresh++
+    fresh = arrange(store, { ...wanted, sort: "new", show: "unanswered", seed: 0 }).filter((id) => !known.has(id))
   }
   return {
     ids: arrangement.ids,
@@ -191,7 +192,11 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
       redraw((n) => n + 1)
     },
     fresh,
-    refresh: () => navigate(location.pathname + location.search),
+    /** Start again from the top, with the new ones first. By popularity they would come last. */
+    refresh() {
+      const ids = [...new Set([...fresh, ...arrange(store, { ...wanted, seed: Math.random() })])]
+      arrangements.set(navigate(location.pathname + location.search), { signature, revision, ids, shown: FIRST_BATCH })
+    },
   }
 }
 
@@ -316,7 +321,7 @@ function Progress({ topicId }: { topicId: string }) {
   const answered = questions.filter((question) => store.votes.has(question.id)).length
   return (
     <p className="shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums">
-      {answered} of {questions.length} answered
+      {`${answered} of ${questions.length} answered`}
     </p>
   )
 }
@@ -375,7 +380,7 @@ function ListEnd({
     <End title={topic ? `That’s all of ${topic.name}` : "That’s every question"}>
       {next ? (
         <Link to={`/t/${next.id}`} className={buttonVariants({ size: "lg" })}>
-          Next: {next.name}
+          {`Next: ${next.name}`}
         </Link>
       ) : (
         <Link to="/topics" className={buttonVariants({ size: "lg" })}>

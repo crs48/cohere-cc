@@ -27,7 +27,7 @@ export function askPath(draft: { text?: string; topic?: string | null } = {}): s
   const query = new URLSearchParams()
   if (draft.text) query.set("text", draft.text)
   if (draft.topic) query.set("topic", draft.topic)
-  return query.size > 0 ? `/ask?${query}` : "/ask"
+  return draft.text || draft.topic ? `/ask?${query}` : "/ask"
 }
 
 /** What somebody was writing, and the place in the browser's history where they wrote it. */

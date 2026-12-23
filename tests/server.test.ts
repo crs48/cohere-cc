@@ -79,6 +79,19 @@ describe("database", () => {
     assert.ok(Math.abs(row!.far - row!.one) < 1e-6, "ancient answers count for nothing")
     assert.equal(row!.old, 1e6)
   })
+
+  test("answering and deleting over and over does not make a question trend", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "loop")) as [string]
+    for (const _ of [1, 2, 3]) await person(server.app).push({ [id]: 1 })
+    const heat = async () => (await server.sql`select heat from question_stats where question_id = ${id}`)[0]!.heat
+    const before = await heat()
+    for (let i = 0; i < 20; i++) {
+      const somebody = person(server.app)
+      await somebody.push({ [id]: 1 })
+      await server.app.request("/api/me", { method: "DELETE", headers: somebody.headers() })
+    }
+    assert.ok(Math.abs((await heat()) - before) < 0.01, `${before} became ${await heat()}`)
+  })
 })
 
 describe("sync", () => {

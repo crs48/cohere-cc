@@ -127,7 +127,7 @@ function Answered() {
   useSubject("answers")
   useSubject("catalogue")
   const count = store.answered
-  return count > 0 ? <span className="font-normal tabular-nums"> · {formatCount(count)}</span> : null
+  return count > 0 ? <span className="font-normal tabular-nums">{` · ${formatCount(count)}`}</span> : null
 }
 
 const MESSAGE =
@@ -168,7 +168,7 @@ export function Status() {
         <div className={MESSAGE}>
           <p className="min-w-0 py-1.5">
             <span className="block truncate opacity-75">{rejected.question.body}</span>
-            {explain(rejected.problem)}
+            <span>{explain(rejected.problem)}</span>
           </p>
           <button type="button" className={MESSAGE_BUTTON} onClick={() => reword(rejected)}>
             Edit
@@ -186,7 +186,7 @@ export function Status() {
         !online && (
           <div className="flex items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
             <WifiOff className="size-3.5" />
-            {store.pending > 0 ? "Offline. Your answers will be sent later." : "Offline"}
+            <span>{store.pending > 0 ? "Offline. Your answers will be sent later." : "Offline"}</span>
           </div>
         )
       )}

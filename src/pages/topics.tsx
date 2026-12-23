@@ -30,15 +30,17 @@ export function Topics() {
       </div>
       {areas.length === 0 && <SkeletonRows />}
       {areas.map((area) => {
-        const total = byTopic.get(area.id)
+        const { answered = 0, questions = 0, coherence = null } = byTopic.get(area.id) ?? {}
         return (
           <section key={area.id} className="border-t pt-4 pb-3">
             <Link to={`/t/${area.id}`} className="block px-4 hover:underline lg:px-5">
               <h2 className="text-[1.0625rem] font-semibold">{area.name}</h2>
             </Link>
             <p className="px-4 text-[0.8125rem] text-muted-foreground tabular-nums lg:px-5">
-              {total?.answered ?? 0} of {total?.questions ?? 0} answered
-              {total?.coherence != null && <> · {Math.round(total.coherence * 100)}% coherence</>}
+              {[
+                `${answered} of ${questions} answered`,
+                ...(coherence === null ? [] : [`${Math.round(coherence * 100)}% coherence`]),
+              ].join(" · ")}
             </p>
             <ul className="mt-1.5">
               {childrenOf(store.topics, area.id).map((topic) => {
@@ -57,7 +59,7 @@ export function Topics() {
                         />
                       </span>
                       <span className="w-10 text-right text-[0.8125rem] text-muted-foreground tabular-nums">
-                        {answered}/{questions}
+                        {`${answered}/${questions}`}
                       </span>
                     </Link>
                   </li>

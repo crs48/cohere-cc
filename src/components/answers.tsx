@@ -58,9 +58,9 @@ export function Answers({ id }: { id: string }) {
               <span>
                 <span className="whitespace-nowrap">
                   {mine ? <MyDot /> : <span className="answer-dot" aria-hidden />}
-                  {share[name]}%
+                  <span>{`${share[name]}%`}</span>
                 </span>{" "}
-                {label}
+                <span>{label}</span>
               </span>
             ) : (
               label

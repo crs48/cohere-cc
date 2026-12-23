@@ -8,7 +8,7 @@ import type { Choice, PushRequest, Question, SyncResponse, VoteRow } from "../sh
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 
-export const test = base.extend<{ noErrors: undefined }, { site: string }>({
+export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { site: string }>({
   /**
    * The real server on a new database, for each of Playwright's workers. A test that fails is
    * tried again by a new worker, so the second attempt does not find the answers of the first.
@@ -23,7 +23,13 @@ export const test = base.extend<{ noErrors: undefined }, { site: string }>({
       const url = new URL(DATABASE)
       url.pathname = `/${name}`
       const server = spawn(process.execPath, ["server/main.ts"], {
-        env: { ...process.env, DATABASE_URL: url.href, NODE_ENV: "production", PORT: "0" },
+        env: {
+          ...process.env,
+          DATABASE_URL: url.href,
+          NODE_ENV: "production",
+          PORT: "0",
+          CONTACT: "owner@example.com",
+        },
         stdio: ["ignore", "pipe", "inherit"],
       })
       const port = new Promise<string>((done, fail) => {
@@ -45,9 +51,11 @@ export const test = base.extend<{ noErrors: undefined }, { site: string }>({
     address = site
     return use(site)
   },
+  /** The errors of a test that breaks something on purpose. */
+  expected: [/(?!)/, { option: true }],
   /** Whatever else it checks, a test fails if a page throws an error or breaks the site's own security policy. */
   noErrors: [
-    async ({ context }, use) => {
+    async ({ context, expected }, use) => {
       const errors: string[] = []
       context.on("weberror", (error) => errors.push(error.error().stack ?? error.error().message))
       context.on("console", (message) => {
@@ -56,7 +64,7 @@ export const test = base.extend<{ noErrors: undefined }, { site: string }>({
       await use(undefined)
       // Some tests take the network away on purpose, and Safari complains when a page leaves before its answer comes.
       const network = /Failed to load resource|Fetch API cannot load|EventSource cannot load/
-      expect(errors.filter((error) => !network.test(error))).toEqual([])
+      expect(errors.filter((error) => !network.test(error) && !expected.test(error))).toEqual([])
     },
     { auto: true },
   ],
@@ -66,11 +74,12 @@ export const rows = (page: Page): Locator => page.locator(".question-row")
 export const row = (page: Page, text: string | RegExp): Locator => rows(page).filter({ hasText: text })
 export const question = (page: Page, id: string): Locator =>
   rows(page).filter({ has: page.locator(`h3 a[href="/q/${id}"]`) })
-export const idsOf = (rows: Locator): Promise<string[]> =>
-  rows
-    .getByRole("heading")
-    .getByRole("link")
-    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!.split("/").pop()!))
+/** Waits for the list, which may be drawn a moment after the page has loaded. */
+export async function idsOf(rows: Locator): Promise<string[]> {
+  await expect(rows).not.toHaveCount(0)
+  const links = rows.getByRole("heading").getByRole("link")
+  return links.evaluateAll((all) => all.map((link) => link.getAttribute("href")!.split("/").pop()!))
+}
 export const button = (within: Locator, name: "Agree" | "Pass" | "Disagree"): Locator =>
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
 
@@ -134,6 +143,61 @@ export async function installed(page: Page): Promise<void> {
         }),
     )
   await expect.poll(savedQuestions).toBeGreaterThan(0)
+}
+
+/**
+ * Does to a page what Chrome does when it translates one, for as long as it is open: every piece
+ * of text is taken out, and in its place comes an element with the new one. (Here it says the
+ * same, so that a test can still find it.)
+ */
+export async function translate(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const replace = (root: Node) => {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const found = root instanceof Text ? [root] : []
+      while (texts.nextNode()) found.push(texts.currentNode as Text)
+      for (const text of found) {
+        if (!text.data.trim() || !text.parentElement || text.parentElement.closest("font, script, style, title"))
+          continue
+        const element = document.createElement("font")
+        element.textContent = text.data
+        text.replaceWith(element)
+      }
+    }
+    new MutationObserver((changes) => {
+      for (const { type, target, addedNodes } of changes) {
+        if (type === "characterData") replace(target)
+        for (const node of addedNodes) if (node.isConnected) replace(node)
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+}
+
+/**
+ * Takes away what browsers have learned since Safari 15.4, or at least the part of it that is
+ * easy to use without noticing. An iPhone 8 or X never got further than Safari 16.
+ */
+export async function growOld(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const newer: [object, string[]][] = [
+      [URLSearchParams.prototype, ["size"]],
+      [URL, ["canParse", "parse"]],
+      [AbortSignal, ["any", "timeout"]],
+      [Document.prototype, ["startViewTransition"]],
+      [HTMLElement.prototype, ["showPopover", "hidePopover", "togglePopover"]],
+      [Object, ["groupBy"]],
+      [Map, ["groupBy"]],
+      [Array, ["fromAsync"]],
+      [Array.prototype, ["toReversed", "toSorted", "toSpliced", "with"]],
+      [String.prototype, ["isWellFormed", "toWellFormed"]],
+      [Set.prototype, ["union", "intersection", "difference", "symmetricDifference"]],
+      [Set.prototype, ["isSubsetOf", "isSupersetOf", "isDisjointFrom"]],
+      [Promise, ["try", "withResolvers"]],
+      [RegExp, ["escape"]],
+      [globalThis, ["Iterator", "navigation", "requestIdleCallback", "scheduler"]],
+    ]
+    for (const [where, names] of newer) for (const name of names) Reflect.deleteProperty(where, name)
+  })
 }
 
 export const middle = async (target: Locator): Promise<number> => {

@@ -32,7 +32,10 @@ export interface Question {
   createdAt: number
 }
 
-/** `heat` ranks trending questions. `rev` counts up on every change, so a late message is never applied over a newer one. */
+/**
+ * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.
+ * `rev` counts up on every change, so a late message is never applied over a newer one.
+ */
 export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
 
 export type VoteRow = [questionId: string, choice: Choice, at: number]
@@ -75,6 +78,8 @@ export interface SyncResponse extends Changes {
   votesCursor: number
   /** What became of the questions you just sent, and of any others of yours that are not public. */
   asked: AskResult[]
+  /** The owner's email address, for anybody who finds something wrong with a question. */
+  contact: string | null
 }
 
 export interface PushRequest {

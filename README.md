@@ -55,10 +55,11 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ### Questions
 
-- **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning.
+- **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning. The search looks at the descriptions of the topics as well, so that is the place for words that people would look for.
 - **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen in about a second, and nobody can ask it again in the same words.
   Deleting the row works as well, but takes the answers with it, and somebody can ask it again.
 - **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`. Change it to `live`, or to `hidden` to turn one down. Whoever asked is told.
+- **See what people have asked** under `/?sort=new&show=all`, the newest first. If you set `CONTACT` to an email address, every question's page shows it to people who find something wrong with the question. Do that before strangers use the site, because otherwise they cannot reach you.
 - **Begin from zero**, say after trying it out with friends. This deletes every answer and keeps the questions. Open pages clear themselves with the next answer or visit.
 
   ```sh
@@ -75,6 +76,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 | --------------- | -------------- | -------------------------------------------------------- |
 | `DATABASE_URL`  | none           | Postgres 14 or newer                                     |
 | `NEW_QUESTIONS` | `live`         | `review` holds new questions back until you approve them |
+| `CONTACT`       | none           | An email address that everybody can see on the site      |
 | `PORT`          | `3000`         | Railway sets it                                          |
 | `BEHIND_PROXY`  | on for Railway | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`  |
 

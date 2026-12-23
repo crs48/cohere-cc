@@ -26,6 +26,8 @@ export interface AppOptions {
   reviewQuestions?: boolean
   /** Believe X-Real-IP and X-Forwarded-Proto. Only right behind a proxy that always sets them. */
   behindProxy?: boolean
+  /** An email address to show with every question. */
+  contact?: string | null
 }
 
 /** Everything at once is more work for the server than a few changes, so it counts for this many requests. */
@@ -37,7 +39,8 @@ sessionStorage.setItem(import.meta.url, tried + 1)
 if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
 `
 
-export function createApp({ sql, live, site, reviewQuestions = false, behindProxy = false }: AppOptions) {
+export function createApp(options: AppOptions) {
+  const { sql, live, site, reviewQuestions = false, behindProxy = false, contact = null } = options
   const app = new Hono()
 
   // Generous, because everybody at a conference can share one address. A browser that is turned
@@ -116,7 +119,7 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
     // Somebody we know, whose browser has lost the cookie.
     if (key && userId && !fromCookie) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null } satisfies SyncResponse)
+    return c.json({ ...pulled, key: userId ? key : null, contact } satisfies SyncResponse)
   })
 
   api.post("/push", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -148,7 +151,12 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     if (key && userId) remember(c, key, isSecure(c))
     // News of questions they asked earlier, besides what became of the ones they just sent.
     const earlier = pulled.asked.filter(({ id }) => !asked.some((each) => each.id === id))
-    return c.json({ ...pulled, key: userId ? key : null, asked: [...asked, ...earlier] } satisfies SyncResponse)
+    return c.json({
+      ...pulled,
+      key: userId ? key : null,
+      asked: [...asked, ...earlier],
+      contact,
+    } satisfies SyncResponse)
   })
 
   api.delete("/me", async (c) => {
@@ -176,6 +184,7 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     const pages = createPages({
       sql,
       live,
+      contact,
       origin: (c) => `${isSecure(c) ? "https" : "http"}://${new URL(c.req.url).host}`,
       template: readFileSync(join(site, "index.html"), "utf8"),
     })

@@ -32,6 +32,7 @@ const KEEP_PAGES = 200
 export interface PageOptions {
   sql: Sql
   live: Live
+  contact: string | null
   template: string
   /** Where this visitor found the site, for link previews: "https://example.com". */
   origin: (c: Context) => string
@@ -39,7 +40,7 @@ export interface PageOptions {
 
 type Meta = typeof DEFAULT
 
-export function createPages({ sql, live, template, origin }: PageOptions) {
+export function createPages({ sql, live, contact, template, origin }: PageOptions) {
   let shared: { version: number; at: number; snapshot: Promise<string> } | undefined
   /** Everybody who follows the same link for the first time gets the same page, until something changes. */
   let finished = { snapshot: "", bodies: new Map<string, Promise<Uint8Array<ArrayBuffer>>>() }
@@ -59,7 +60,7 @@ export function createPages({ sql, live, template, origin }: PageOptions) {
 
   async function readSnapshot(userId: string | null): Promise<string> {
     const pulled = await pull(sql, { epoch: null, since: 0, votesSince: 0, userId })
-    const text = embed({ ...pulled, key: null } satisfies SyncResponse)
+    const text = embed({ ...pulled, key: null, contact } satisfies SyncResponse)
     return text.length > MAX_SNAPSHOT ? "" : text
   }
 

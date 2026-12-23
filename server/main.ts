@@ -31,6 +31,7 @@ const app = createApp({
   site: existsSync(join(site, "index.html")) ? site : undefined,
   reviewQuestions: env.NEW_QUESTIONS === "review",
   behindProxy: env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1",
+  contact: env.CONTACT || null,
 })
 
 const server = serve({ fetch: app.fetch, port }, ({ port }) => console.log(`Cohere is listening on port ${port}`))

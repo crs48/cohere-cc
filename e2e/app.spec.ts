@@ -1,5 +1,18 @@
 import { expect, type Route } from "@playwright/test"
-import { button, idsOf, installed, middle, question, row, rows, somebody, tally, test } from "./helpers.ts"
+import {
+  button,
+  growOld,
+  idsOf,
+  installed,
+  middle,
+  question,
+  row,
+  rows,
+  somebody,
+  tally,
+  test,
+  translate,
+} from "./helpers.ts"
 
 // Each test keeps to a topic of its own, because several of them share a server.
 
@@ -26,6 +39,19 @@ test("a first visit in the middle of an update still ends well", async ({ page }
     await route.fulfill({ response, body })
   }
   await page.route("/", old, { times: 1 })
+  await page.goto("/")
+  await expect(rows(page).first()).toBeVisible()
+})
+
+test("a page that breaks off in the middle of the questions gets them another way", async ({ page }) => {
+  const broken = async (route: Route) => {
+    const response = await route.fetch()
+    const text = await response.text()
+    const start = text.indexOf('id="snapshot"')
+    expect(start).toBeGreaterThan(0)
+    await route.fulfill({ response, body: text.slice(0, start + (text.length - start) / 2) })
+  }
+  await page.route("/", broken, { times: 1 })
   await page.goto("/")
   await expect(rows(page).first()).toBeVisible()
 })
@@ -404,9 +430,8 @@ for (const [what, width, size] of [
 }
 
 test("new questions are announced, not pushed in under your finger", async ({ page, browser }, testInfo) => {
-  await page.goto("/t/housing?sort=new")
-  await expect(rows(page)).not.toHaveCount(0)
-  const count = await rows(page).count()
+  await page.goto("/")
+  const before = await idsOf(rows(page))
   const other = await browser.newPage()
   await other.goto("/ask?topic=housing")
   const text = `Every ${testInfo.project.name} street needs a bench or two`
@@ -414,9 +439,9 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   await other.getByRole("button", { name: "Ask everyone" }).click()
   const announcement = page.getByRole("button", { name: /new questions?$/ })
   await expect(announcement).toBeVisible()
-  await expect(rows(page)).toHaveCount(count)
+  expect(await idsOf(rows(page))).toEqual(before)
   await announcement.click()
-  await expect(row(page, text)).toBeVisible()
+  await expect(rows(page).first()).toContainText(text)
   await other.close()
 })
 
@@ -507,6 +532,71 @@ test("two tabs keep up with each other", async ({ page, context }) => {
   const text = (await rows(page).first().getByRole("heading").textContent())!
   await button(row(page, text), "Agree").click()
   await expect(button(row(other, text), "Agree")).toHaveAttribute("aria-pressed", "true")
+})
+
+test("an old phone can do it all as well", async ({ page }) => {
+  await growOld(page)
+  await page.goto("/t/travel")
+  const id = (await idsOf(rows(page)))[0]!
+  await button(question(page, id), "Agree").click()
+  await expect.poll(() => tally(id)).toEqual([1, 0, 0])
+  await page.getByRole("link", { name: "New", exact: true }).click()
+  await expect(page).toHaveURL("/t/travel?sort=new")
+  await page.getByLabel("Show").selectOption({ label: "Answered" })
+  await expect(page).toHaveURL("/t/travel?sort=new&show=answered")
+  await expect(rows(page)).toHaveCount(1)
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("searchbox").fill("xylophones")
+  await page.getByRole("link", { name: "Ask it yourself" }).click()
+  await expect(page.getByLabel("Your question")).toHaveValue("xylophones")
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
+  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect.poll(() => tally(id)).toEqual([0, 0, 0])
+})
+
+test("in a page that the browser translates, everything still works and stays up to date", async ({ page }) => {
+  await translate(page)
+  await page.goto("/t/manners")
+  const [id] = (await idsOf(rows(page))) as [string]
+  const first = question(page, id)
+  await button(first, "Agree").click()
+  await expect(button(first, "Agree")).toHaveText("100% Agree")
+  await button(first, "Disagree").click()
+  await expect(button(first, "Disagree")).toHaveText("100% Disagree")
+  await somebody().answer([id, 1])
+  await expect(button(first, "Agree")).toHaveText("50% Agree")
+
+  const you = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ })
+  await expect(you).toHaveText("You · 1")
+  await button(rows(page).nth(1), "Pass").click()
+  await expect(you).toHaveText("You · 2")
+  await expect(page.getByText("2 of 8 answered")).toBeVisible()
+
+  await page.goto(`/q/${id}`)
+  await expect(page.getByRole("row", { name: /^agree/ })).toHaveText("agree150%")
+  await somebody().answer([id, 1], [id, 1])
+  await expect(page.getByRole("row", { name: /^agree/ })).toHaveText("agree267%")
+})
+
+test.describe("when something else has changed the page", () => {
+  test.use({ expected: /NotFoundError|not a child of this node|object can not be found/ })
+
+  test("it is drawn afresh, and nothing is lost", async ({ page }) => {
+    await page.goto("/t/neighbors")
+    const [id] = (await idsOf(rows(page))) as [string]
+    const first = question(page, id)
+    await button(first, "Disagree").evaluate((element) => element.remove())
+    await button(first, "Agree").click()
+    await expect(button(first, "Agree")).toHaveAttribute("aria-pressed", "true")
+    await expect(button(first, "Disagree")).toBeVisible()
+  })
+})
+
+test("whoever finds something wrong with a question can write to the owner", async ({ page }) => {
+  await page.goto("/q/schools-1")
+  const link = page.getByRole("link", { name: "owner@example.com" })
+  await expect(link).toHaveAttribute("href", /^mailto:owner@example\.com\?.*%2Fq%2Fschools-1/)
 })
 
 test("an address that leads nowhere", async ({ page }) => {

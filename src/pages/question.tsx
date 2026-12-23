@@ -34,6 +34,7 @@ export function QuestionPage({ id }: { id: string }) {
             <Answers id={id} />
             <Breakdown id={id} />
             <ShareButton id={id} text={question.body} />
+            {store.contact && <Report id={id} text={question.body} to={store.contact} />}
           </article>
           <More id={id} topicId={question.topicId} />
         </>
@@ -72,7 +73,7 @@ function Breakdown({ id }: { id: string }) {
               {name}
             </th>
             <td className="py-2 text-right text-muted-foreground">{formatCount(view[name])}</td>
-            <td className="w-16 py-2 text-right font-medium">{share[name]}%</td>
+            <td className="w-16 py-2 text-right font-medium">{`${share[name]}%`}</td>
           </tr>
         ))}
       </tbody>
@@ -96,6 +97,19 @@ function ShareButton({ id, text }: { id: string; text: string }) {
     <Button variant="outline" size="lg" className="mt-5 h-11 w-full text-[0.9375rem]" onClick={share}>
       <Share /> Share this question
     </Button>
+  )
+}
+
+function Report({ id, text, to }: { id: string; text: string; to: string }) {
+  const body = `${location.origin}/q/${id}\n“${text}”\n\n`
+  const mail = `mailto:${to}?subject=${encodeURIComponent("A question on Cohere")}&body=${encodeURIComponent(body)}`
+  return (
+    <p className="mt-4 text-center text-sm text-balance text-muted-foreground">
+      Is something wrong with this question? Write to{" "}
+      <a href={mail} className="wrap-anywhere underline">
+        {to}
+      </a>
+    </p>
   )
 }
 

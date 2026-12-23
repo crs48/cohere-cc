@@ -54,6 +54,16 @@ describe("lists", () => {
     assert.deepEqual(list({ sort: "trending" }).slice(0, 2), ["q1", "q2"])
     assert.deepEqual(list({ sort: "new" }), ["q2", "q3", "q4", "q1"])
   })
+  test("trending is what gets more answers than usual, not what always gets many", () => {
+    const own = fixture()
+    // Both numbers are answers: those from the last day or two, and all there ever were.
+    const has = (id: string, lately: number, all: number) =>
+      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1])
+    has("q1", 150, 1000)
+    has("q2", 25, 30)
+    has("q3", 1, 1)
+    assert.deepEqual(arrange(own, { ...everything, sort: "trending" }), ["q2", "q1", "q3", "q4"])
+  })
   test("only what you have not answered, or only what you have", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
@@ -68,6 +78,42 @@ describe("lists", () => {
     assert.deepEqual(list({ search: "food" }), ["q3", "q4"])
     assert.deepEqual(list({ search: "  " }), ["q2", "q3", "q1", "q4"])
     assert.deepEqual(list({ search: "nothing like it" }), [])
+  })
+  test("search knows the forms of a word and what a topic is about, and settles for the best there is", () => {
+    const store = new Store()
+    store.hydrate({
+      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      topics: [
+        { ...topic("fairness", null), description: "Crime, prison, and who deserves a second chance" },
+        { ...topic("streets", null), description: "Traffic, and getting from here to there" },
+        topic("nature", null),
+      ],
+      questions: [
+        question("fines", "fairness", "The rich should pay higher fines."),
+        question("prison", "fairness", "A prison should feel like a prison."),
+        question("care", "streets", "Even strangers care about each other."),
+        question("cars", "streets", "City centers are better without cars."),
+        question("voting", "streets", "Voting should be a duty."),
+        question("park", "nature", "Every city needs a park."),
+      ],
+    })
+    const find = (search: string) => arrange(store, { ...everything, search })
+    // What a question says counts more than what its topic is about.
+    assert.deepEqual(find("prisons"), ["prison", "fines"])
+    assert.deepEqual(find("electric cars"), ["cars"])
+    assert.deepEqual(find("why is there so much traffic in my city"), ["cars"])
+    assert.deepEqual(find("neighbours and strangers"), ["care"])
+    for (const form of ["vote", "votes", "voted", "voting"]) assert.deepEqual(find(form), ["voting"], form)
+    assert.deepEqual(find("country road take me home to the cars"), [], "too little in common")
+    assert.deepEqual(find("evening"), [])
+
+    store.answer("cars", 1, 1)
+    assert.deepEqual(arrange(store, { ...everything, search: "city cars", show: "answered" }), ["cars"])
+    assert.deepEqual(
+      arrange(store, { ...everything, search: "city cars", show: "unanswered" }),
+      [],
+      "not just any city",
+    )
   })
   test("a shuffle is repeatable, complete and different each time", () => {
     const big = new Store()
@@ -104,11 +150,11 @@ describe("lists", () => {
       ["q3"],
     )
     assert.deepEqual(
-      similar(all, "Should tipping be in the price").map((q) => q.id),
+      similar(all, "Should tipping be banned").map((q) => q.id),
       [],
     )
     assert.deepEqual(
-      similar(all, "tips should not be part of prices").map((q) => q.id),
+      similar(all, "Tipping should not be part of prices").map((q) => q.id),
       ["q4"],
     )
     assert.deepEqual(similar(all, "is it"), [])

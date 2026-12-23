@@ -244,7 +244,7 @@ export class Engine {
     const headers = new Headers(init.headers)
     headers.set(PROTOCOL_HEADER, String(PROTOCOL))
     if (this.store.key) headers.set(KEY_HEADER, this.store.key)
-    const response = await this.#options.fetch(path, { signal: AbortSignal.timeout(TIMEOUT_MS), ...init, headers })
+    const response = await this.#options.fetch(path, { signal: after(TIMEOUT_MS), ...init, headers })
     if (!response.ok) throw new HttpError(response.status, Number(response.headers.get("retry-after")) || 0)
     return response
   }
@@ -401,6 +401,14 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
     const timer = setTimeout(() => done(null), ms)
     work.then(done, fail).finally(() => clearTimeout(timer))
   })
+}
+
+/** AbortSignal.timeout, for Safari 15 as well. */
+function after(ms: number): AbortSignal {
+  if ("timeout" in AbortSignal) return AbortSignal.timeout(ms)
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
 }
 
 function whenIdle(): Promise<unknown> {

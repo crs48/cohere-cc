@@ -85,17 +85,15 @@ function Standing({ summary: { all } }: { summary: Summary }) {
       {all.compared >= PATTERN ? (
         <>
           <p className="text-6xl font-bold tracking-tighter tabular-nums">
-            {Math.round((all.withMajority / all.compared) * 100)}%
+            {`${Math.round((all.withMajority / all.compared) * 100)}%`}
           </p>
           <p className="mt-1 text-pretty text-muted-foreground">
-            of the time, you take the same side as most people. That’s {formatCount(all.withMajority)} of the{" "}
-            {plural(all.compared, "question")} where you took a side and enough others did too.
+            {`of the time, you take the same side as most people. That’s ${formatCount(all.withMajority)} of the ${plural(all.compared, "question")} where you took a side and enough others did too.`}
           </p>
         </>
       ) : (
         <p className="text-pretty text-muted-foreground">
-          You have answered {plural(all.answered, "question")}. Once a few more people have answered the same ones, you
-          will see how you compare.
+          {`You have answered ${plural(all.answered, "question")}. Once a few more people have answered the same ones, you will see how you compare.`}
         </p>
       )}
       <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -105,7 +103,7 @@ function Standing({ summary: { all } }: { summary: Summary }) {
         />
       </div>
       <p className="mt-2 text-[0.8125rem] text-muted-foreground">
-        {formatCount(all.answered)} answered, {formatCount(all.questions - all.answered)} to go
+        {`${formatCount(all.answered)} answered, ${formatCount(all.questions - all.answered)} to go`}
       </p>
     </div>
   )
@@ -131,7 +129,7 @@ function ByArea({ summary: { byTopic } }: { summary: Summary }) {
               <span className="h-2 w-28 overflow-hidden rounded-full bg-muted sm:w-48" aria-hidden>
                 <span className="block h-full rounded-full bg-foreground" style={{ width: `${share * 100}%` }} />
               </span>
-              <span className="w-10 text-right font-medium tabular-nums">{Math.round(share * 100)}%</span>
+              <span className="w-10 text-right font-medium tabular-nums">{`${Math.round(share * 100)}%`}</span>
             </Link>
           </li>
         ))}

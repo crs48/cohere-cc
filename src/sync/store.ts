@@ -97,6 +97,8 @@ export class Store {
   readonly asked = new Map<string, Asked>()
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
   key: string | null = null
+  /** The owner's email address. Known from the first response on. */
+  contact: string | null = null
   connection: Connection = { online: true, caughtUp: false }
 
   readonly #views = new Map<string, View>()
@@ -313,6 +315,7 @@ export class Store {
       votesCursor: response.reset ? response.votesCursor : Math.max(before.votesCursor, response.votesCursor),
     }
     if (response.key) this.key = response.key
+    this.contact = response.contact ?? null
 
     const patch = this.#patch({
       ...changes,
