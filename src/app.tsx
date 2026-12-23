@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { Header, Sidebar, Status, TabBar } from "@/components/chrome"
 import { buttonVariants } from "@/components/ui/button"
+import { stop as stopGlide } from "@/lib/advance"
 import { Link, savedScroll, usePlace } from "@/lib/router"
 import { Ask } from "@/pages/ask"
 import { QuestionPage } from "@/pages/question"
@@ -18,6 +19,7 @@ export function App() {
   useLayoutEffect(() => {
     const list = arrived.current === path ? document.querySelector("[data-list]") : null
     const start = list ? Math.min(scrollY, scrollY + list.getBoundingClientRect().top) : 0
+    stopGlide()
     scrollTo(0, savedScroll(key) ?? start)
   }, [key, path])
   // Tell people who listen to the page that it is a different one now.

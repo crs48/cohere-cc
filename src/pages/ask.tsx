@@ -80,6 +80,7 @@ export function Ask() {
           value={topicId}
           onChange={(event) => setTopicId(event.target.value)}
           aria-invalid={(tried && !topicId) || undefined}
+          aria-describedby={`${id}-topic-problem`}
           className="w-full [&_select]:h-11 [&_select]:text-base"
         >
           <NativeSelectOption value="" disabled>
@@ -95,7 +96,11 @@ export function Ask() {
             </NativeSelectOptGroup>
           ))}
         </NativeSelect>
-        {tried && !topicId && <p className="mt-1.5 text-[0.8125rem] text-destructive">Pick a topic for it.</p>}
+        {tried && !topicId && (
+          <p id={`${id}-topic-problem`} role="alert" className="mt-1.5 text-[0.8125rem] text-destructive">
+            Pick a topic for it.
+          </p>
+        )}
 
         <Button type="submit" size="lg" className="mt-5 h-12 w-full text-base">
           Ask everyone

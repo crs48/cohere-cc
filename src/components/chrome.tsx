@@ -14,7 +14,7 @@ import { store, useConnection, useSubject } from "@/sync/client"
 export function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="flex h-14 items-center gap-1 px-4 lg:px-5">
-      <Link to="/" aria-label="Cohere" className="mr-auto rounded-md lg:hidden">
+      <Link to="/" aria-label="Cohere" className="mr-auto min-w-0 overflow-hidden rounded-md lg:hidden">
         <Logo />
       </Link>
       {children}
@@ -101,22 +101,24 @@ export function Sidebar() {
       <Link to={askPath()} className={cn(buttonVariants({ size: "lg" }), "mt-4 h-10")}>
         <Plus /> Ask a question
       </Link>
-      <dl className="mt-auto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-3 text-xs text-muted-foreground">
-        {[
-          ["D", "Disagree"],
-          ["S", "Pass"],
-          ["A", "Agree"],
-          ["J K", "Next, previous"],
-          ["/", "Search"],
-        ].map(([key, does]) => (
-          <div key={key} className="contents">
-            <dt>
-              <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans">{key}</kbd>
-            </dt>
-            <dd>{does}</dd>
-          </div>
-        ))}
-      </dl>
+      {(path === "/" || path.startsWith("/t/")) && (
+        <dl className="mt-auto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-3 text-xs text-muted-foreground">
+          {[
+            ["D", "Disagree"],
+            ["S", "Pass"],
+            ["A", "Agree"],
+            ["J K", "Next, previous"],
+            ["/", "Search"],
+          ].map(([key, does]) => (
+            <div key={key} className="contents">
+              <dt>
+                <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans">{key}</kbd>
+              </dt>
+              <dd>{does}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </aside>
   )
 }

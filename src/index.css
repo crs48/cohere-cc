@@ -118,6 +118,7 @@
   html {
     @apply bg-background font-sans text-foreground antialiased;
     -webkit-text-size-adjust: 100%;
+    overflow-wrap: break-word;
     -webkit-tap-highlight-color: transparent;
   }
   button,
@@ -139,11 +140,11 @@
  */
 @layer components {
   .answers {
-    @apply relative grid h-11 grid-cols-3 gap-2;
+    @apply relative grid min-h-11 grid-cols-[repeat(3,minmax(min-content,1fr))] gap-2;
   }
   .answer {
     --tint: var(--pass);
-    @apply flex items-center justify-center gap-1.5 rounded-lg border border-input text-[0.9375rem] font-medium outline-none select-none;
+    @apply flex items-center justify-center rounded-lg border border-input text-[0.9375rem] font-medium outline-none select-none;
     @apply focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50;
   }
   .answer[data-choice="disagree"] {
@@ -164,11 +165,12 @@
     background: color-mix(in oklab, var(--tint) 22%, transparent);
   }
 
+  /* As wide as what they say, so that with large text the number goes above the word before anything overlaps. */
   .answers[data-answered] {
-    @apply gap-0;
+    @apply grid-cols-[repeat(3,auto)];
   }
   .answers[data-answered] .answer {
-    @apply gap-1.5 rounded-md border-transparent bg-transparent pt-4 text-[0.8125rem] font-normal text-muted-foreground tabular-nums;
+    @apply rounded-md border-transparent bg-transparent pt-4 text-left text-[0.8125rem] leading-[1.15] font-normal text-muted-foreground tabular-nums;
   }
   .answers[data-answered] .answer:first-of-type {
     @apply justify-start;
@@ -185,7 +187,8 @@
     }
   }
   .answer-dot {
-    @apply size-2 shrink-0 rounded-full;
+    /* Not part of the height, so that all three numbers stand on the same line, and as high as the numbers are. */
+    @apply relative -top-[0.075em] -my-1 mr-1.5 inline-block size-2 rounded-full align-middle;
     background: var(--tint);
   }
 
@@ -200,14 +203,13 @@
     animation: reveal 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
-  /* While the list glides to the next question, a second tap must not answer it unread. */
-  html[data-gliding] .answers {
-    pointer-events: none;
-  }
-
   /* What happens in a row stays in that row. It keeps long lists quick. */
   .question-row {
     contain: content;
+  }
+  /* While the list glides to the next question, a second tap must not answer or open it unread. */
+  html[data-gliding] .question-row {
+    pointer-events: none;
   }
 
   /* The shape of a question: where it belongs, what it says, and three answers. */

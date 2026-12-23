@@ -14,7 +14,6 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { childrenOf } from "@/lib/arrange"
-import { notify } from "@/lib/notice"
 import { formatCount, plural } from "@/lib/numbers"
 import { Link } from "@/lib/router"
 import { autoAdvance } from "@/lib/settings"
@@ -157,15 +156,16 @@ function AdvanceSetting() {
 }
 
 function DeleteAnswers({ count }: { count: number }) {
-  const [busy, setBusy] = useState(false)
+  const [state, setState] = useState<"asking" | "busy" | "failed">("asking")
   const forget = async () => {
-    setBusy(true)
+    setState("busy")
     try {
       await engine.forget()
+      // Going back would show this page as it was, with all the answers still on it.
+      addEventListener("pageshow", () => location.reload())
       location.assign("/")
     } catch {
-      setBusy(false)
-      notify("That didn’t work. Check your connection and try again.")
+      setState("failed")
     }
   }
   return (
@@ -180,11 +180,16 @@ function DeleteAnswers({ count }: { count: number }) {
             They disappear from this browser and from everybody’s totals. This can’t be undone. Questions you asked
             stay.
           </AlertDialogDescription>
+          {state === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              That didn’t work. Check your connection and try again.
+            </p>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep them</AlertDialogCancel>
-          <Button variant="destructive" disabled={busy} onClick={forget}>
-            {busy ? "Deleting…" : "Delete"}
+          <Button variant="destructive" disabled={state === "busy"} onClick={forget}>
+            {state === "busy" ? "Deleting…" : "Delete"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test"
+import { expect, type Route } from "@playwright/test"
 import { button, installed, middle, question, row, rows, somebody, tally, test } from "./helpers.ts"
 
 // Each test keeps to a topic of its own, because several of them share a server.
@@ -18,19 +18,35 @@ test("answering shows how everybody else answered, right where you tapped", asyn
   expect((await first.boundingBox())!.height).toBe(before!.height)
 })
 
-test("the next question comes to your thumb", async ({ page }) => {
-  await page.goto("/t/ai-jobs")
-  await rows(page).first().waitFor()
-  let thumb = await middle(button(rows(page).first(), "Agree"))
-  for (let i = 0; i < 4; i++) {
-    await button(rows(page).nth(i), "Agree").click()
-    await expect(page.locator("html[data-gliding]")).toHaveCount(0)
-    const next = await middle(button(rows(page).nth(i + 1), "Agree"))
-    // The first question sits below the page's header. From then on everything lines up.
-    if (i > 0) expect(Math.abs(next - thumb)).toBeLessThan(2)
-    thumb = next
+test("a first visit in the middle of an update still ends well", async ({ page }) => {
+  // The page is from the old version, and the server with its script is gone.
+  const old = async (route: Route) => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace(/\/assets\/index-[\w-]+\.js/g, "/assets/index-old.js")
+    await route.fulfill({ response, body })
   }
+  await page.route("/", old, { times: 1 })
+  await page.goto("/")
+  await expect(rows(page).first()).toBeVisible()
 })
+
+for (const size of [100, 200]) {
+  test(`the next question comes to your thumb, with text at ${size}%`, async ({ page }) => {
+    if (size > 100) await page.setViewportSize({ width: 390, height: 1000 })
+    await page.goto("/t/relationships")
+    await page.addStyleTag({ content: `html { font-size: ${size}% }` })
+    await rows(page).first().waitFor()
+    let thumb = 0
+    for (let i = 0; i < 15; i++) {
+      await button(rows(page).nth(i), "Agree").click()
+      await expect(page.locator("html[data-gliding]")).toHaveCount(0)
+      // The first question sits below the page's header. From then on everything lines up, and stays that way.
+      const next = await middle(button(rows(page).nth(i + 1), "Agree"))
+      if (i === 0) thumb = next
+      expect(Math.abs(next - thumb)).toBeLessThan(2)
+    }
+  })
+}
 
 test("a second tap by accident does not answer the question that slides in", async ({ page }) => {
   await page.goto("/t/ai-creativity")
@@ -39,6 +55,32 @@ test("a second tap by accident does not answer the question that slides in", asy
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 20 })
   await page.waitForTimeout(400)
   await expect(page.locator(".answers[data-answered]")).toHaveCount(1)
+})
+
+test("going somewhere else right after an answer takes you to the top of it", async ({ page }) => {
+  await page.goto("/t/business")
+  await button(rows(page).nth(3), "Agree").click()
+  await page
+    .getByRole("link", { name: "Topics", exact: true })
+    .first()
+    .evaluate((link: HTMLElement) => link.click())
+  await expect(page).toHaveURL("/topics")
+  await page.waitForTimeout(400)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
+test("a second tap by accident does not open the question that slides in", async ({ page }) => {
+  await page.goto("/t/ai-creativity")
+  await rows(page).first().waitFor()
+  // Stop the clock halfway.
+  await page.evaluate(() => {
+    document.documentElement.dataset.gliding = ""
+  })
+  for (const link of await rows(page).first().getByRole("link").all()) {
+    const { x, y, height } = (await link.boundingBox())!
+    await page.mouse.click(x + 10, y + height / 2)
+  }
+  await expect(page).toHaveURL(/\/t\/ai-creativity$/)
 })
 
 test("you can change your mind", async ({ page }) => {
@@ -177,12 +219,14 @@ test("going back takes you to where you were", async ({ page }) => {
 })
 
 test("search, and ask what is not there yet", async ({ page, browser }, testInfo) => {
-  await page.goto("/")
+  // It looks everywhere, wherever you start.
+  await page.goto("/t/ai-safety")
   await page.getByRole("button", { name: "Search" }).click()
   const field = page.getByRole("searchbox")
   await expect(field).toBeFocused()
   await field.fill("climate energy")
   await expect(rows(page).first()).toContainText("Energy")
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ questions found$/ })).toBeAttached()
   const mine = `Trains should always have a quiet ${testInfo.project.name} car`
   await field.fill(mine)
   await expect(rows(page)).toHaveCount(0)
@@ -268,6 +312,64 @@ test("a question somebody asked before is pointed out", async ({ page }) => {
   await expect(page).toHaveURL(/\/q\/ai-governance-2$/)
 })
 
+test("a question that is turned down comes back to its writer", async ({ page, context }, testInfo) => {
+  const text = `Every ${testInfo.project.name} should come with a spare battery`
+  await page.goto("/ask?topic=culture")
+  await page.getByLabel("Your question").fill(text)
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "Ask everyone" }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(text)
+  await somebody().ask(text.toUpperCase(), "culture")
+  await context.setOffline(false)
+  await expect(page.getByLabel("Your question")).toHaveValue(text)
+  await expect(page.getByLabel("Topic")).toHaveValue("culture")
+  await expect(page.getByRole("status").filter({ hasText: "Somebody has already asked that." })).toBeVisible()
+})
+
+test("whatever people write, the page stays as wide as the screen", async ({ page }, testInfo) => {
+  const { name } = testInfo.project
+  const long = [
+    `${name}: ${"Donaudampfschifffahrt".repeat(6)}`.slice(0, 140),
+    `${name}: ${"我们应该每天都吃早饭吗".repeat(12)}`.slice(0, 140),
+    `${name}: Z${"\u0337\u0353\u030d\u0361".repeat(3)} ${"a\u0337\u0353\u030d\u0361".repeat(25)}`,
+  ]
+  const ids = await Promise.all(long.map((text) => somebody().ask(text, "hot-takes")))
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  for (const id of ids) {
+    await page.goto(`/q/${id}`)
+    await expect(page.getByRole("button", { name: "Share this question" })).toBeVisible()
+    expect(await overflow()).toBeLessThanOrEqual(0)
+  }
+  await page.goto("/t/hot-takes?sort=new")
+  for (const id of ids) await expect(question(page, id)).toBeAttached()
+  expect(await overflow()).toBeLessThanOrEqual(0)
+})
+
+for (const [what, width, size] of [
+  ["zoomed in to 200%", 206, 100],
+  ["with text at twice the size", 390, 200],
+] as const) {
+  test(`${what}, everything is still there and within reach`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 })
+    const tooWide = () =>
+      page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll("header a, .answers, .answer")]
+          .filter((element) => element.scrollWidth > element.clientWidth + 1)
+          .map((element) => element.outerHTML.slice(0, 80)),
+      )
+    for (const path of ["/t/democracy", "/q/justice-1", "/topics", "/you", "/ask", "/"]) {
+      await page.goto(path)
+      await page.addStyleTag({ content: `html { font-size: ${size}% }` })
+      const last = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ })
+      await expect(last).toBeInViewport({ ratio: 0.9 })
+      expect(await tooWide(), path).toEqual([])
+    }
+    await button(rows(page).first(), "Disagree").click()
+    await expect(rows(page).first()).toContainText("%")
+    expect(await tooWide()).toEqual([])
+  })
+}
+
 test("new questions are announced, not pushed in under your finger", async ({ page, browser }, testInfo) => {
   await page.goto("/t/housing?sort=new")
   await expect(rows(page)).not.toHaveCount(0)
@@ -285,7 +387,7 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   await other.close()
 })
 
-test("how you compare, and deleting it all", async ({ page }) => {
+test("how you compare, and deleting it all", async ({ page, context }) => {
   const people = Array.from({ length: 6 }, somebody)
   const topic = "free-speech"
   await page.goto(`/t/${topic}`)
@@ -306,11 +408,19 @@ test("how you compare, and deleting it all", async ({ page }) => {
   await expect(rows(page)).toHaveCount(1)
 
   await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(page.getByRole("alertdialog").getByRole("alert")).toHaveText(/^That didn’t work/)
+  await context.setOffline(false)
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page).toHaveURL("/")
   await you.click()
   await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
   expect(await tally(ids[0]!)).toEqual([6, 0, 0])
+
+  await page.goBack()
+  await page.goBack()
+  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
 })
 
 test("two tabs keep up with each other", async ({ page, context }) => {
@@ -344,11 +454,34 @@ test.describe("with a keyboard", () => {
     await expect(button(rows(page).nth(1), "Pass")).toHaveAttribute("aria-pressed", "true")
     await page.keyboard.press("j")
     await page.keyboard.press("d")
-    await expect(button(rows(page).nth(3), "Disagree")).toHaveAttribute("aria-pressed", "true")
-    await expect(page.locator(".answers[data-answered]")).toHaveCount(3)
+    // The mouse and the keys can take turns, even while the page is still moving.
+    await button(rows(page).nth(2), "Agree").evaluate((agree: HTMLElement) => agree.click())
+    await expect(page.locator("html[data-gliding]")).toHaveCount(0)
+    const toolbar = (await page.locator("[data-toolbar]").boundingBox())!
+    const next = (await rows(page).nth(4).boundingBox())!
+    expect(next.y, "none of the next question is hidden").toBeGreaterThan(toolbar.y + toolbar.height - 1)
+    await page.keyboard.press("d")
+    for (const [i, answer] of (["Agree", "Pass", "Agree", "Disagree", "Disagree"] as const).entries()) {
+      await expect(button(rows(page).nth(i), answer)).toHaveAttribute("aria-pressed", "true")
+    }
+    await expect(page.locator(".answers[data-answered]")).toHaveCount(5)
     await page.keyboard.press("/")
     await expect(page.getByRole("searchbox")).toBeFocused()
     await page.keyboard.type("dad")
     await expect(page.locator(".answers[data-answered]")).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("button", { name: "Search" })).toBeFocused()
+  })
+
+  test("the keys go through the list in order when nothing glides", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/t/migration")
+    await rows(page).first().waitFor()
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(i % 2 ? "d" : "a")
+      await expect(button(rows(page).nth(i), i % 2 ? "Disagree" : "Agree")).toHaveAttribute("aria-pressed", "true")
+      if (i < 7) await expect(rows(page).nth(i + 1)).toBeInViewport({ ratio: 0.99 })
+    }
+    await expect(page.locator("[aria-pressed=true]")).toHaveCount(8)
   })
 })

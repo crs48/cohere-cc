@@ -1,5 +1,6 @@
 import { ChevronDown, Search, X } from "lucide-react"
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Header } from "@/components/chrome"
 import { QuestionList, SkeletonRows } from "@/components/question-list"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -30,6 +31,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
   const { key, path, query } = usePlace()
   const [search, setSearch] = useState(query.get("q") ?? "")
   const [searching, setSearching] = useState(search !== "")
+  const searchButton = useRef<HTMLButtonElement>(null)
   const term = useDeferredValue(search.trim())
 
   const sort = SORTS.find((each) => each === query.get("sort")) ?? "popular"
@@ -45,7 +47,9 @@ export function Questions({ topicId }: { topicId: string | null }) {
   }
 
   const [newcomer] = useState(() => store.votes.size === 0)
-  const { ids, shown, showMore, fresh, refresh } = useArrangement(key, { topicId, sort, show, search: term })
+  // A search looks everywhere, wherever you start it.
+  const within = term ? null : topicId
+  const { ids, shown, showMore, fresh, refresh } = useArrangement(key, { topicId: within, sort, show, search: term })
   const topic = topicId === null ? null : store.topics.get(topicId)
   useTitle(topic?.name)
   useListKeys(() => setSearching(true))
@@ -65,12 +69,16 @@ export function Questions({ topicId }: { topicId: string | null }) {
             value={search}
             onChange={setSearch}
             onClose={() => {
-              setSearch("")
-              setSearching(false)
+              flushSync(() => {
+                setSearch("")
+                setSearching(false)
+              })
+              searchButton.current?.focus()
             }}
           />
         ) : (
           <Button
+            ref={searchButton}
             variant="ghost"
             size="icon-lg"
             aria-label="Search"
@@ -134,7 +142,10 @@ export function Questions({ topicId }: { topicId: string | null }) {
         </div>
       )}
       <h2 className="sr-only">Questions</h2>
-      <QuestionList ids={ids} shown={shown} onMore={showMore} within={topicId} />
+      <p role="status" className="sr-only">
+        {term && `${plural(ids.length, "question")} found`}
+      </p>
+      <QuestionList ids={ids} shown={shown} onMore={showMore} within={within} />
       {shown >= ids.length && <ListEnd ids={ids} search={term} show={show} topicId={topicId} />}
     </>
   )
@@ -255,7 +266,7 @@ function TopicPicker({
               </span>
             ))}
           </nav>
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             <h1 className="text-2xl font-bold tracking-tight">{topic.name}</h1>
             <Progress topicId={topic.id} />
           </div>
@@ -347,7 +358,7 @@ function ListEnd({
   if (search) {
     return (
       <End title={ids.length === 0 ? `Nothing about “${search}” yet` : "Not what you were looking for?"}>
-        <Link to={askPath({ text: search, topic: topicId })} className={buttonVariants({ size: "lg" })}>
+        <Link to={askPath({ text: search })} className={buttonVariants({ size: "lg" })}>
           Ask it yourself
         </Link>
       </End>

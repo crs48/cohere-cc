@@ -14,16 +14,19 @@ export function Topics() {
   useTitle("Topics")
   const { byTopic } = summarize(store)
   const areas = childrenOf(store.topics, null)
+  const comparable = areas.some((area) => byTopic.get(area.id)?.coherence != null)
 
   return (
     <>
       <Header />
       <div className="px-4 pt-1 pb-5 lg:px-5">
         <h1 className="text-2xl font-bold tracking-tight">Topics</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">
-          Coherence says how much people agree with each other: 100% when everybody is on the same side, 0% when it is
-          an even split. It counts the questions you have answered.
-        </p>
+        {comparable && (
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">
+            Coherence says how much people agree with each other: 100% when everybody is on the same side, 0% when it is
+            an even split. It counts the questions you have answered.
+          </p>
+        )}
       </div>
       {areas.length === 0 && <SkeletonRows />}
       {areas.map((area) => {

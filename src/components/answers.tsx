@@ -1,5 +1,6 @@
 import { Check } from "lucide-react"
 import { type MouseEvent, useRef } from "react"
+import { flushSync } from "react-dom"
 import { advance } from "@/lib/advance"
 import { shares } from "@/lib/numbers"
 import { autoAdvance } from "@/lib/settings"
@@ -20,7 +21,10 @@ export function Answers({ id }: { id: string }) {
   const share = shares(view)
 
   const answer = (event: MouseEvent<HTMLButtonElement>, choice: Choice) => {
-    engine.answer(id, choice)
+    // Safari does not do this by itself, and the letter keys go on from here.
+    event.currentTarget.focus({ preventScroll: true })
+    // Drawn at once, because a row can grow when it is answered, and the list moves on by what it measures then.
+    flushSync(() => engine.answer(id, choice))
     if (answered) return
     navigator.vibrate?.(8)
     if (autoAdvance.get()) advance(event.currentTarget.parentElement!)
@@ -50,8 +54,17 @@ export function Answers({ id }: { id: string }) {
             aria-pressed={mine}
             onClick={(event) => answer(event, choice)}
           >
-            {answered && (mine ? <MyDot /> : <span className="answer-dot" aria-hidden />)}
-            {answered ? `${share[name]}% ${label}` : label}
+            {answered ? (
+              <span>
+                <span className="whitespace-nowrap">
+                  {mine ? <MyDot /> : <span className="answer-dot" aria-hidden />}
+                  {share[name]}%
+                </span>{" "}
+                {label}
+              </span>
+            ) : (
+              label
+            )}
           </button>
         )
       })}
@@ -61,7 +74,7 @@ export function Answers({ id }: { id: string }) {
 
 function MyDot() {
   return (
-    <span className="answer-dot -mr-0.5 flex size-3.5 items-center justify-center text-white">
+    <span className="answer-dot mr-1 inline-flex size-3.5 items-center justify-center text-white">
       <Check strokeWidth={4} className="size-2.5" aria-hidden />
     </span>
   )

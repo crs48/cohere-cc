@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react"
+import { nextOpen } from "./advance"
+import { autoAdvance } from "./settings"
 
 const ANSWERS: Record<string, string> = { d: "disagree", s: "pass", a: "agree" }
 
@@ -27,10 +29,12 @@ export function useListKeys(search: () => void): void {
         const button = row?.querySelector<HTMLElement>(`[data-choice=${ANSWERS[key]}]`)
         if (!row || !button) return
         const first = !row.querySelector(".answers[data-answered]")
+        // To change an answer you have to be on it. Nobody should do that by accident.
+        if (!first && !isOn(row)) return
         button.click()
-        let next = row.nextElementSibling
-        while (next?.querySelector(".answers[data-answered]")) next = next.nextElementSibling
-        focus(first && next ? next : row)
+        const next = (first && nextOpen(row)) || row
+        focus(next)
+        if (!autoAdvance.get()) next.scrollIntoView({ block: "nearest" })
       }
     }
     addEventListener("keydown", listen)
@@ -42,13 +46,17 @@ const isOn = (row: Element | null | undefined) => Boolean(row?.contains(document
 const focus = (row: Element | null | undefined) =>
   row?.querySelector<HTMLElement>("h3 a")?.focus({ preventScroll: true })
 
-/** The row with the focus or, without one, the first row in full view. */
+/** The row you are on. Without one, the first row in view that is still waiting for an answer. */
 function currentRow(): Element | null {
-  const focused = document.activeElement?.closest(".question-row")
-  if (focused) return focused
   const top = document.querySelector("[data-toolbar]")?.getBoundingClientRect().bottom ?? 0
-  for (const row of document.querySelectorAll(".question-row")) {
-    if (row.getBoundingClientRect().top >= top - 8) return row
-  }
-  return null
+  const inView = [...document.querySelectorAll(".question-row")].filter((row) => {
+    const box = row.getBoundingClientRect()
+    return box.top >= top - 8 && box.top < innerHeight
+  })
+  const focused = document.activeElement?.closest(".question-row") ?? null
+  // An answer you have just clicked still has the focus, but you are on to the next question.
+  const answered = document.activeElement?.matches(".answers[data-answered] .answer")
+  const row = answered ? nextOpen(focused) : focused
+  if (row && inView.includes(row)) return row
+  return inView.find((row) => !row.querySelector(".answers[data-answered]")) ?? inView[0] ?? null
 }

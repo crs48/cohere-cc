@@ -12,8 +12,14 @@ export function Mark({ className }: { className?: string }) {
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-2 text-[1.3125rem] font-extrabold tracking-[-0.035em]", className)}>
-      <Mark className="size-6.5" />
+    <span
+      className={cn(
+        // With very large text it stops growing, because the buttons next to it need the room.
+        "flex items-center gap-[0.38em] text-[min(1.3125rem,7vw)] font-extrabold tracking-[-0.035em]",
+        className,
+      )}
+    >
+      <Mark className="size-[1.24em] shrink-0" />
       Cohere
     </span>
   )

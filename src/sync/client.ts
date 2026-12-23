@@ -17,8 +17,15 @@ export const engine = new Engine({
   channel: "BroadcastChannel" in globalThis ? new BroadcastChannel("cohere") : undefined,
   fetch: (path, init) => fetch(path, init),
   onRejected: ([first]) => {
-    const { body, topicId } = first!.question
-    notify(explain(first!.problem), { label: "Edit", run: () => navigate(askPath({ text: body, topic: topicId })) })
+    const { id, body, topicId } = first!.question
+    const edit = askPath({ text: body, topic: topicId })
+    // Whoever is still looking at it gets their words back at once. Anybody else is asked first.
+    if (location.pathname === `/q/${id}`) {
+      navigate(edit, { replace: true })
+      notify(explain(first!.problem))
+    } else {
+      notify(explain(first!.problem), { label: "Edit", run: () => navigate(edit) })
+    }
   },
   onOutdated: () => void updateNow(),
   onForgotten: () => location.reload(),

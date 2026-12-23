@@ -4,7 +4,7 @@ import { once } from "node:events"
 import { createInterface } from "node:readline"
 import { test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
-import type { Choice, PushRequest, SyncResponse, VoteRow } from "../shared/protocol.ts"
+import type { Choice, PushRequest, Question, SyncResponse, VoteRow } from "../shared/protocol.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 
@@ -50,12 +50,12 @@ export const test = base.extend<{ noErrors: undefined }, { site: string }>({
       const errors: string[] = []
       context.on("weberror", (error) => errors.push(error.error().stack ?? error.error().message))
       context.on("console", (message) => {
-        // Some tests take the network away on purpose.
-        const network = /^Failed to load resource|^Fetch API cannot load|^EventSource cannot load/
-        if (message.type() === "error" && !network.test(message.text())) errors.push(message.text())
+        if (message.type() === "error") errors.push(message.text())
       })
       await use(undefined)
-      expect(errors).toEqual([])
+      // Some tests take the network away on purpose, and Safari complains when a page leaves before its answer comes.
+      const network = /Failed to load resource|Fetch API cannot load|EventSource cannot load/
+      expect(errors.filter((error) => !network.test(error))).toEqual([])
     },
     { auto: true },
   ],
@@ -76,14 +76,25 @@ const api = async (path: string, init: RequestInit = {}): Promise<SyncResponse> 
   return (await response.json()) as SyncResponse
 }
 
-/** Somebody else, who answers through the same door as the app. */
+/** Somebody else, who answers and asks through the same door as the app. */
 export function somebody() {
   const key = crypto.randomUUID().replaceAll("-", "")
+  const push = async (votes: VoteRow[], questions: Question[]) => {
+    const body = { epoch: null, since: 0, votesSince: 0, votes, questions } satisfies PushRequest
+    return api("push", { method: "POST", headers: { "x-cohere-key": key }, body: JSON.stringify(body) })
+  }
   return {
     async answer(...answers: [questionId: string, choice: Choice][]): Promise<void> {
-      const votes: VoteRow[] = answers.map(([id, choice]) => [id, choice, Date.now()])
-      const push = { epoch: null, since: 0, votesSince: 0, votes, questions: [] } satisfies PushRequest
-      await api("push", { method: "POST", headers: { "x-cohere-key": key }, body: JSON.stringify(push) })
+      await push(
+        answers.map(([id, choice]) => [id, choice, Date.now()]),
+        [],
+      )
+    },
+    async ask(body: string, topicId: string): Promise<string> {
+      const id = `u_${crypto.randomUUID().replaceAll("-", "")}`
+      const { asked } = await push([], [{ id, topicId, body, createdAt: Date.now() }])
+      expect(asked).toEqual([{ id, status: "live" }])
+      return id
     },
   }
 }

@@ -5,22 +5,32 @@
 const DURATION_MS = 220
 
 let glide: { to: number; frame: number } | null = null
+/** Where the last glide was meant to end. Safari stops at whole pixels, and small errors would add up. */
+let rest = 0
 
 export function advance(answers: HTMLElement): void {
-  let row = answers.closest("li")?.nextElementSibling
-  while (row?.querySelector(".answers[data-answered]")) row = row.nextElementSibling
+  const row = nextOpen(answers.closest(".question-row"))
   const next = row?.querySelector(".answers")
   if (!row || !next) return
 
   const distance = next.getBoundingClientRect().top - answers.getBoundingClientRect().top
+  const from = glide?.to ?? (Math.abs(rest - scrollY) < 1 ? rest : scrollY)
   // A long question must not start above the top of the screen.
-  const top = document.querySelector("[data-toolbar]")?.getBoundingClientRect().height ?? 0
-  const room = row.getBoundingClientRect().top - top
-  glideTo((glide?.to ?? scrollY) + Math.min(distance, room))
+  const toolbar = document.querySelector("[data-toolbar]")?.getBoundingClientRect().height ?? 0
+  const furthest = scrollY + row.getBoundingClientRect().top - toolbar
+  glideTo(Math.min(from + distance, furthest))
+}
+
+/** The next question in the list that is still waiting for an answer. */
+export function nextOpen(row: Element | null): Element | null {
+  let next = row?.nextElementSibling ?? null
+  while (next?.querySelector(".answers[data-answered]")) next = next.nextElementSibling
+  return next
 }
 
 function glideTo(to: number): void {
   stop()
+  rest = to
   const from = scrollY
   const start = performance.now()
   const step = (now: number) => {
@@ -34,7 +44,7 @@ function glideTo(to: number): void {
   glide = { to, frame: requestAnimationFrame(step) }
 }
 
-function stop(): void {
+export function stop(): void {
   if (glide) cancelAnimationFrame(glide.frame)
   glide = null
   delete document.documentElement.dataset.gliding
