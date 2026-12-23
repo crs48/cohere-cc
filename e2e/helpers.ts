@@ -16,6 +16,7 @@ export const test = base.extend<{ noErrors: undefined }, { site: string }>({
   site: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
     async ({}, use) => {
+      if (process.env.LIVE_URL) return use(new URL(process.env.LIVE_URL).origin)
       const name = `e2e_${randomBytes(6).toString("hex")}`
       const admin = postgres(DATABASE, { max: 1, onnotice: () => {} })
       await admin`create database ${admin(name)}`
@@ -65,6 +66,11 @@ export const rows = (page: Page): Locator => page.locator(".question-row")
 export const row = (page: Page, text: string | RegExp): Locator => rows(page).filter({ hasText: text })
 export const question = (page: Page, id: string): Locator =>
   rows(page).filter({ has: page.locator(`h3 a[href="/q/${id}"]`) })
+export const idsOf = (rows: Locator): Promise<string[]> =>
+  rows
+    .getByRole("heading")
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!.split("/").pop()!))
 export const button = (within: Locator, name: "Agree" | "Pass" | "Disagree"): Locator =>
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
 

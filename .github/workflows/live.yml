@@ -1,0 +1,37 @@
+name: Live
+
+# Two people use the live site with real browsers. Every answer they give is deleted again.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The site to check
+        default: https://cohere-cc.up.railway.app
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: live (${{ matrix.device }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, android, desktop]
+    # The version has to be the one of @playwright/test in package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      options: --user 1001 --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run e2e -- --project=${{ matrix.device }} --reporter=list
+        env:
+          LIVE_URL: ${{ inputs.url }}
+          PLAYWRIGHT_LIST_PRINT_STEPS: 1

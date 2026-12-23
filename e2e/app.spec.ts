@@ -1,5 +1,5 @@
 import { expect, type Route } from "@playwright/test"
-import { button, installed, middle, question, row, rows, somebody, tally, test } from "./helpers.ts"
+import { button, idsOf, installed, middle, question, row, rows, somebody, tally, test } from "./helpers.ts"
 
 // Each test keeps to a topic of its own, because several of them share a server.
 
@@ -391,10 +391,7 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   const people = Array.from({ length: 6 }, somebody)
   const topic = "free-speech"
   await page.goto(`/t/${topic}`)
-  const ids = await rows(page)
-    .getByRole("heading")
-    .getByRole("link")
-    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!.split("/").pop()!))
+  const ids = await idsOf(rows(page))
   await Promise.all(people.map((person) => person.answer(...ids.slice(0, 4).map((id) => [id, 1] as [string, 1]))))
   for (const id of ids.slice(0, 4)) {
     await expect(question(page, id)).toContainText("6 answers")

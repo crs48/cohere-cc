@@ -88,6 +88,8 @@ railway domain --service cohere
 
 It runs anywhere else that takes a Dockerfile and has a Postgres. The server brings the database up to date and adds the starter questions every time it starts.
 
+To see whether the live site works with real browsers, start the [Live](https://github.com/crs48/cohere-cc/actions/workflows/live.yml) workflow on GitHub. Two people answer some questions, lose their connection, and delete all their answers again.
+
 ### Backups
 
 - **Snapshots**: daily (kept for 6 days), weekly (a month) and monthly (3 months). To restore one, open Backups in the Postgres service.
