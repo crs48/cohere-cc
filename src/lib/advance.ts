@@ -9,6 +9,8 @@ let glide: { to: number; frame: number } | null = null
 let rest = 0
 
 export function advance(answers: HTMLElement): void {
+  // The page may have been drawn afresh since.
+  if (!answers.isConnected) return
   const row = nextOpen(answers.closest(".question-row"))
   const next = row?.querySelector(".answers")
   if (!row || !next) return

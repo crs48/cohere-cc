@@ -38,7 +38,7 @@ addEventListener("popstate", () => {
 
 /** Returns the key of the new place. */
 export function navigate(to: string, { replace = false } = {}): string {
-  scrolls.set(place.key, scrollY)
+  keep()
   // Going where you already are starts the page afresh, without a second entry in the history.
   if (replace || to === location.pathname + location.search) history.replaceState({ key: newKey() }, "", to)
   else history.pushState({ key: newKey() }, "", to)
@@ -46,10 +46,31 @@ export function navigate(to: string, { replace = false } = {}): string {
   return place.key
 }
 
-/** Change what the address bar says about a place, unless you have moved on from it. */
+let description: { key: string; address: string } | null = null
+let timer = 0
+
+/**
+ * Change what the address bar says about the place you are in. It takes a moment, because
+ * browsers do not put up with a new address for every keystroke.
+ */
 export function describe(key: string, address: string): void {
-  if (key !== place.key || address === location.pathname + location.search) return
-  history.replaceState(history.state, "", address)
+  description = { key, address }
+  clearTimeout(timer)
+  timer = window.setTimeout(settle, 400)
+}
+
+function settle(): void {
+  if (description?.key === place.key && description.address !== location.pathname + location.search) {
+    history.replaceState(history.state, "", description.address)
+    place = read()
+  }
+  description = null
+}
+
+/** Remember the place as it is now, because the page is about to change. */
+export function keep(): void {
+  settle()
+  scrolls.set(place.key, scrollY)
 }
 
 /** How far down you were when you left this place, if you have been there before. */

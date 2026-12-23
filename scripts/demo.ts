@@ -24,21 +24,21 @@ const count = await sql.begin(async (tx) => {
         where key_hash in (select encode(sha256(('demo-' || n)::bytea), 'hex') from generate_series(1, ${PEOPLE}::int) n)
       ),
       -- Some questions reach nearly everybody and some hardly anybody. Some unite people and some divide them.
+      -- Some are the talk of the day, and some were a while ago.
       nature as materialized (
-        select id, 0.02 + 0.95 * random() ^ 2 as reach, random() as lean, 0.02 + 0.3 * random() ^ 2 as pass
+        select id, 0.02 + 0.95 * random() ^ 2 as reach, random() as lean, 0.02 + 0.3 * random() ^ 2 as pass,
+               12 * random() as age
         from questions where status = 'live'
       )
-    insert into votes (user_id, question_id, choice, answered_at)
+    insert into votes (user_id, question_id, choice, answered_at, day)
     select people.id, nature.id,
       case when dice.a < pass then 0 when dice.b < lean then 1 else -1 end,
-      now() - dice.c * interval '30 days'
+      now() - age * interval '1 day', today() - age
     from nature
     cross join people
-    cross join lateral (select random() a, random() b, random() c, random() d where people.id > 0) dice
-    where dice.d < reach
+    cross join lateral (select random() a, random() b, random() c where people.id > 0) dice
+    where dice.c < reach
     on conflict do nothing`
-  // As if some of them had been answered long ago.
-  await tx`update question_stats set heat = heat - 12 * random() where heat is not null`
   return count
 })
 console.log(`${count} made-up answers added.`)

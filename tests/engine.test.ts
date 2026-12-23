@@ -324,6 +324,27 @@ describe("the saved copy", () => {
     assert.equal(again.store.view(id).disagree, 1)
   })
 
+  test("the owner's address is in it, and follows when it changes", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "contact")) as [string]
+    const phone = browser(server.another({ contact: "old@example.com" }))
+    await phone.engine.flush()
+    assert.equal((await phone.visit()).store.contact, "old@example.com")
+
+    const seen: (string | null)[] = []
+    phone.store.watch("catalogue", () => seen.push(phone.store.contact))
+    for (const contact of ["new@example.com", null]) {
+      const next = server.another({ contact })
+      phone.state.network = async (path, init) => next.request(path, init)
+      await phone.engine.flush()
+      assert.equal(seen.at(-1), contact, "the page hears of it")
+      // The stream knows nothing about it.
+      await person(server.app).push({ [id]: 1 })
+      phone.engine.receive(await live(phone.store.meta.cursor))
+      assert.equal(phone.store.contact, contact)
+      assert.equal((await phone.visit()).store.contact, contact)
+    }
+  })
+
   test("a slower tab cannot undo what a faster one has saved", async () => {
     const [id] = (await addQuestions(server.sql, 1, "slow")) as [string]
     const fast = browser()

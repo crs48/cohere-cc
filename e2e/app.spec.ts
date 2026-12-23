@@ -1,4 +1,4 @@
-import { expect, type Route } from "@playwright/test"
+import { expect, type Locator, type Route } from "@playwright/test"
 import {
   button,
   growOld,
@@ -273,6 +273,73 @@ test("search, and ask what is not there yet", async ({ page, browser }, testInfo
   await other.close()
 })
 
+test("a search is over when you go somewhere else, and there again when you come back", async ({ page }) => {
+  await page.goto("/")
+  await rows(page).first().waitFor()
+  const everything = await idsOf(rows(page))
+  await page.getByRole("button", { name: "Search" }).click()
+  const field = page.getByRole("searchbox")
+  await field.fill("animals")
+  await expect(page.getByRole("status").filter({ hasText: /questions found$/ })).toBeAttached()
+  await rows(page).nth(5).scrollIntoViewIfNeeded()
+  const found = await idsOf(rows(page))
+  expect(found).not.toEqual(everything)
+  const place = await page.evaluate(() => scrollY)
+
+  await page.getByRole("link", { name: "Questions", exact: true }).filter({ visible: true }).click()
+  await expect(field).toHaveCount(0)
+  await expect(page).toHaveURL("/")
+  expect((await idsOf(rows(page))).slice(0, 6)).toEqual(everything.slice(0, 6))
+  await expect(rows(page).first()).toBeInViewport()
+
+  await page.goBack()
+  await expect(field).toHaveValue("animals")
+  await expect(page).toHaveURL("/?q=animals")
+  expect((await idsOf(rows(page))).slice(0, 6)).toEqual(found.slice(0, 6))
+  expect(await page.evaluate(() => scrollY)).toBe(place)
+})
+
+test("you can open what you find the moment you see it, and come back to your search", async ({ page }) => {
+  await page.goto("/")
+  await page.getByRole("button", { name: "Search" }).click()
+  const field = page.getByRole("searchbox")
+  await field.fill("robots")
+  const result = rows(page).filter({ hasText: /robot/i }).first().getByRole("heading").getByRole("link")
+  await result.evaluate((link: HTMLElement) => link.click())
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/robot/i)
+  await page.goBack()
+  await expect(field).toHaveValue("robots")
+  await expect(rows(page).first()).toContainText(/robot/i)
+})
+
+test("a search says when nothing fits exactly, and what the filter hides", async ({ page }) => {
+  await page.goto("/?show=all")
+  await page.getByRole("button", { name: "Search" }).click()
+  const field = page.getByRole("searchbox")
+  await field.fill("robots astronauts")
+  const close = page.getByText("No question has all of these words.")
+  await expect(close).toBeVisible()
+  await expect(rows(page).first()).toContainText(/robot/i)
+  await field.fill("robots")
+  await expect(close).toBeHidden()
+  await expect(rows(page).first()).toContainText(/robot/i)
+
+  const show = page.getByLabel("Show")
+  await show.selectOption("Answered")
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.getByText("You haven’t answered any questions about “robots”")).toBeVisible()
+  await page.getByRole("link", { name: /^See \d+ questions?$/ }).click()
+  await expect(rows(page).first()).toContainText(/robot/i)
+  await expect(show).toHaveValue("all")
+  await expect(page).toHaveURL("/?q=robots")
+
+  // Whoever chose to see all of them still does when the search is over.
+  await show.selectOption("All")
+  await page.getByRole("button", { name: "Close search" }).click()
+  await expect(show).toHaveValue("all")
+  await expect(page).toHaveURL("/?show=all")
+})
+
 test("a half-written question survives a look at another one", async ({ page }) => {
   await page.goto("/ask")
   await page.getByLabel("Your question").fill("Every powerful AI should have an off switch, always")
@@ -421,11 +488,12 @@ for (const [what, width, size] of [
       await page.addStyleTag({ content: `html { font-size: ${size}% }` })
       const last = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ })
       await expect(last).toBeInViewport({ ratio: 0.9 })
-      expect(await tooWide(), path).toEqual([])
+      // Buttons take a moment to grow along with their text.
+      await expect.poll(tooWide, path).toEqual([])
     }
     await button(rows(page).first(), "Disagree").click()
     await expect(rows(page).first()).toContainText("%")
-    expect(await tooWide()).toEqual([])
+    await expect.poll(tooWide).toEqual([])
   })
 }
 
@@ -550,8 +618,15 @@ test("an old phone can do it all as well", async ({ page }) => {
   await page.getByRole("link", { name: "Ask it yourself" }).click()
   await expect(page.getByLabel("Your question")).toHaveValue("xylophones")
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
-  await page.getByRole("button", { name: "Delete all my answers" }).click()
-  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  const readable = (element: Locator) =>
+    element.evaluate((it) => getComputedStyle(it).color !== getComputedStyle(it).backgroundColor)
+  const [first, second] = ["Delete all my answers", "Delete"].map((name) =>
+    page.getByRole("button", { name, exact: true }),
+  ) as [Locator, Locator]
+  expect(await readable(first)).toBe(true)
+  await first.click()
+  expect(await readable(second)).toBe(true)
+  await second.click()
   await expect.poll(() => tally(id)).toEqual([0, 0, 0])
 })
 
@@ -591,12 +666,34 @@ test.describe("when something else has changed the page", () => {
     await expect(button(first, "Agree")).toHaveAttribute("aria-pressed", "true")
     await expect(button(first, "Disagree")).toBeVisible()
   })
+
+  test("you are still where you were, in the search you were in", async ({ page }) => {
+    await page.goto("/")
+    await page.getByRole("button", { name: "Search" }).click()
+    await page.getByRole("searchbox").fill("school")
+    await expect(rows(page).first()).toContainText(/school/i)
+    await rows(page).nth(8).scrollIntoViewIfNeeded()
+    const [id] = (await idsOf(rows(page).nth(8))) as [string]
+    const here = question(page, id)
+    const before = await middle(here)
+    await button(here, "Disagree").evaluate((element) => element.remove())
+    await button(here, "Agree").click()
+    await expect(button(here, "Disagree")).toBeVisible()
+    await expect(button(here, "Agree")).toHaveAttribute("aria-pressed", "true")
+    expect(Math.abs((await middle(here)) - before)).toBeLessThan(2)
+    await expect(page.getByRole("searchbox")).toHaveValue("school")
+  })
 })
 
-test("whoever finds something wrong with a question can write to the owner", async ({ page }) => {
+test("whoever finds something wrong with a question can write to the owner", async ({ page, context }) => {
   await page.goto("/q/schools-1")
   const link = page.getByRole("link", { name: "owner@example.com" })
   await expect(link).toHaveAttribute("href", /^mailto:owner@example\.com\?.*%2Fq%2Fschools-1/)
+  // The next time, it is there before the server has said anything.
+  await installed(page)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(link).toBeVisible()
 })
 
 test("an address that leads nowhere", async ({ page }) => {

@@ -170,7 +170,7 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
     // it where it is, and the next visit will ask for everything since then.
     if (patch.from <= saved.cursor) {
       const furthest = {
-        epoch: saved.epoch,
+        ...patch.meta,
         cursor: Math.max(cursor, saved.cursor),
         votesCursor: Math.max(votesCursor, saved.votesCursor),
       }

@@ -52,6 +52,8 @@
   --accent: #f2f3f5;
   --accent-foreground: #15171c;
   --destructive: #b92d17;
+  --destructive-soft: #f8eae8;
+  --destructive-softer: #f1d5d1;
   --border: #e5e7eb;
   --input: #cfd3da;
   --ring: #6b7280;
@@ -77,6 +79,8 @@
     --accent: #212329;
     --accent-foreground: #eceef2;
     --destructive: #ff8068;
+    --destructive-soft: #412926;
+    --destructive-softer: #59342f;
     --border: #272a30;
     --input: #3c4048;
     --ring: #9ba1ac;
@@ -102,6 +106,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-softer: var(--destructive-softer);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

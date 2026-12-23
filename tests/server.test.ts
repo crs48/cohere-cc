@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
 import { network, rateLimit } from "../server/ratelimit.ts"
+import { tidyBody } from "../shared/ask.ts"
 import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
@@ -73,24 +74,53 @@ describe("database", () => {
   })
 
   test("a newer answer weighs more in the trending score, and it stays finite", async () => {
-    const [row] = await server.sql<{ one: number; two: number; far: number; old: number }[]>`
-      select warmer(null) as one, warmer(warmer(null)) as two, warmer(-1e6) as far, warmer(1e6) as old`
-    assert.ok(Math.abs(row!.two - row!.one - 1) < 1e-6, "two answers at once are worth one doubling")
-    assert.ok(Math.abs(row!.far - row!.one) < 1e-6, "ancient answers count for nothing")
-    assert.equal(row!.old, 1e6)
+    const [row] = await server.sql<Record<string, number>[]>`
+      select warmer(null, 100) as first, warmer(100, 100) as second, warmer(-1e6, 100) as after_ages, warmer(1e6, 100) as before_all,
+             cooler(101, 100) as undone, cooler(100, -1e6) as without_ancient, cooler(100, 100) as nothing_left`
+    const { nothing_left, ...others } = row!
+    // Two answers at once are worth one doubling, and ancient ones count for nothing.
+    assert.deepEqual(others, {
+      ...{ first: 100, second: 101, after_ages: 100, before_all: 1e6 },
+      ...{ undone: 100, without_ancient: 100 },
+    })
+    assert.ok(Number.isFinite(nothing_left) && nothing_left! < 60)
   })
 
-  test("answering and deleting over and over does not make a question trend", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "loop")) as [string]
-    for (const _ of [1, 2, 3]) await person(server.app).push({ [id]: 1 })
-    const heat = async () => (await server.sql`select heat from question_stats where question_id = ${id}`)[0]!.heat
-    const before = await heat()
-    for (let i = 0; i < 20; i++) {
+  test("whoever deletes an answer takes away exactly what it added to the trending score", async () => {
+    // Three questions: with answers from today, from twelve days ago, and from three years ago.
+    const ids = (await addQuestions(server.sql, 3, "loop")) as [string, string, string]
+    const everything = Object.fromEntries(ids.map((id) => [id, 1 as const]))
+    const answer = async () => {
       const somebody = person(server.app)
-      await somebody.push({ [id]: 1 })
-      await server.app.request("/api/me", { method: "DELETE", headers: somebody.headers() })
+      await somebody.push(everything)
+      return () => server.app.request("/api/me", { method: "DELETE", headers: somebody.headers() })
     }
-    assert.ok(Math.abs((await heat()) - before) < 0.01, `${before} became ${await heat()}`)
+    const removeFirst = [await answer(), await answer(), await answer()]
+    for (const [i, days] of [0, 12, 1_100].entries()) {
+      await server.sql`update votes set day = day - ${days} where question_id = ${ids[i]!}`
+      await server.sql`update question_stats set heat = heat - ${days} where question_id = ${ids[i]!}`
+    }
+    /** Zero is what a single answer is worth today. */
+    const scores = async () => {
+      const rows = await server.sql<{ score: number }[]>`
+        select heat - today() as score from question_stats where question_id = any(${ids}::text[]) order by question_id`
+      return rows.map(({ score }) => score) as [number, number, number]
+    }
+    const about = (score: number, wanted: number) =>
+      assert.ok(Math.abs(score - wanted) < 0.01, `${score}, not ${wanted}`)
+
+    const before = await scores()
+    about(before[0], Math.log2(3))
+    // Over and over, so that nobody can lead a question to the top with nothing to show for it.
+    for (let i = 0; i < 20; i++) await (await answer())()
+    const after = await scores()
+    about(after[0], before[0])
+    about(after[1], before[1])
+    assert.ok(after[2] < -40, `${after[2]} is far from trending`)
+
+    await answer()
+    for (const remove of removeFirst) assert.equal((await remove()).status, 200)
+    for (const score of await scores()) about(score, 0)
   })
 })
 
@@ -334,6 +364,7 @@ describe("asking questions", () => {
     const bodyOf = (id: string) => questions.find((q) => q.id === id)?.body
     assert.equal(bodyOf(tower.id), `Is z${"\u0335".repeat(4)} a letter?`)
     assert.equal(bodyOf(persian.id), persian.body)
+    assert.equal(tidyBody("Half an emoji \ud83d is none, but 😀 is one."), "Half an emoji is none, but 😀 is one.")
   })
 
   test("what has been taken down stays down", async () => {

@@ -5,6 +5,7 @@ import { Header } from "@/components/chrome"
 import { QuestionList, SkeletonRows } from "@/components/question-list"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
+  type Arranged,
   arrange,
   childrenOf,
   SHOWS,
@@ -29,20 +30,19 @@ const SHOW_NAMES = { unanswered: "Unanswered", all: "All", answered: "Answered" 
 /** The heart of it: a list of questions, sorted and filtered, to go through as fast as you like. */
 export function Questions({ topicId }: { topicId: string | null }) {
   const { key, path, query } = usePlace()
-  const [search, setSearch] = useState(query.get("q") ?? "")
-  const [searching, setSearching] = useState(search !== "")
+  const { search, term, setSearch } = useSearch(key, query.get("q") ?? "")
   const searchButton = useRef<HTMLButtonElement>(null)
-  const term = useDeferredValue(search.trim())
 
   const sort = SORTS.find((each) => each === query.get("sort")) ?? "popular"
+  const chosen = SHOWS.find((each) => each === query.get("show"))
   // Somebody who searches is looking for a question, whether or not they have answered it.
-  const usual = term ? "all" : "unanswered"
-  const show = SHOWS.find((each) => each === query.get("show")) ?? usual
+  const show = chosen ?? (term ? "all" : "unanswered")
   const address = (change: Record<string, string>, base = path) => {
-    const next = new URLSearchParams()
-    for (const [name, value] of Object.entries({ sort, show, q: term, ...change })) {
-      if (value && value !== "popular" && !(name === "show" && value === usual)) next.set(name, value)
-    }
+    const next = new URLSearchParams({ sort, show: chosen ?? "", q: search.text.trim(), ...change })
+    // What you get anyway goes without saying.
+    if (next.get("sort") === "popular") next.delete("sort")
+    if (next.get("show") === "unanswered" && !next.get("q")) next.delete("show")
+    for (const [name, value] of [...next]) if (!value) next.delete(name)
     const added = next.toString()
     return added ? `${base}?${added}` : base
   }
@@ -50,30 +50,25 @@ export function Questions({ topicId }: { topicId: string | null }) {
   const [newcomer] = useState(() => store.votes.size === 0)
   // A search looks everywhere, wherever you start it.
   const within = term ? null : topicId
-  const { ids, shown, showMore, fresh, refresh } = useArrangement(key, { topicId: within, sort, show, search: term })
+  const wanted = { topicId: within, sort, show, search: term }
+  const { ids, close, shown, showMore, fresh, refresh } = useArrangement(key, wanted)
   const topic = topicId === null ? null : store.topics.get(topicId)
   useTitle(topic?.name)
-  useListKeys(() => setSearching(true))
+  useListKeys(() => setSearch({ open: true }))
 
-  // Keep the address right for sharing and reloading, without a word per keystroke in the history.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the search term changes by itself
-  useEffect(() => {
-    const timer = setTimeout(() => describe(key, address({})), 400)
-    return () => clearTimeout(timer)
-  }, [term])
+  // Keep the address right for sharing, reloading and coming back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the search changes by itself
+  useEffect(() => describe(key, address({})), [term])
 
   return (
     <>
       <Header>
-        {searching ? (
+        {search.open ? (
           <SearchField
-            value={search}
-            onChange={setSearch}
+            value={search.text}
+            onChange={(text) => setSearch({ text })}
             onClose={() => {
-              flushSync(() => {
-                setSearch("")
-                setSearching(false)
-              })
+              flushSync(() => setSearch({ text: "", open: false }))
               searchButton.current?.focus()
             }}
           />
@@ -84,7 +79,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
             size="icon-lg"
             aria-label="Search"
             className="size-11"
-            onClick={() => setSearching(true)}
+            onClick={() => setSearch({ open: true })}
           >
             <Search className="size-5.5" />
           </Button>
@@ -137,25 +132,63 @@ export function Questions({ topicId }: { topicId: string | null }) {
 
       {fresh.length > 0 && (
         <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center">
-          <Button size="sm" className="pointer-events-auto h-8 rounded-full px-4 shadow-md" onClick={refresh}>
+          <Button
+            size="sm"
+            className="pointer-events-auto h-8 rounded-full px-4 shadow-md"
+            onClick={() => refresh(address({}))}
+          >
             {plural(fresh.length, "new question")}
           </Button>
         </div>
       )}
       <h2 className="sr-only">Questions</h2>
       <p role="status" className="sr-only">
-        {term && `${plural(ids.length, "question")} found`}
+        {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>
+      {close && (
+        <p className="border-b px-4 py-2.5 text-[0.8125rem] text-muted-foreground lg:px-5">
+          No question has all of these words.{" "}
+          <Link to={askPath({ text: term })} className="font-medium text-foreground underline">
+            Ask it yourself
+          </Link>
+        </p>
+      )}
       <QuestionList ids={ids} shown={shown} onMore={showMore} within={within} />
-      {shown >= ids.length && <ListEnd ids={ids} search={term} show={show} topicId={topicId} />}
+      {shown >= ids.length && (
+        <ListEnd ids={ids} search={term} show={show} everything={address({ show: "" })} topicId={topicId} />
+      )}
     </>
   )
 }
 
-interface Arrangement {
+interface SearchState {
+  /** The entry in the browser's history that it belongs to. */
+  entry: string
+  text: string
+  open: boolean
+}
+
+/** Every entry in the history has a search of its own, or none. `asked` is what its address says. */
+function useSearch(entry: string, asked: string) {
+  const [last, setLast] = useState<SearchState>({ entry, text: asked, open: asked !== "" })
+  let search = last
+  if (last.entry !== entry) {
+    search = { entry, text: asked, open: asked !== "" }
+    setLast(search)
+  }
+  // The list may lag behind somebody who types, but not behind somebody who goes to another entry.
+  const late = useDeferredValue(search)
+  return {
+    search,
+    /** What the list is about. */
+    term: (late.entry === entry ? late : search).text.trim(),
+    setSearch: (change: Partial<SearchState>) => setLast((search) => ({ ...search, ...change })),
+  }
+}
+
+interface Arrangement extends Arranged {
   signature: string
   revision: number
-  ids: string[]
   shown: number
 }
 const FIRST_BATCH = 12
@@ -173,8 +206,7 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   let current = arrangements.get(key)
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
-    const ids = arrange(store, { ...wanted, seed: Math.random() })
-    current = { signature, revision, ids, shown: FIRST_BATCH }
+    current = { signature, revision, shown: FIRST_BATCH, ...arrange(store, { ...wanted, seed: Math.random() }) }
     arrangements.set(key, current)
   }
   const arrangement = current
@@ -182,10 +214,12 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   let fresh: string[] = []
   if (arrangement.revision !== revision && wanted.show !== "answered") {
     const known = new Set(arrangement.ids)
-    fresh = arrange(store, { ...wanted, sort: "new", show: "unanswered", seed: 0 }).filter((id) => !known.has(id))
+    const all = arrange(store, { ...wanted, sort: "new", show: "unanswered", seed: 0 })
+    fresh = all.ids.filter((id) => !known.has(id))
   }
   return {
     ids: arrangement.ids,
+    close: arrangement.close,
     shown: arrangement.shown,
     showMore(shown: number) {
       arrangement.shown = shown
@@ -193,9 +227,10 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
     },
     fresh,
     /** Start again from the top, with the new ones first. By popularity they would come last. */
-    refresh() {
-      const ids = [...new Set([...fresh, ...arrange(store, { ...wanted, seed: Math.random() })])]
-      arrangements.set(navigate(location.pathname + location.search), { signature, revision, ids, shown: FIRST_BATCH })
+    refresh(address: string) {
+      const { ids, close } = arrange(store, { ...wanted, seed: Math.random() })
+      const place = navigate(address)
+      arrangements.set(place, { signature, revision, shown: FIRST_BATCH, ids: [...new Set([...fresh, ...ids])], close })
     },
   }
 }
@@ -331,11 +366,14 @@ function ListEnd({
   ids,
   search,
   show,
+  everything,
   topicId,
 }: {
   ids: string[]
   search: string
   show: Show
+  /** The address of the same list with every question in it, answered or not. */
+  everything: string
   topicId: string | null
 }) {
   const catalogue = useSubject("catalogue")
@@ -361,6 +399,18 @@ function ListEnd({
     )
   }
   if (search) {
+    const hidden = ids.length > 0 || show === "all" ? 0 : countAll(search)
+    if (hidden > 0) {
+      const title =
+        show === "answered" ? "You haven’t answered any questions about" : "You’ve answered everything about"
+      return (
+        <End title={`${title} “${search}”`}>
+          <Link to={everything} replace className={buttonVariants({ size: "lg" })}>
+            {`See ${plural(hidden, "question")}`}
+          </Link>
+        </End>
+      )
+    }
     return (
       <End title={ids.length === 0 ? `Nothing about “${search}” yet` : "Not what you were looking for?"}>
         <Link to={askPath({ text: search })} className={buttonVariants({ size: "lg" })}>
@@ -393,6 +443,9 @@ function ListEnd({
     </End>
   )
 }
+
+const countAll = (search: string) =>
+  arrange(store, { topicId: null, sort: "popular", show: "all", search, seed: 0 }).ids.length
 
 /** The next one along that you have not finished. */
 function nextTopic(id: string): Topic | undefined {

@@ -365,7 +365,7 @@
       {
         "id": "getting-around",
         "name": "Getting around",
-        "description": "Cars, bikes, parking, traffic and public transport, and the streets we all share",
+        "description": "Cars, bikes and public transport, fares, parking fees, speed limits, traffic, and the streets we all share",
         "questions": [
           {
             "id": "getting-around-1",
@@ -613,7 +613,7 @@
       {
         "id": "housing",
         "name": "Housing",
-        "description": "Rent, landlords, homelessness, buying a house, and what makes a place home",
+        "description": "Rent control, landlords, homelessness, buying a house, and what makes a place home",
         "questions": [
           {
             "id": "housing-1",
@@ -691,7 +691,7 @@
       {
         "id": "working-life",
         "name": "Working life",
-        "description": "Careers, wages and salaries, bosses, remote work, days off, and what makes a job worthwhile",
+        "description": "Careers, wages and salaries, bosses, remote work, days off, the four-day week, and what makes a job worthwhile",
         "questions": [
           {
             "id": "working-life-1",
@@ -1095,7 +1095,7 @@
       {
         "id": "drugs-alcohol",
         "name": "Drugs and alcohol",
-        "description": "Beer, tobacco, cannabis or weed, addiction, and what the rules should be",
+        "description": "Beer, tobacco, cannabis or weed, addiction, drunk driving, and what the rules should be",
         "questions": [
           {
             "id": "drugs-alcohol-1",
@@ -1134,7 +1134,7 @@
       {
         "id": "aging",
         "name": "Aging and end of life",
-        "description": "Getting old, retirement, death, euthanasia, funerals and other goodbyes",
+        "description": "Getting old, elderly care, retirement, death, euthanasia, funerals and other goodbyes",
         "questions": [
           {
             "id": "aging-1",
@@ -1297,7 +1297,7 @@
       {
         "id": "parenting",
         "name": "Parenting",
-        "description": "Babies, bedtimes, rules, and the other big and small choices in raising kids",
+        "description": "Babies, maternity and paternity leave, bedtimes, rules, and the other big and small choices in raising kids",
         "questions": [
           {
             "id": "parenting-1",
@@ -1421,7 +1421,7 @@
       {
         "id": "war-peace",
         "name": "War and peace",
-        "description": "The military, weapons, soldiers, and what it takes to keep the peace",
+        "description": "Military service, soldiers, nuclear weapons, and what it takes to keep the peace",
         "questions": [
           {
             "id": "war-peace-1",
@@ -1460,7 +1460,7 @@
       {
         "id": "migration",
         "name": "Migration",
-        "description": "Borders, immigration and refugees: how to treat immigrants, and what it means to belong",
+        "description": "Border control, immigration and refugees: how to treat immigrants, and what it means to belong",
         "questions": [
           {
             "id": "migration-1",
@@ -1538,7 +1538,7 @@
       {
         "id": "cooperation",
         "name": "Working together",
-        "description": "The United Nations, world courts, shared rules, and how much each country decides for itself",
+        "description": "The United Nations, human rights, world courts, shared rules, and how much each country decides for itself",
         "questions": [
           {
             "id": "cooperation-1",
@@ -1701,7 +1701,7 @@
       {
         "id": "faith",
         "name": "Faith and spirituality",
-        "description": "God, religion, church, prayer, doubt, and the search for meaning",
+        "description": "God, religion, going to church, prayer, doubt, and the search for meaning",
         "questions": [
           {
             "id": "faith-1",
@@ -2066,7 +2066,7 @@
       {
         "id": "animals",
         "name": "Animals",
-        "description": "Pets, dogs, cats, horses, hunting, and how we treat other creatures",
+        "description": "Animal rights, pets, dogs, cats, horses, hunting, and how we treat other creatures",
         "questions": [
           {
             "id": "animals-1",

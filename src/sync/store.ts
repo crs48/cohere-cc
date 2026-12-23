@@ -33,6 +33,8 @@ export interface Meta {
   epoch: string | null
   cursor: number
   votesCursor: number
+  /** The owner's email address, for anybody who finds something wrong with a question. */
+  contact?: string | null
 }
 
 /** What changed, for writing to IndexedDB. */
@@ -97,8 +99,6 @@ export class Store {
   readonly asked = new Map<string, Asked>()
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
   key: string | null = null
-  /** The owner's email address. Known from the first response on. */
-  contact: string | null = null
   connection: Connection = { online: true, caughtUp: false }
 
   readonly #views = new Map<string, View>()
@@ -106,6 +106,10 @@ export class Store {
   readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0 }
 
   // ---------------------------------------------------------------- reading
+
+  get contact(): string | null {
+    return this.meta.contact ?? null
+  }
 
   question(id: string): Question | undefined {
     const asked = this.asked.get(id)
@@ -313,9 +317,9 @@ export class Store {
       epoch: response.epoch,
       cursor: response.reset ? response.cursor : Math.max(before.cursor, response.cursor),
       votesCursor: response.reset ? response.votesCursor : Math.max(before.votesCursor, response.votesCursor),
+      contact: response.contact ?? null,
     }
     if (response.key) this.key = response.key
-    this.contact = response.contact ?? null
 
     const patch = this.#patch({
       ...changes,
@@ -326,7 +330,11 @@ export class Store {
       removedAsked,
     })
     if (response.reset) this.#announceAll()
-    else this.#announce(changed, this.#subjects(patch, changed))
+    else {
+      const subjects = this.#subjects(patch, changed)
+      if (this.contact !== (before.contact ?? null)) subjects.push("catalogue")
+      this.#announce(changed, subjects)
+    }
     return { patch, rejected }
   }
 

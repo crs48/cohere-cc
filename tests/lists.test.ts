@@ -47,7 +47,7 @@ const everything: Wanted = { topicId: null, sort: "popular", show: "all", search
 
 describe("lists", () => {
   const store = fixture()
-  const list = (wanted: Partial<Wanted>) => arrange(store, { ...everything, ...wanted })
+  const list = (wanted: Partial<Wanted>) => arrange(store, { ...everything, ...wanted }).ids
 
   test("sort by popular, trending and new", () => {
     assert.deepEqual(list({}), ["q2", "q3", "q1", "q4"])
@@ -62,7 +62,7 @@ describe("lists", () => {
     has("q1", 150, 1000)
     has("q2", 25, 30)
     has("q3", 1, 1)
-    assert.deepEqual(arrange(own, { ...everything, sort: "trending" }), ["q2", "q1", "q3", "q4"])
+    assert.deepEqual(arrange(own, { ...everything, sort: "trending" }).ids, ["q2", "q1", "q3", "q4"])
   })
   test("only what you have not answered, or only what you have", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
@@ -89,7 +89,7 @@ describe("lists", () => {
         topic("nature", null),
       ],
       questions: [
-        question("fines", "fairness", "The rich should pay higher fines."),
+        question("fines", "fairness", "The rich should pay higher fines.", 1),
         question("prison", "fairness", "A prison should feel like a prison."),
         question("care", "streets", "Even strangers care about each other."),
         question("cars", "streets", "City centers are better without cars."),
@@ -97,9 +97,12 @@ describe("lists", () => {
         question("park", "nature", "Every city needs a park."),
       ],
     })
-    const find = (search: string) => arrange(store, { ...everything, search })
-    // What a question says counts more than what its topic is about.
+    const find = (search: string, wanted: Partial<Wanted> = {}) =>
+      arrange(store, { ...everything, ...wanted, search }).ids
+    // What a question says counts more than what its topic is about, unless you ask for the newest.
     assert.deepEqual(find("prisons"), ["prison", "fines"])
+    assert.deepEqual(find("prisons", { sort: "trending" }), ["prison", "fines"])
+    assert.deepEqual(find("prisons", { sort: "new" }), ["fines", "prison"])
     assert.deepEqual(find("electric cars"), ["cars"])
     assert.deepEqual(find("why is there so much traffic in my city"), ["cars"])
     assert.deepEqual(find("neighbours and strangers"), ["care"])
@@ -108,12 +111,46 @@ describe("lists", () => {
     assert.deepEqual(find("evening"), [])
 
     store.answer("cars", 1, 1)
-    assert.deepEqual(arrange(store, { ...everything, search: "city cars", show: "answered" }), ["cars"])
-    assert.deepEqual(
-      arrange(store, { ...everything, search: "city cars", show: "unanswered" }),
-      [],
-      "not just any city",
-    )
+    assert.deepEqual(find("city cars", { show: "answered" }), ["cars"])
+    assert.deepEqual(find("city cars", { show: "unanswered" }), [], "not just any city")
+
+    // It says so if what it found only comes close.
+    const isClose = (search: string, wanted: Partial<Wanted> = {}) =>
+      arrange(store, { ...everything, ...wanted, search }).close
+    assert.equal(isClose("electric cars"), true)
+    assert.equal(isClose("the cars in our cities"), false)
+    assert.equal(isClose("electric cars", { show: "unanswered" }), false, "nothing found, so nothing is close")
+    assert.equal(isClose("evening"), false)
+    assert.equal(isClose(""), false)
+  })
+  test("search copes with how people write", () => {
+    const store = new Store()
+    store.hydrate({
+      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      topics: [topic("any", null)],
+      questions: [
+        question("health", "any", "Healthcare should be free."),
+        question("care", "any", "Nobody should have to care for a parent alone."),
+        question("pets", "any", "A pet belongs in the bedroom."),
+        question("lies", "any", "A small lie does no harm."),
+        question("work", "any", "Four days of work a week are enough."),
+        question("speed", "any", "Speeding should cost you your license."),
+        question("homework", "any", "Homework is bad for kids."),
+      ],
+    })
+    const find = (search: string) => arrange(store, { ...everything, search }).ids
+    assert.deepEqual(find("health care"), ["health"])
+    assert.deepEqual(find("health-care"), ["health"])
+    assert.deepEqual(find("home work"), ["homework"])
+    assert.deepEqual(find("a pet’s bed"), ["pets"])
+    assert.deepEqual(find("is it ever okay to lie"), ["lies"])
+    assert.deepEqual(find("kids shouldn't have homework"), ["homework"])
+    assert.deepEqual(find("kids don’t need homework"), ["homework"])
+    assert.deepEqual(find("speed limit"), ["speed"])
+    assert.deepEqual(find("four"), ["work"], "not everything that says “for”")
+    // The next word has only just begun.
+    assert.deepEqual(find("four days w"), ["work"])
+    assert.deepEqual(find("e-bikes"), [], "not everything that begins with an e")
   })
   test("a shuffle is repeatable, complete and different each time", () => {
     const big = new Store()
@@ -121,7 +158,7 @@ describe("lists", () => {
       ...{ topics: [], stats: [], votes: [], asked: [], meta: null, key: null },
       questions: Array.from({ length: 200 }, (_, i) => question(`q${i}`, "ai", `Number ${i}?`)),
     })
-    const shuffle = (seed: number) => arrange(big, { ...everything, sort: "shuffle", seed })
+    const shuffle = (seed: number) => arrange(big, { ...everything, sort: "shuffle", seed }).ids
     assert.deepEqual(shuffle(5), shuffle(5))
     assert.notDeepEqual(shuffle(5), shuffle(6))
     assert.equal(new Set(shuffle(5)).size, 200)

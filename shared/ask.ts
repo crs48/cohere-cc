@@ -3,8 +3,8 @@ import type { AskProblem } from "./protocol.ts"
 export const MIN_BODY = 8
 export const MAX_BODY = 140
 
-/** Characters that show nothing, except for the three that emoji and some alphabets are written with. */
-const INVISIBLE = /(?!\u200C|\u200D|\uFE0F)[\p{Default_Ignorable_Code_Point}\u2800\uFFF9-\uFFFB]/gu
+/** Characters that show nothing or are only half there, except for the three that emoji and some alphabets need. */
+const INVISIBLE = /(?!\u200C|\u200D|\uFE0F)[\p{Default_Ignorable_Code_Point}\p{Cs}\u2800\uFFF9-\uFFFB]/gu
 
 /** Those three do nothing after an ordinary letter, except make the same question look new to the database. */
 const JOINER = /([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Zs}])(?:\u200C|\u200D|\uFE0F)+/gu

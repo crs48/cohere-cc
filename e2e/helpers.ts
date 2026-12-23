@@ -197,6 +197,18 @@ export async function growOld(page: Page): Promise<void> {
       [globalThis, ["Iterator", "navigation", "requestIdleCallback", "scheduler"]],
     ]
     for (const [where, names] of newer) for (const name of names) Reflect.deleteProperty(where, name)
+
+    // They cannot mix colours either, so whatever a style sheet does for browsers that can is not for them.
+    const strip = (parent: CSSStyleSheet | CSSGroupingRule) => {
+      for (let i = parent.cssRules.length - 1; i >= 0; i--) {
+        const rule = parent.cssRules[i]
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix")) parent.deleteRule(i)
+        else if (rule instanceof CSSGroupingRule) strip(rule)
+      }
+    }
+    addEventListener("DOMContentLoaded", () => {
+      for (const sheet of document.styleSheets) strip(sheet)
+    })
   })
 }
 

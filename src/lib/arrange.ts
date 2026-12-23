@@ -15,8 +15,14 @@ export interface Wanted {
   seed: number
 }
 
-/** The questions somebody wants to see, in order. */
-export function arrange(store: Store, { topicId, sort, show, search, seed }: Wanted): string[] {
+export interface Arranged {
+  /** The questions somebody wants to see, in order. */
+  ids: string[]
+  /** No question has all the words they are looking for, so these only come close. */
+  close: boolean
+}
+
+export function arrange(store: Store, { topicId, sort, show, search, seed }: Wanted): Arranged {
   const all = [...store.questions.values()]
   // Your own that nobody else can see yet.
   for (const { question, status } of store.asked.values())
@@ -25,7 +31,7 @@ export function arrange(store: Store, { topicId, sort, show, search, seed }: Wan
   const inTopic = topicId === null ? null : withDescendants(store.topics, topicId)
   const here = inTopic ? all.filter((question) => inTopic.has(question.topicId)) : all
   // What a search finds does not depend on what you have answered.
-  const matches = find(search, here, store.topics)
+  const { matches, close } = find(search, here, store.topics)
   const chosen = here.filter(
     (question) =>
       (!matches || matches.has(question)) && (show === "all" || store.votes.has(question.id) === (show === "answered")),
@@ -42,27 +48,36 @@ export function arrange(store: Store, { topicId, sort, show, search, seed }: Wan
   // Ties are common, above all while the site is young. Breaking them by a hash of the id
   // mixes the topics, and gives the same order every time.
   const salt = sort === "shuffle" ? String(seed) : sort
-  return chosen
+  const sorted = chosen
     .map((question) => ({
       id: question.id,
       match: matches?.get(question) ?? 0,
       rank: rank[sort](question),
       tie: hash(salt + question.id),
     }))
-    .sort((a, b) => b.match - a.match || (a.rank === b.rank ? a.tie - b.tie : b.rank - a.rank))
-    .map(({ id }) => id)
+    .sort((a, b) => {
+      const [byMatch, byRank] = [b.match - a.match, a.rank === b.rank ? 0 : b.rank - a.rank]
+      // The best match comes first, unless somebody asks for the newest.
+      return (sort === "new" ? byRank || byMatch : byMatch || byRank) || a.tie - b.tie
+    })
+  return { ids: sorted.map(({ id }) => id), close: close && sorted.length > 0 }
+}
+
+interface Found {
+  /** The questions, and how well each of them matches. Null if nobody is looking for anything. */
+  matches: Map<Question, number> | null
+  close: boolean
 }
 
 /**
- * The questions that have the most of the words somebody is looking for, and how well they match.
- * Their own words count most, then the names of their topics, then what their topic is about.
- * Null if nobody is looking for anything.
+ * The questions that have the most of the words somebody is looking for. Their own words count
+ * most, then the names of their topics, then what their topic is about.
  */
-function find(search: string, questions: Question[], topics: Map<string, Topic>): Map<Question, number> | null {
+function find(search: string, questions: Question[], topics: Map<string, Topic>): Found {
   const typed = wordsOf(search)
-  if (typed.length === 0) return null
+  if (typed.length === 0) return { matches: null, close: false }
   const telling = typed.filter(({ word }) => !COMMON.has(word))
-  const wanted = telling.length > 0 ? telling : typed
+  const wanted = withNeighbours(telling.length > 0 ? telling : typed)
 
   const about = new Map<string, Word[][]>()
   const aboutTopic = (id: string) => {
@@ -91,8 +106,8 @@ function find(search: string, questions: Question[], topics: Map<string, Topic>)
     return { question, count, match }
   })
   // With only a few of many words in common, it is about something else.
-  if (most * 2 < wanted.length) return new Map()
-  return new Map(found.filter(({ count }) => count === most).map(({ question, match }) => [question, match]))
+  const chosen = most * 2 < wanted.length ? [] : found.filter(({ count }) => count === most)
+  return { matches: new Map(chosen.map(({ question, match }) => [question, match])), close: most < wanted.length }
 }
 
 interface Word {
@@ -102,7 +117,12 @@ interface Word {
   /** "voting" may come from "vot" or from "vote". */
   cut: boolean
 }
-const wordsOf = (text: string): Word[] => simplify(text).split(" ").filter(Boolean).map(rootOf)
+/** Without the ends that English hangs on its words: "pet's" is about a pet, and "don't" is one word. */
+const wordsOf = (text: string): Word[] =>
+  simplify(text.replace(/n['’]t\b/gi, "nt").replace(/['’](s|d|m|re|ve|ll)\b/gi, ""))
+    .split(" ")
+    .filter(Boolean)
+    .map(rootOf)
 
 /** Taking a question apart is most of the work, and whoever is typing needs all of them again with every letter. */
 const taken = new WeakMap<Question, Word[]>()
@@ -114,10 +134,10 @@ function wordsIn(question: Question): Word[] {
 
 /** Takes off the ending. Good enough for English. */
 function rootOf(word: string): Word {
-  let root = word.replace("our", "or").replace(/men$/, "man")
+  let root = word.replace(/^(..+)our/, "$1or").replace(/men$/, "man")
   let cut = false
   if (/(ies|ied|ie|ying)$/.test(root)) root = root.replace(/(ies|ied|ie|ying)$/, "y")
-  else if (/...(ing|ed|es)$/.test(root) && root !== "evening") {
+  else if (/...ing$|..[^e]ed$|..(s|x|z|ch|sh)es$/.test(root) && root !== "evening") {
     root = root.replace(/(ing|ed|es)$/, "")
     const single = root.replace(/([bdfgmnprt])\1$/, "$1")
     cut = single === root
@@ -130,14 +150,23 @@ function rootOf(word: string): Word {
 const isSame = (a: Word, b: Word): boolean =>
   a.root === b.root || (a.cut && `${a.root}e` === b.root) || (b.cut && `${b.root}e` === a.root)
 
+interface Wish extends Word {
+  /** Written as one with the word before it, or the one after it: "health care" is also "healthcare". */
+  joined: Word[]
+}
+function withNeighbours(words: Word[]): Wish[] {
+  const pairs = words.slice(1).map(({ word }, i) => rootOf(words[i]!.word + word))
+  return words.map((each, i) => ({ ...each, joined: [pairs[i - 1], pairs[i]].filter((pair) => pair !== undefined) }))
+}
+
 /** 2 if the word is there, in whatever form. 1 if there is one that begins with it, or the other way round. */
-function closest(typed: Word, words: Word[]): number {
+function closest(wish: Wish, words: Word[]): number {
   let best = 0
   for (const each of words) {
-    if (isSame(typed, each)) return 2
+    if (isSame(wish, each) || wish.joined.some((both) => isSame(both, each))) return 2
     // "art" finds "artist" but not "party", and "loneliness" finds "lonely".
-    const [short, long] = typed.root.length < each.root.length ? [typed.root, each.root] : [each.root, typed.root]
-    if (each.word.startsWith(typed.word) || (short.length > 4 && long.startsWith(short))) best = 1
+    const [short, long] = wish.root.length < each.root.length ? [wish.root, each.root] : [each.root, wish.root]
+    if (each.word.startsWith(wish.word) || (short.length > 4 && long.startsWith(short))) best = 1
   }
   return best
 }
@@ -180,21 +209,22 @@ function hash(text: string): number {
   return (h ^ (h >>> 16)) >>> 0
 }
 
+/** Words that say nothing about what somebody is looking for, and single letters: the next word has only just begun. */
 const COMMON = new Set(
-  "a about all am an and any are as at be been but by can could did do does for from had has have he her him his how i if in into is it its just me more most my no not of on or our own she should so some than that the their them there they this to too us was we were what when where which who why will with would you your".split(
-    " ",
-  ),
+  [
+    "a b c d e f g h i j k l m n o p q r s t u v w x y z about all am an and any are as at be been but by can could",
+    "did do does ever for from had has have he her him his how if in into is it its just me more most my no not of ok",
+    "okay on or our own really she should so some than that the their them there they this to too us was we were what",
+    "when where which who why will with would you your arent cant couldnt didnt doesnt dont hasnt havent im isnt ive",
+    "shouldnt wasnt werent wont wouldnt",
+  ].flatMap((line) => line.split(" ")),
 )
-const keywords = (text: string): Set<string> =>
-  new Set(
-    wordsOf(text)
-      .filter(({ word }) => word.length > 2 && !COMMON.has(word))
-      .map(({ root }) => root),
-  )
+const keywords = (words: Word[]): Set<string> =>
+  new Set(words.filter(({ word }) => word.length > 2 && !COMMON.has(word)).map(({ root }) => root))
 
 /** Questions that may already say what somebody is typing, the closest first. */
 export function similar(questions: Iterable<Question>, text: string, limit = 3): Question[] {
-  const typed = keywords(text)
+  const typed = keywords(wordsOf(text))
   if (typed.size === 0) return []
   const same = simplify(text)
   const matches: { question: Question; score: number }[] = []
@@ -203,7 +233,7 @@ export function similar(questions: Iterable<Question>, text: string, limit = 3):
       matches.push({ question, score: 2 })
       continue
     }
-    const words = keywords(question.body)
+    const words = keywords(wordsIn(question))
     let shared = 0
     for (const word of typed) if (words.has(word)) shared++
     const score = shared / Math.min(typed.size, words.size || 1)

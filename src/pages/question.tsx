@@ -16,6 +16,7 @@ import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/c
 export function QuestionPage({ id }: { id: string }) {
   const question = useQuestion(id)
   const { caughtUp, online } = useConnection()
+  useSubject("catalogue")
   useTitle(question?.body)
 
   return (
@@ -120,8 +121,8 @@ function More({ id, topicId }: { id: string; topicId: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: again only when there are other questions
   const ids = useMemo(() => {
     const wanted = { sort: "popular", show: "unanswered", search: "", seed: 0 } as const
-    const near = arrange(store, { ...wanted, topicId })
-    const others = near.length > 5 ? [] : arrange(store, { ...wanted, topicId: null })
+    const near = arrange(store, { ...wanted, topicId }).ids
+    const others = near.length > 5 ? [] : arrange(store, { ...wanted, topicId: null }).ids
     return [...new Set([...near, ...others])].filter((other) => other !== id).slice(0, 5)
   }, [id, topicId, catalogue])
 
