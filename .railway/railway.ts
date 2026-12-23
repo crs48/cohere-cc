@@ -7,7 +7,8 @@
 import { defineRailway, github, postgres, project, service } from "railway/iac"
 
 export default defineRailway(() => {
-  const db = postgres("Postgres", { volume: { backupSchedules: ["DAILY", "WEEKLY", "MONTHLY"] } })
+  // Railway backs it up by itself. The README says how, and how to go back to an earlier moment.
+  const db = postgres("Postgres")
 
   const web = service("cohere", {
     // Whatever lands on main goes live as soon as the tests have passed.

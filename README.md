@@ -18,13 +18,13 @@ npm run dev     # database, server and website: http://localhost:5173
 npm run demo    # optional: 400 made-up people with opinions
 ```
 
-| Command             | What it does                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| `npm test`          | Server, sync engine and list logic, against a real Postgres (`npm run dev` starts it) |
-| `npm run e2e`       | The built site on phone Safari, phone Chrome and desktop. Once before that: `npx playwright install chromium webkit` and `npm run build` |
-| `npm run lint`      | Style and common mistakes. `npm run format` fixes what it can                       |
-| `npm run typecheck` | Types                                                                               |
-| `docker compose --profile app up --build` | The whole thing as it runs in production: http://localhost:3000 |
+| Command                                   | What it does                                                                                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                                | Server, sync engine and list logic, against a real Postgres (`npm run dev` starts it)                                                    |
+| `npm run e2e`                             | The built site on phone Safari, phone Chrome and desktop. Once before that: `npx playwright install chromium webkit` and `npm run build` |
+| `npm run lint`                            | Style and common mistakes. `npm run format` fixes what it can                                                                            |
+| `npm run typecheck`                       | Types                                                                                                                                    |
+| `docker compose --profile app up --build` | The whole thing as it runs in production: http://localhost:3000                                                                          |
 
 ## How it works
 
@@ -42,14 +42,14 @@ One small Node server, one Postgres database, and a browser that does most of th
 - **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again.
 - **People are anonymous.** A browser makes up a random key with its first answer. The database only has a hash of it. Nobody can see what one person answered.
 
-| Where            | What                                                                            |
-| ---------------- | ------------------------------------------------------------------------------- |
-| `src/sync`       | The sync engine: `store.ts` (memory), `local.ts` (IndexedDB), `engine.ts` (network) |
-| `src/pages`, `src/components` | The screens (React, Tailwind, shadcn/ui)                           |
-| `server`         | API, live updates and page rendering (Hono)                                     |
-| `shared`         | The messages both sides exchange, and the rules for a good question             |
-| `migrations`     | The database. Triggers keep the tallies right and announce every change         |
-| `seed`           | The starter questions and their topics                                          |
+| Where                         | What                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| `src/sync`                    | The sync engine: `store.ts` (memory), `local.ts` (IndexedDB), `engine.ts` (network) |
+| `src/pages`, `src/components` | The screens (React, Tailwind, shadcn/ui)                                            |
+| `server`                      | API, live updates and page rendering (Hono)                                         |
+| `shared`                      | The messages both sides exchange, and the rules for a good question                 |
+| `migrations`                  | The database. Triggers keep the tallies right and announce every change             |
+| `seed`                        | The starter questions and their topics                                              |
 
 ## Look after it
 
@@ -66,13 +66,13 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ### Settings
 
-| Variable        | Default           |                                                                      |
-| --------------- | ----------------- | -------------------------------------------------------------------- |
-| `DATABASE_URL`  | none              | Postgres 14 or newer                                                 |
-| `NEW_QUESTIONS` | `live`            | `review` holds new questions back until you approve them             |
-| `PUBLIC_URL`    | Railway's domain  | Set it when you use a domain of your own. It is used in link previews |
-| `PORT`          | `3000`            | Railway sets it                                                      |
-| `BEHIND_PROXY`  | on for Railway    | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`              |
+| Variable        | Default          |                                                                       |
+| --------------- | ---------------- | --------------------------------------------------------------------- |
+| `DATABASE_URL`  | none             | Postgres 14 or newer                                                  |
+| `NEW_QUESTIONS` | `live`           | `review` holds new questions back until you approve them              |
+| `PUBLIC_URL`    | Railway's domain | Set it when you use a domain of your own. It is used in link previews |
+| `PORT`          | `3000`           | Railway sets it                                                       |
+| `BEHIND_PROXY`  | on for Railway   | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`               |
 
 ## Host it on Railway
 
