@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
-import { network } from "../server/ratelimit.ts"
+import { network, rateLimit } from "../server/ratelimit.ts"
 import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
@@ -40,11 +40,12 @@ describe("database", () => {
   })
 
   test("rows copied from another Postgres are sent once, not with every sync", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "moved")) as [string]
+    const [id, deleted] = (await addQuestions(server.sql, 2, "moved")) as [string, string]
     const ann = person(server.app)
     await ann.push({ [id]: 1 })
+    await server.sql`delete from questions where id = ${deleted}`
     // pg_dump takes the numbers of the old database's transactions along.
-    for (const table of ["topics", "questions", "question_stats", "votes"]) {
+    for (const table of ["topics", "questions", "question_stats", "votes", "removed"]) {
       await server.sql.unsafe(`
         alter table ${table} disable trigger user;
         update ${table} set changed_xid = '999999999999';
@@ -52,8 +53,8 @@ describe("database", () => {
     }
     const news = async () => {
       await ann.sync()
-      const { topics, questions, stats, votes } = await ann.sync()
-      return topics.length + questions.length + stats.length + votes.length
+      const { topics, questions, stats, votes, removedQuestions } = await ann.sync()
+      return topics.length + questions.length + stats.length + votes.length + removedQuestions.length
     }
     assert.ok((await news()) > 0, "this is what the server has to prevent")
     await migrate(server.sql, root)
@@ -81,6 +82,27 @@ describe("database", () => {
 })
 
 describe("sync", () => {
+  test("however answers are deleted, the tallies follow", async () => {
+    const own = await startServer({ behindProxy: true })
+    try {
+      const ids = await addQuestions(own.sql, 2, "gone")
+      const totals = async () => {
+        const [row] = await own.sql`
+          select sum(agree + pass + disagree)::int as answers, count(heat)::int as trending from question_stats`
+        return { ...row }
+      }
+      for (const statement of ["delete from votes", "truncate votes", "delete from users"]) {
+        await Promise.all([1, 2, 3].map(() => person(own.app).push({ [ids[0]!]: 1, [ids[1]!]: 0 })))
+        assert.deepEqual(await totals(), { answers: 6, trending: 2 })
+        await own.sql.unsafe(statement)
+        assert.deepEqual(await totals(), { answers: 0, trending: 0 }, statement)
+        assert.equal(await countMismatches(own.sql), 0)
+      }
+    } finally {
+      await own.close()
+    }
+  })
+
   test("a first visit gets everything, and has no identity yet", async () => {
     const [id] = await addQuestions(server.sql, 1, "first")
     const visitor = person(server.app, null)
@@ -146,13 +168,22 @@ describe("sync", () => {
     assert.equal(voteFor(twice, id)?.[1], -1, "the newest in a batch wins, whatever the order")
   })
 
-  test("a clock that runs fast does not lock anybody out of changing their mind", async () => {
+  test("that goes for a clock that runs fast as well", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "fast")) as [string]
+    const ann = person(server.app)
+    const inAMinute = Date.now() + 60_000
+    await ann.push([[id, 1, inAMinute]])
+    await ann.push([[id, -1, inAMinute + 5]])
+    const late = await ann.push([[id, 1, inAMinute]])
+    assert.equal(voteFor(late, id)?.[1], -1)
+  })
+
+  test("a clock that is years ahead does not lock anybody out of changing their mind", async () => {
     const [id] = (await addQuestions(server.sql, 1, "clock")) as [string]
     const ann = person(server.app)
-    const tomorrow = Date.now() + 86_400_000
-    const first = await ann.push([[id, 1, tomorrow]])
+    const first = await ann.push([[id, 1, Date.now() + 3 * 365 * 86_400_000]])
     const at = voteFor(first, id)![2]
-    assert.ok(at <= Date.now() + 1000, "stored as now, not tomorrow")
+    assert.ok(at <= Date.now() + 86_400_000, "no more than a day ahead")
     const second = await ann.push([[id, -1, Math.max(Date.now(), at + 1)]])
     assert.equal(voteFor(second, id)?.[1], -1)
   })
@@ -200,6 +231,30 @@ describe("sync", () => {
     const back = await stranger.sync()
     assert.ok(back.questions.some((q) => q.id === id))
     assert.deepEqual(statsFor(back, id)?.slice(1, 4), [1, 0, 0])
+  })
+
+  test("deleting its row takes a question away from everybody too", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "wipe")) as [string]
+    const ann = person(server.app)
+    await ann.push({ [id]: 1 })
+    await server.sql`delete from questions where id = ${id}`
+    assert.deepEqual((await ann.sync()).removedQuestions, [id])
+    // It may come more than once, for as long as an older transaction is still going on somewhere.
+    await until(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
+    assert.deepEqual((await person(server.app, null).sync()).removedQuestions, [], "newcomers never hear of it")
+    assert.equal(await countMismatches(server.sql), 0)
+
+    await addQuestions(server.sql, 1, "wipe")
+    const back = await ann.sync()
+    assert.ok(back.questions.some((q) => q.id === id) && !back.removedQuestions.includes(id), "unless it is put back")
+  })
+
+  test("the same goes for a topic", async () => {
+    await server.sql`insert into topics (id, parent_id, name) values ('topic-x', 'area', 'Topic X')`
+    const ann = person(server.app)
+    await ann.sync()
+    await server.sql`delete from topics where id = 'topic-x'`
+    assert.deepEqual((await ann.sync()).removedTopics, ["topic-x"])
   })
 
   test("a restart of the database makes browsers start over", async () => {
@@ -276,6 +331,24 @@ describe("asking questions", () => {
     assert.deepEqual({ ...again.asked[0], id: "" }, { id: "", status: "rejected" })
   })
 
+  test("asking is safe to repeat, even while the first time is still going on", async () => {
+    const ann = person(server.app)
+    const question = newQuestion("Did this one come in twice at once?")
+    const { asked } = await server.sql.begin(async (tx) => {
+      await tx`lock table questions in share row exclusive mode`
+      const both = Promise.all([ann.push([], [question]), ann.push([], [question])])
+      await until(async () => {
+        const [row] = await server.sql<{ waiting: number }[]>`
+          select count(*)::int as waiting from pg_locks
+          where not granted and relation = 'questions'::regclass
+            and database = (select oid from pg_database where datname = current_database())`
+        return row!.waiting === 2
+      }, "both are about to save it")
+      return { asked: both }
+    })
+    for (const response of await asked) assert.deepEqual(response.asked, [{ id: question.id, status: "live" }])
+  })
+
   test("nobody can take over somebody else's question", async () => {
     const question = newQuestion("Who does this question belong to?")
     await person(server.app).push([], [question])
@@ -318,6 +391,25 @@ describe("asking questions", () => {
     const approved = await bob.sync()
     assert.ok(approved.questions.some((q) => q.id === question.id))
     assert.deepEqual(statsFor(approved, question.id)?.slice(1, 4), [1, 0, 0])
+  })
+
+  test("whoever asked it hears when it is not approved", async () => {
+    const app = server.another({ reviewQuestions: true })
+    for (const [how, decline] of [
+      ["hidden", (id: string) => server.sql`update questions set status = 'hidden' where id = ${id}`],
+      ["deleted", (id: string) => server.sql`delete from questions where id = ${id}`],
+    ] as const) {
+      const ann = person(app)
+      const bob = person(app)
+      const question = newQuestion(`Will this one simply be ${how} instead?`)
+      await ann.push([], [question])
+      await bob.sync()
+      await decline(question.id)
+      const declined = [{ id: question.id, status: "rejected", problem: "declined" }]
+      assert.deepEqual((await ann.sync()).asked, declined, how)
+      assert.deepEqual((await bob.sync()).asked, [], "and nobody else")
+      assert.deepEqual((await ann.push([], [question])).asked, declined, "asking again does not help")
+    }
   })
 })
 
@@ -409,8 +501,40 @@ describe("identity", () => {
       seen.questions.some((q) => q.id === question.id),
       "the question stays, without a name on it",
     )
-    assert.deepEqual((await ann.sync()).votes, [])
     assert.equal(await countMismatches(server.sql), 0)
+  })
+
+  test("whoever has done that is gone for good, and can begin again as somebody new", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "anew")) as [string]
+    const send = (key: string | null, cookie: string | null, votes: [string, Choice, number][] = []) =>
+      server.app.request(votes.length > 0 ? "/api/push" : "/api/sync", {
+        method: votes.length > 0 ? "POST" : "GET",
+        headers: {
+          "x-cohere-protocol": "1",
+          "content-type": "application/json",
+          ...(key ? { "x-cohere-key": key } : {}),
+          ...(cookie ? { cookie: `cohere_key=${cookie}` } : {}),
+        },
+        ...(votes.length > 0
+          ? { body: JSON.stringify({ epoch: null, since: 0, votesSince: 0, votes, questions: [] }) }
+          : {}),
+      })
+    const [old, fresh] = [newKey(), newKey()]
+    assert.equal((await send(old, null, [[id, 1, Date.now()]])).status, 200)
+    const headers = { "x-cohere-protocol": "1", "x-cohere-key": old }
+    await server.app.request("/api/me", { method: "DELETE", headers })
+    assert.equal((await send(old, null)).status, 410)
+    assert.equal((await send(old, null, [[id, 1, Date.now()]])).status, 410)
+
+    // The old cookie may still be there, if a late reply has set it again.
+    const anew = (await (await send(fresh, old, [[id, -1, Date.now()]])).json()) as SyncResponse
+    assert.equal(anew.key, fresh)
+    assert.deepEqual(statsFor(anew, id)?.slice(1, 4), [0, 0, 1])
+    const unknown = (await (await send(null, old)).json()) as SyncResponse
+    assert.equal(unknown.key, null)
+    // And an old page may send its answers along with the new cookie.
+    assert.equal((await send(old, fresh, [[id, 1, Date.now() + 5]])).status, 410)
+    assert.deepEqual(statsFor(await person(server.app, null).sync(), id)?.slice(1, 4), [0, 0, 1])
   })
 })
 
@@ -470,9 +594,23 @@ describe("requests that should not work", () => {
         headers: { "x-cohere-protocol": "1", "content-type": "application/json", "x-real-ip": ip },
         body: "{}",
       })
-    const statuses = await Promise.all(Array.from({ length: 700 }, () => push("198.51.100.2").then((r) => r.status)))
-    assert.ok(statuses.filter((s) => s === 429).length >= 50)
+    const statuses = await Promise.all(Array.from({ length: 3_000 }, () => push("198.51.100.2").then((r) => r.status)))
+    const refused = statuses.filter((status) => status === 429).length
+    assert.ok(refused >= 500 && refused <= 1_000, `${refused} refused`)
     assert.equal((await push("198.51.100.3")).status, 400)
+  })
+
+  test("asking for everything again and again uses up the allowance sooner", async () => {
+    let now = 0
+    const limit = rateLimit({ burst: 10, perSecond: 1 }, () => now)
+    assert.ok(limit.take("ann"))
+    limit.charge("ann", 14)
+    assert.ok(!limit.take("ann"), "five over")
+    now += 5_500
+    assert.ok(!limit.take("ann"), "still paying it back")
+    now += 1_000
+    assert.ok(limit.take("ann"))
+    assert.ok(limit.take("bob"), "nobody else has to")
   })
 
   test("one network is one caller, however many addresses it has", () => {

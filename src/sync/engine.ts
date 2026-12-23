@@ -12,7 +12,7 @@ import {
   type SyncResponse,
 } from "../../shared/protocol.ts"
 import { type Local, randomKey } from "./local.ts"
-import type { Patch, Rejection, Store, Vote } from "./store.ts"
+import type { Asked, Patch, Store, Vote } from "./store.ts"
 
 export interface EngineOptions {
   store: Store
@@ -22,20 +22,25 @@ export interface EngineOptions {
   gatherMs?: number
   /** Wait this long after a first failure, and twice as long after each one that follows. */
   retryMs?: number
+  /** This browser's storage has been known to hang. Carry on without it after this long. */
+  storageMs?: number
   /** For telling this browser's other tabs. */
   channel?: BroadcastChannel
-  onRejected?: (rejections: Rejection[]) => void
+  onRejected?: (rejected: Asked[]) => void
   /** The server has moved on and cannot talk to this version of the page. */
   onOutdated?: () => void
   /** Another tab has deleted all your answers. */
   onForgotten?: () => void
 }
 
-export type TabMessage = { votes: Vote[]; stats: StatsRow[] } | "forgotten"
+type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true }
+/** The key says whose news this is. Null if that tab does not know its own yet. */
+export type TabMessage = News & { key: string | null }
 
 const TIMEOUT_MS = 15_000
-const STORAGE_MS = 3_000
 const MAX_RETRY_MS = 60_000
+/** A busy page may never have an idle moment. After this long, any moment will do. */
+const IDLE_MS = 2_000
 /** The server sends a heartbeat every 25 seconds. If two go missing, the connection is dead. */
 const SILENCE_MS = 60_000
 
@@ -50,8 +55,14 @@ export class Engine {
   readonly store: Store
   readonly #local: Local
   readonly #options: EngineOptions
+  readonly #gatherMs: number
+  readonly #storageMs: number
   #timer: ReturnType<typeof setTimeout> | undefined
   #due = 0
+  /** The server is busy and has asked us to stay away until then. */
+  #notBefore = 0
+  /** How far the stream has got, if it brought something during this round that could not be used. */
+  #missed: { epoch: string; cursor: number } | undefined
   #running: Promise<void> | undefined
   #identity: Promise<void> | undefined
   /** Done when the questions that came with the page have been saved. */
@@ -62,14 +73,15 @@ export class Engine {
 
   constructor(options: EngineOptions) {
     this.#options = options
+    this.#gatherMs = options.gatherMs ?? 700
+    this.#storageMs = options.storageMs ?? 3_000
     this.store = options.store
     this.#local = options.local
   }
 
   /** Fill the store with what this browser saved or, on a first visit, with what came with the page. */
   async load(snapshot: SyncResponse | null = null): Promise<void> {
-    // Storage has been known to hang. The page must open regardless.
-    const saved = await atMost(STORAGE_MS, this.#local.load())
+    const saved = await atMost(this.#storageMs, this.#local.load())
     if (saved) this.store.hydrate(saved)
     if (this.store.meta.epoch || !snapshot) return
     const { patch } = this.store.applyResponse(snapshot)
@@ -84,8 +96,8 @@ export class Engine {
     if (!patch) return
     void this.#local.saveOwn(patch)
     void this.#identify()
-    this.#tellTabs(patch)
-    this.sync(this.#options.gatherMs ?? 700)
+    this.#share(patch)
+    this.sync(this.#gatherMs)
   }
 
   ask(question: Question): void {
@@ -94,9 +106,15 @@ export class Engine {
     this.sync()
   }
 
+  /** Let go of a question that was rejected. */
+  dismiss(id: string): void {
+    void this.#local.save(this.store.dismiss(id))
+  }
+
   /** People who only look around get no identity. It is made up with the first answer. */
   #identify(): Promise<void> {
-    this.#identity ??= this.#local.identity().then((key) => {
+    if (this.store.key) return Promise.resolve()
+    this.#identity ??= atMost(this.#storageMs, this.#local.identity()).then((key) => {
       this.store.key ??= key ?? randomKey()
     })
     return this.#identity
@@ -105,16 +123,25 @@ export class Engine {
   /** Delete every answer from the server and from this browser. Throws if the server cannot be reached. */
   async forget(): Promise<void> {
     this.stop()
+    // Your key may still be in the making, if your first answer was only a moment ago.
+    await this.#identity
     try {
-      await this.#running
       await this.#request("/api/me", { method: "DELETE" })
     } catch (error) {
+      // It may have worked all the same, and only the reply got lost. The next request will tell.
       this.#stopped = false
       this.sync()
       throw error
     }
-    await this.#local.clear()
-    this.#options.channel?.postMessage("forgotten" satisfies TabMessage)
+    this.#tellTabs({ forgotten: true })
+    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+  }
+
+  /** Everything has been deleted, and this page is late to hear of it. */
+  async #startAgain(): Promise<void> {
+    this.stop()
+    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+    this.#options.onForgotten?.()
   }
 
   stop(): void {
@@ -125,14 +152,19 @@ export class Engine {
 
   // ---------------------------------------------------------------- talking to the server
 
-  /** Catch up with the server within `delay` milliseconds. */
+  /** Catch up with the server within `delay` milliseconds, or as soon as it will have us. */
   sync(delay = 0): void {
     if (this.#stopped) return
-    const due = Date.now() + delay
+    if (this.#running && delay === 0) {
+      this.#again = true
+      return
+    }
+    const now = Date.now()
+    const due = Math.max(now + delay, this.#notBefore)
     if (this.#timer !== undefined && this.#due <= due) return
     clearTimeout(this.#timer)
     this.#due = due
-    this.#timer = setTimeout(() => void this.flush(), delay)
+    this.#timer = setTimeout(() => void this.flush(), due - now)
   }
 
   /** Catch up now. Only one request is ever under way, so replies cannot overtake each other. */
@@ -152,6 +184,7 @@ export class Engine {
     // somewhere can never turn into an endless stream of requests.
     for (let round = 0; round < 20; round++) {
       this.#again = false
+      this.#missed = undefined
       try {
         await this.#exchange()
       } catch (error) {
@@ -160,9 +193,19 @@ export class Engine {
       if (this.#stopped) return
       this.#failures = 0
       this.store.setConnection({ online: true, caughtUp: true })
-      if (!this.#again && this.store.pending === 0) return
+      if (this.#again || this.store.pending > 0 || this.#isBehind()) continue
+      // Whatever was planned for later has come with this reply.
+      clearTimeout(this.#timer)
+      this.#timer = undefined
+      return
     }
     this.sync(5_000)
+  }
+
+  /** Whether the stream has overtaken the reply with something that could not be used without it. */
+  #isBehind(): boolean {
+    const { epoch, cursor } = this.store.meta
+    return this.#missed !== undefined && (this.#missed.epoch !== epoch || this.#missed.cursor > cursor)
   }
 
   async #exchange(): Promise<void> {
@@ -181,7 +224,7 @@ export class Engine {
     if (this.#stopped) return
     const { patch, rejected } = this.store.applyResponse(reply, votes)
     void this.#local.save(patch)
-    this.#tellTabs(patch)
+    this.#share(patch)
     if (rejected.length > 0) this.#options.onRejected?.(rejected)
   }
 
@@ -207,13 +250,28 @@ export class Engine {
   }
 
   #fail(error: unknown): void {
+    if (this.#stopped) return
     const http = error instanceof HttpError ? error : null
+    if (http?.status === 410) {
+      // The tab where it was done may never have had the reply, so the others may not know either.
+      this.#tellTabs({ forgotten: true })
+      return void this.#startAgain()
+    }
     // This page is about to be replaced by one that starts from what this one has saved.
-    if (http?.status === 409) void atMost(STORAGE_MS, this.#kept).then(() => this.#options.onOutdated?.())
-    this.store.setConnection({ ...this.store.connection, online: false })
-    const backoff = Math.min(MAX_RETRY_MS, (this.#options.retryMs ?? 1_000) * 2 ** this.#failures++)
+    if (http?.status === 409)
+      void atMost(IDLE_MS + this.#storageMs, this.#kept).then(() => this.#options.onOutdated?.())
+    // Being told to wait is not the same as being offline, and nothing to bother anybody with.
+    if (http?.status !== 429) this.store.setConnection({ ...this.store.connection, online: false })
     // Spread out, so that everybody does not come back in the same instant after an outage.
-    this.sync(Math.max((http?.retryAfter ?? 0) * 1000, backoff * (0.5 + Math.random() / 2)))
+    const spread = 1 + Math.random()
+    if (http?.retryAfter) {
+      // Nothing cuts this short. Whatever you answer in the meantime goes out together afterwards.
+      this.#notBefore = Date.now() + Math.min(MAX_RETRY_MS, http.retryAfter * 1_000 * spread)
+      clearTimeout(this.#timer)
+      this.#timer = undefined
+    }
+    const backoff = Math.min(MAX_RETRY_MS, (this.#options.retryMs ?? 1_000) * 2 ** this.#failures++)
+    this.sync((backoff / 2) * spread)
   }
 
   /**
@@ -229,24 +287,29 @@ export class Engine {
   // ---------------------------------------------------------------- hearing about changes
 
   receive(message: LiveMessage): void {
+    if (this.#stopped) return
     const { patch, complete } = this.store.applyLive(message)
     if (patch) void this.#local.save(patch)
-    // With part of it applied there is no hurry: an answer of yours is on its way anyway.
-    if (!complete) this.sync(patch ? 2_000 : 0)
+    if (complete) return
+    this.#missed = { epoch: message.epoch, cursor: message.cursor }
+    // If a request is under way, its reply most likely has this too. So does the one to an
+    // answer that is about to be sent.
+    if (!this.#running) this.sync(this.store.pending > 0 ? this.#gatherMs : 0)
   }
 
   /** Something another tab of this browser has to say. */
-  async hear(message: TabMessage): Promise<void> {
-    if (message !== "forgotten") {
-      this.store.adopt(message.votes, message.stats)
-      // The tab that sent these will deliver them. This is only in case it was closed first.
-      if (message.votes.some((vote) => vote.dirty)) this.sync(5_000)
+  hear(message: TabMessage): void {
+    const { key, votes } = this.store
+    // After everything was deleted, one of us has already begun again, and the other has yet to notice.
+    if (key && message.key && message.key !== key) return
+    if ("forgotten" in message) {
+      if (!this.#stopped && (key || votes.size > 0)) void this.#startAgain()
       return
     }
-    // Clear up after ourselves as well, in case a reply came in while that tab was clearing up.
-    this.stop()
-    await this.#local.clear()
-    this.#options.onForgotten?.()
+    // Even while everything is being deleted here, because that can fail.
+    this.store.adopt(message)
+    // The tab that sent these will deliver them. This is only in case it was closed first.
+    if (message.votes.some((vote) => vote.dirty)) this.sync(5_000)
   }
 
   /** Runs in the browser only: follow the live stream while the page is on screen. */
@@ -308,7 +371,7 @@ export class Engine {
       this.sync()
       connect()
     })
-    this.#options.channel?.addEventListener("message", ({ data }: MessageEvent<TabMessage>) => void this.hear(data))
+    this.#options.channel?.addEventListener("message", ({ data }: MessageEvent<TabMessage>) => this.hear(data))
     // If something between here and the server blocks the stream, asking now and then still works.
     setInterval(() => {
       if (!document.hidden && stream?.readyState !== EventSource.OPEN) this.sync()
@@ -318,10 +381,17 @@ export class Engine {
     connect()
   }
 
-  #tellTabs({ votes, stats }: Patch): void {
+  /** Show your answers in the other tabs as well. */
+  #share(patch: Patch): void {
+    // They know nothing of a question that has yet to be sent, and could only lose the answer to it.
+    const votes = patch.votes.filter((vote) => this.store.asked.get(vote.questionId)?.status !== "sending")
     if (votes.length === 0) return
     const about = new Set(votes.map((vote) => vote.questionId))
-    this.#options.channel?.postMessage({ votes, stats: stats.filter((row) => about.has(row[0])) } satisfies TabMessage)
+    this.#tellTabs({ epoch: patch.meta.epoch, votes, stats: patch.stats.filter((row) => about.has(row[0])) })
+  }
+
+  #tellTabs(news: News): void {
+    this.#options.channel?.postMessage({ ...news, key: this.store.key } satisfies TabMessage)
   }
 }
 
@@ -335,7 +405,7 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
 
 function whenIdle(): Promise<unknown> {
   return new Promise((done) => {
-    if ("requestIdleCallback" in globalThis) requestIdleCallback(done, { timeout: 2_000 })
+    if ("requestIdleCallback" in globalThis) requestIdleCallback(done, { timeout: IDLE_MS })
     else setTimeout(done, 200)
   })
 }

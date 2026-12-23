@@ -13,6 +13,8 @@ export interface Tab {
   store: Store
   engine: Engine
   rejected: string[]
+  /** Everything has been deleted, and in a real browser the page would now load again. */
+  forgotten: boolean
   /** Whatever it was doing stops there and then, as when a phone kills the page. */
   close(): void
 }
@@ -21,7 +23,7 @@ let browsers = 0
 const open = new Set<Tab>()
 
 /** One person's browser: the real store, engine and storage, talking to the real server. */
-export function browser(app: Hono, network: Network = online, gatherMs = 0) {
+export function browser(app: Hono, network: Network = online, gatherMs = 0, storageMs = 5_000) {
   const name = randomUUID()
   const state = { network, requests: 0, onOutdated: () => {} }
   const ip = `172.16.${++browsers >> 8}.${browsers & 255}`
@@ -36,8 +38,12 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0) {
       channel,
       gatherMs,
       retryMs: 5,
+      storageMs,
       onRejected: (list) => rejected.push(...list.map((r) => r.problem ?? "gone")),
       onOutdated: () => state.onOutdated(),
+      onForgotten: () => {
+        tab.forgotten = true
+      },
       fetch: (path, init = {}) => {
         state.requests++
         const headers = new Headers(init.headers)
@@ -45,11 +51,12 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0) {
         return state.network(path, init, async () => app.request(path, { ...init, headers }))
       },
     })
-    channel.onmessage = (event) => void engine.hear((event as MessageEvent<TabMessage>).data)
+    channel.onmessage = (event) => engine.hear((event as MessageEvent<TabMessage>).data)
     const tab: Tab = {
       store,
       engine,
       rejected,
+      forgotten: false,
       close() {
         engine.stop()
         channel.close()
@@ -60,8 +67,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0) {
     return tab
   }
 
-  return {
-    ...newTab(),
+  return Object.assign(newTab(), {
     state,
     newTab,
     /** Another tab, once it has loaded what the browser saved. */
@@ -70,7 +76,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0) {
       await tab.engine.load()
       return tab
     },
-  }
+  })
 }
 
 export function closeAll(): void {

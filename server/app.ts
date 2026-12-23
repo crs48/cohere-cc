@@ -28,6 +28,9 @@ export interface AppOptions {
   behindProxy?: boolean
 }
 
+/** Everything at once is more work for the server than a few changes, so it counts for this many requests. */
+const EVERYTHING = 5
+
 /** Fetches the page again. If that does not help, twice more, a little later each time. */
 const RELOAD = `const tried = Number(sessionStorage.getItem(import.meta.url))
 sessionStorage.setItem(import.meta.url, tried + 1)
@@ -39,8 +42,8 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
 
   // Generous, because everybody at a conference can share one address. A browser that is turned
   // away tries again by itself, and nothing anybody answered is lost.
-  const work = rateLimit({ burst: 600, perSecond: 60 })
-  const answers = rateLimit({ burst: 10_000, perSecond: 100 })
+  const work = rateLimit({ burst: 2_000, perSecond: 200 })
+  const answers = rateLimit({ burst: 10_000, perSecond: 200 })
   const newPeople = rateLimit({ burst: 500, perSecond: 500 / 3600 })
   const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
 
@@ -98,17 +101,22 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     return next()
   })
 
+  /** They have deleted everything, and this page has yet to do the same. */
+  const gone = (c: Context) => c.json({ error: "forgotten" }, 410)
+
   api.get("/sync", async (c) => {
-    const { key, userId, fromCookie } = await identify(c, sql)
+    const { key, userId, fromCookie, forgotten } = await identify(c, sql)
+    if (forgotten) return gone(c)
     const pulled = await pull(sql, {
       epoch: c.req.query("epoch") ?? null,
       since: toCursor(c.req.query("since")),
       votesSince: toCursor(c.req.query("votesSince")),
       userId,
     })
+    if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
     // Somebody we know, whose browser has lost the cookie.
     if (key && userId && !fromCookie) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null, asked: [] } satisfies SyncResponse)
+    return c.json({ ...pulled, key: userId ? key : null } satisfies SyncResponse)
   })
 
   api.post("/push", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -117,11 +125,13 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     if (!push) return c.json({ error: "invalid" }, 400)
     if (!answers.take(caller(c), push.votes.length)) return slowDown(c)
 
-    let { key, userId } = await identify(c, sql)
+    let { key, userId, forgotten } = await identify(c, sql)
+    if (forgotten) return gone(c)
     if (!userId && push.votes.length + push.questions.length > 0) {
       if (!newPeople.take(caller(c))) return slowDown(c)
       key ??= randomBytes(24).toString("base64url")
       userId = await register(sql, key)
+      if (!userId) return gone(c)
     }
 
     const asked = userId
@@ -134,13 +144,17 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
 
     const touched = [...push.votes.map((vote) => vote[0]), ...push.questions.map((question) => question.id)]
     const pulled = await pull(sql, { ...push, userId, touched })
+    if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
     if (key && userId) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null, asked } satisfies SyncResponse)
+    // News of questions they asked earlier, besides what became of the ones they just sent.
+    const earlier = pulled.asked.filter(({ id }) => !asked.some((each) => each.id === id))
+    return c.json({ ...pulled, key: userId ? key : null, asked: [...asked, ...earlier] } satisfies SyncResponse)
   })
 
   api.delete("/me", async (c) => {
-    const { userId } = await identify(c, sql)
-    await forget(c, sql, userId)
+    // This leaves a line in the database, the same as somebody new.
+    if (!newPeople.take(caller(c))) return slowDown(c)
+    await forget(c, sql)
     return c.json({ ok: true })
   })
 
@@ -172,7 +186,10 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     const page = (render: (c: Context, identity: Identity) => Promise<Response>) => async (c: Context) => {
       if (!work.take(caller(c))) return pages.shell(c)
       try {
-        return await render(c, await identify(c, sql))
+        const identity = await identify(c, sql)
+        // Newcomers all get the same page, which is made once. Anybody else gets their own.
+        if (identity.userId) work.charge(caller(c), EVERYTHING - 1)
+        return await render(c, identity)
       } catch (error) {
         console.error("A page had to go without its questions:", (error as Error).message)
         return pages.shell(c)
@@ -196,9 +213,11 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     // Built files have a hash of their contents in the name, so a copy never goes stale.
     app.get("/assets/*", files("public, max-age=31536000, immutable"), (c) => {
       c.header("Cache-Control", "no-store")
-      if (!c.req.path.endsWith(".js")) return c.text("Not found", 404)
       // Somebody got their page just before a new version came, and the script for it just after.
-      return c.body(RELOAD, 200, { "Content-Type": "text/javascript; charset=utf-8" })
+      // Only a page gets this. The service worker would keep it in place of the app.
+      if (c.req.path.endsWith(".js") && c.req.header("sec-fetch-dest") === "script")
+        return c.body(RELOAD, 200, { "Content-Type": "text/javascript; charset=utf-8" })
+      return c.text("Not found", 404)
     })
     app.get("/sw.js", files("no-cache"))
     app.get("*", files("public, max-age=3600"), (c) => pages.missing(c))

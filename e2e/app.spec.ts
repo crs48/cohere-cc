@@ -326,6 +326,39 @@ test("a question that is turned down comes back to its writer", async ({ page, c
   await expect(page.getByRole("status").filter({ hasText: "Somebody has already asked that." })).toBeVisible()
 })
 
+test("several that are turned down come back one by one", async ({ page, context }, testInfo) => {
+  const { name } = testInfo.project
+  const texts = ["tram", "ferry"].map(
+    (what) => `The ${name} ${what} should be free for everybody, at any time, all year`,
+  )
+  await page.goto("/")
+  await expect(rows(page).first()).toBeVisible()
+  await context.setOffline(true)
+  for (const text of texts) {
+    await page.getByRole("link", { name: "Ask a question" }).filter({ visible: true }).click()
+    await page.getByLabel("Your question").fill(text)
+    await page.getByLabel("Topic").selectOption("culture")
+    await page.getByRole("button", { name: "Ask everyone" }).click()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(text)
+  }
+  await page.getByRole("link", { name: "Questions", exact: true }).filter({ visible: true }).click()
+  for (const text of texts) await somebody().ask(text.toUpperCase(), "culture")
+  await context.setOffline(false)
+
+  const message = page.getByRole("status").filter({ hasText: "Somebody has already asked that." })
+  await expect(message).toContainText(texts[0]!)
+  const { x, width } = (await message.locator("div").boundingBox())!
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.reload()
+  await expect(message).toContainText(texts[0]!)
+  await message.getByRole("button", { name: "Dismiss" }).click()
+  await expect(message).toContainText(texts[1]!)
+  await message.getByRole("button", { name: "Edit" }).click()
+  await expect(page.getByLabel("Your question")).toHaveValue(texts[1]!)
+  await expect(message).toBeHidden()
+})
+
 test("whatever people write, the page stays as wide as the screen", async ({ page }, testInfo) => {
   const { name } = testInfo.project
   const long = [
@@ -418,6 +451,53 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   await page.goBack()
   await page.goBack()
   await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+})
+
+test("a page that opens before the questions are there fills in all the same", async ({ page }) => {
+  await page.goto("/t/getting-around?show=all")
+  const id = (await idsOf(rows(page)))[0]!
+  await Promise.all(Array.from({ length: 6 }, () => somebody().answer([id, 1])))
+  await button(question(page, id), "Disagree").click()
+  await expect.poll(() => tally(id)).toEqual([6, 0, 1])
+  await installed(page)
+
+  // The browser still has the app, but nothing to put in it.
+  await page.addInitScript(() => void indexedDB.deleteDatabase("cohere"))
+  await page.goto("/ask?topic=culture")
+  await expect(page.getByLabel("Topic")).toHaveValue("culture")
+  await page.goto("/you")
+  await expect(page.getByRole("heading", { name: "Where you stand apart" })).toBeVisible()
+  await expect(question(page, id)).toBeVisible()
+})
+
+test("if everything is deleted and only the reply gets lost, every tab finds out", async ({ page, context }) => {
+  await page.goto("/t/privacy?show=all")
+  const id = (await idsOf(rows(page)))[0]!
+  const other = await context.newPage()
+  await other.goto("/t/privacy?show=all")
+  const before = await tally(id)
+  await button(question(page, id), "Agree").click()
+  const elsewhere = button(question(other, id), "Agree")
+  await expect(elsewhere).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => tally(id)).toEqual([before[0]! + 1, before[1], before[2]])
+
+  await page.evaluate(() => {
+    const { fetch } = window
+    window.fetch = async (path, init) => {
+      const response = await fetch(path, init)
+      if (init?.method === "DELETE") throw new TypeError("The connection was lost")
+      return response
+    }
+  })
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
+  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  await expect(elsewhere).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(id)).toEqual(before)
+
+  await elsewhere.click()
+  await expect.poll(() => tally(id)).toEqual([before[0]! + 1, before[1], before[2]])
 })
 
 test("two tabs keep up with each other", async ({ page, context }) => {

@@ -61,6 +61,22 @@ test("starting again changes nothing", async () => {
   assert.deepEqual([...after], [...before])
 })
 
+test("what you delete stays away", async () => {
+  const last = (await readSeed()).at(-1)!
+  const [topic, neighbour] = last.topics as [Area["topics"][0], Area["topics"][0]]
+  const single = neighbour.questions[0]!
+  await server.sql`delete from questions where id = ${single.id} or topic_id = ${topic.id}`
+  await server.sql`delete from topics where id = ${topic.id}`
+  // Not even something new in the file can bring back the topic it belongs to.
+  await seedWith((areas) => {
+    areas.at(-1)!.topics[0]!.questions.push({ id: "new-one-001", body: "Is there still a place for this one?" })
+  })
+  assert.equal(await live(single.id), undefined)
+  assert.equal(await live("new-one-001"), undefined)
+  assert.equal((await server.sql`select from topics where id = ${topic.id}`).length, 0)
+  assert.equal((await live(neighbour.questions[1]!.id))?.status, "live")
+})
+
 test("fixing the wording keeps the answers, and a hidden question stays hidden", async () => {
   const [area] = await readSeed()
   const reworded = area!.topics[1]!.questions[0]!

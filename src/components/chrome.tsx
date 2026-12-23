@@ -1,14 +1,14 @@
-import { CircleUserRound, LayoutGrid, ListChecks, type LucideIcon, Plus, WifiOff } from "lucide-react"
+import { CircleUserRound, LayoutGrid, ListChecks, type LucideIcon, Plus, WifiOff, X } from "lucide-react"
 import type { ReactNode } from "react"
 import { Logo } from "@/components/logo"
 import { buttonVariants } from "@/components/ui/button"
-import { askPath } from "@/lib/asking"
+import { askPath, explain } from "@/lib/asking"
 import { notice } from "@/lib/notice"
 import { formatCount } from "@/lib/numbers"
 import { Link, usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { cn } from "@/lib/utils"
-import { store, useConnection, useSubject } from "@/sync/client"
+import { engine, reword, store, useConnection, useSubject } from "@/sync/client"
 
 /** The bar across the top of every page. */
 export function Header({ children }: { children?: ReactNode }) {
@@ -125,27 +125,36 @@ export function Sidebar() {
 
 function Answered() {
   useSubject("answers")
-  const count = store.votes.size
+  useSubject("catalogue")
+  const count = store.answered
   return count > 0 ? <span className="font-normal tabular-nums"> · {formatCount(count)}</span> : null
 }
+
+const MESSAGE =
+  "pointer-events-auto flex min-w-0 max-w-md items-center gap-2 rounded-lg bg-primary py-1 pr-2 pl-4 text-sm text-primary-foreground shadow-lg"
+const MESSAGE_BUTTON = "h-9 shrink-0 rounded px-2 font-semibold underline underline-offset-2"
 
 /** The bottom of the screen says one thing at a time. */
 export function Status() {
   const message = useSignal(notice)
   const { online } = useConnection()
+  const { path } = usePlace()
   useSubject("answers")
+  useSubject("catalogue")
+  // While you are writing one question, nothing gets in the way with another.
+  const rejected = path === "/ask" ? undefined : store.rejected
   return (
     <div
       role="status"
       className="pointer-events-none fixed inset-x-0 bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-30 flex justify-center p-3 lg:bottom-0"
     >
       {message ? (
-        <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-primary py-2.5 pr-3 pl-4 text-sm text-primary-foreground shadow-lg">
-          {message.text}
+        <div className={MESSAGE}>
+          <p className="py-1.5 pr-2">{message.text}</p>
           {message.action && (
             <button
               type="button"
-              className="shrink-0 rounded px-1.5 py-0.5 font-semibold underline underline-offset-2"
+              className={MESSAGE_BUTTON}
               onClick={() => {
                 message.action!.run()
                 notice.set(null)
@@ -154,6 +163,24 @@ export function Status() {
               {message.action.label}
             </button>
           )}
+        </div>
+      ) : rejected ? (
+        <div className={MESSAGE}>
+          <p className="min-w-0 py-1.5">
+            <span className="block truncate opacity-75">{rejected.question.body}</span>
+            {explain(rejected.problem)}
+          </p>
+          <button type="button" className={MESSAGE_BUTTON} onClick={() => reword(rejected)}>
+            Edit
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="flex size-9 shrink-0 items-center justify-center rounded"
+            onClick={() => engine.dismiss(rejected.question.id)}
+          >
+            <X className="size-4" />
+          </button>
         </div>
       ) : (
         !online && (

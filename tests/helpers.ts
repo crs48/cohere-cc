@@ -36,6 +36,10 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   url.pathname = `/${name}`
   const sql = connect(url.href, { max: connections })
   await migrate(sql, root)
+  // Tests cannot restart Postgres. Theirs is a row in a table, because a new version of the view
+  // would show up at once, even in a request that still sees everything else as it was before.
+  await sql`create table test_epoch as select epoch from sync_meta`
+  await sql`create or replace view sync_meta as select epoch from test_epoch`
   await sql`insert into topics (id, parent_id, name) values ('area', null, 'Area'), ('topic-a', 'area', 'Topic A'), ('topic-b', 'area', 'Topic B')`
   const live = await startLive(sql, { gatherMs: 20 })
   return {
@@ -122,7 +126,7 @@ export function person(app: Hono, key: string | null = newKey()) {
 
 /** What browsers see of a restart of Postgres, which is also how every restore from a backup ends. */
 export async function newEpoch(sql: Sql | Transaction): Promise<void> {
-  await sql.unsafe(`create or replace view sync_meta as select '${randomUUID()}'::text as epoch`)
+  await sql`update test_epoch set epoch = ${randomUUID()}`
 }
 
 /** The rule everything else rests on: tallies equal a fresh count of the votes. */

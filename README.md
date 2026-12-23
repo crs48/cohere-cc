@@ -40,7 +40,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 - **Everything is local.** Topics, questions and tallies live in IndexedDB. Lists, filters, search and counts are worked out in the browser, so they work offline too. A first visit gets its questions together with the page.
 - **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again.
-- **People are anonymous.** A browser makes up a random key with its first answer, and the database only has a hash of it. Other people only ever see totals, although on a quiet day somebody who watches those closely can tell which answers came together.
+- **People are anonymous.** A browser makes up a random key with its first answer, and the database only has a hash of it. Other people only ever see totals, although on a quiet day somebody who watches those closely can tell which answers came together. Whoever deletes their answers takes them out of every total. Only the hash stays, so that the key can never be used again.
 
 | Where                         | What                                                                                |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
@@ -57,7 +57,17 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 - **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning.
 - **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen in about a second, and nobody can ask it again in the same words.
-- **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`, until you change it to `live`.
+  Deleting the row works as well, but takes the answers with it, and somebody can ask it again.
+- **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`. Change it to `live`, or to `hidden` to turn one down. Whoever asked is told.
+- **Begin from zero**, say after trying it out with friends. This deletes every answer and keeps the questions. Open pages clear themselves with the next answer or visit.
+
+  ```sh
+  railway connect Postgres    # needs psql, and an SSH key that it registers the first time
+  ```
+
+  ```sql
+  delete from users;
+  ```
 
 ### Settings
 
@@ -109,7 +119,7 @@ railway postgres pitr enable --service Postgres-restored
 railway postgres pitr schedule set --daily --weekly --monthly --service Postgres-restored
 ```
 
-Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet.
+Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet. Two things they cannot make up for: questions asked since then are gone, and answers that somebody has deleted since then are back.
 
 Then bring `.railway/railway.ts` up to date. **Do not skip this**: the old file does not know the new database, so the next `railway config apply` would delete it and send the site back to the old one.
 

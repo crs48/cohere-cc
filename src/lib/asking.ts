@@ -15,6 +15,8 @@ export function explain(problem: AskProblem | undefined): string {
       return "That’s a lot of new questions for now. Try again later."
     case "topic":
       return "That topic isn’t there any more. Pick another one."
+    case "declined":
+      return "Your question wasn’t approved."
     default:
       return "This question has been taken down."
   }

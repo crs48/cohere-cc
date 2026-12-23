@@ -21,10 +21,12 @@ export interface Vote {
   dirty: boolean
 }
 
-/** A question you asked that is not public yet. */
+/** A question you asked that is not public yet, and perhaps never will be. */
 export interface Asked {
   question: Question
-  status: "sending" | "review"
+  /** One that was rejected stays until you have dealt with it, so that your words are not lost. */
+  status: "sending" | "review" | "rejected"
+  problem?: AskProblem | undefined
 }
 
 export interface Meta {
@@ -66,11 +68,6 @@ export interface View {
   total: number
 }
 
-export interface Rejection {
-  question: Question
-  problem: AskProblem | undefined
-}
-
 /**
  * Things to watch besides single questions:
  *   catalogue   questions or topics came, went or changed
@@ -109,7 +106,14 @@ export class Store {
   // ---------------------------------------------------------------- reading
 
   question(id: string): Question | undefined {
-    return this.questions.get(id) ?? this.asked.get(id)?.question
+    const asked = this.asked.get(id)
+    return this.questions.get(id) ?? (asked?.status === "rejected" ? undefined : asked?.question)
+  }
+
+  /** The first question of yours that was rejected, if there is one you have not dealt with. */
+  get rejected(): Asked | undefined {
+    const rejected = [...this.asked.values()].filter(({ status }) => status === "rejected")
+    return rejected.sort((a, b) => a.question.createdAt - b.question.createdAt)[0]
   }
 
   view(id: string): View {
@@ -187,17 +191,35 @@ export class Store {
     return this.#patch({ asked: [asked] })
   }
 
+  /** You have dealt with a question that was rejected. */
+  dismiss(id: string): Patch {
+    this.asked.delete(id)
+    this.#announce([id], ["catalogue"])
+    return this.#patch({ removedAsked: [id] })
+  }
+
   /** Answers another tab has just given or had confirmed, with the tallies that go with them. */
-  adopt(votes: Vote[], stats: StatsRow[]): void {
+  adopt({ epoch, votes, stats }: { epoch: string | null; votes: Vote[]; stats: StatsRow[] }): void {
     const changed = new Set<string>()
-    for (const row of stats) if (this.#keepNewer(row)) changed.add(row[0])
+    // What was counted before the database was replaced says nothing about the one there is now.
+    const isSameDatabase = epoch === this.meta.epoch
+    if (isSameDatabase) for (const row of stats) if (this.#keepNewer(row)) changed.add(row[0])
     for (const vote of votes) {
       const mine = this.votes.get(vote.questionId)
       if (mine && (vote.at < mine.at || (vote.at === mine.at && (vote.dirty || !mine.dirty)))) continue
-      this.votes.set(vote.questionId, vote)
+      if (isSameDatabase) this.votes.set(vote.questionId, vote)
+      else if (vote.dirty) this.votes.set(vote.questionId, { ...vote, counted: mine?.counted ?? null })
+      else continue
       changed.add(vote.questionId)
     }
     if (changed.size > 0) this.#announce(changed, ["answers", "tallies"])
+  }
+
+  /** How many of the questions that are here you have answered. */
+  get answered(): number {
+    let count = 0
+    for (const id of this.votes.keys()) if (this.questions.has(id)) count++
+    return count
   }
 
   get pending(): number {
@@ -241,7 +263,7 @@ export class Store {
   }
 
   /** The answer to a request. `sent` is what went out with it. */
-  applyResponse(response: SyncResponse, sent: Vote[] = []): { patch: Patch; rejected: Rejection[] } {
+  applyResponse(response: SyncResponse, sent: Vote[] = []): { patch: Patch; rejected: Asked[] } {
     const changed = new Set<string>()
     const votes = new Map<string, Vote>()
     const removedVotes: string[] = []
@@ -277,10 +299,8 @@ export class Store {
       }
     }
     for (const [id, vote] of votes) {
-      if (isSame(this.votes.get(id), vote)) {
-        votes.delete(id)
-        continue
-      }
+      // One that is no news goes along to be saved all the same, in case that failed the first time.
+      if (isSame(this.votes.get(id), vote)) continue
       this.votes.set(id, vote)
       changed.add(id)
     }
@@ -303,7 +323,7 @@ export class Store {
       removedAsked,
     })
     if (response.reset) this.#announceAll()
-    else this.#announce(changed, this.#subjects(patch))
+    else this.#announce(changed, this.#subjects(patch, changed))
     return { patch, rejected }
   }
 
@@ -318,13 +338,15 @@ export class Store {
     // on its way there is no telling whether a tally already includes it. Leave that tally
     // out, and leave the cursor where it is, so that the next sync brings it again.
     const stats = message.stats.filter(([id]) => !this.votes.get(id)?.dirty)
-    const complete = stats.length === message.stats.length
+    // Nor does it say what became of a question of yours that was waiting for approval.
+    const declined = message.removedQuestions.some((id) => this.asked.has(id))
+    const complete = stats.length === message.stats.length && !declined
     const changes = this.#merge({ ...message, stats }, changed)
     const removedAsked = this.#published()
     const from = this.meta.cursor
     if (complete) this.meta = { ...this.meta, cursor: Math.max(from, message.cursor) }
     const patch = this.#patch({ ...changes, from, removedAsked })
-    this.#announce(changed, this.#subjects(patch))
+    this.#announce(changed, this.#subjects(patch, changed))
     return { patch, complete }
   }
 
@@ -351,6 +373,8 @@ export class Store {
       for (const id of changes.removedTopics) this.topics.delete(id)
       for (const id of changes.removedQuestions) {
         this.questions.delete(id)
+        // If it ever comes back, its tallies come with it.
+        this.stats.delete(id)
         changed.add(id)
       }
       const { topics, questions, removedTopics, removedQuestions } = changes
@@ -358,9 +382,9 @@ export class Store {
     }
     // Tallies carry their own revision number, so those can be judged one by one.
     for (const row of changes.stats) {
-      if (!this.#keepNewer(row)) continue
-      patch.stats!.push(row)
-      changed.add(row[0])
+      if (this.#keepNewer(row)) changed.add(row[0])
+      // One that we have already goes along to be saved, in case that failed the first time.
+      if (this.stats.get(row[0])![5] === row[5]) patch.stats!.push(row)
     }
     return patch
   }
@@ -375,27 +399,29 @@ export class Store {
   #settle(response: SyncResponse, changed: Set<string>) {
     const asked: Asked[] = []
     const removedAsked: string[] = []
-    const rejected: Rejection[] = []
     if (response.reset) {
       // Ask again about any we were waiting to hear about. The server knows them by id.
       for (const [id, mine] of this.asked) {
-        if (mine.status === "review") this.asked.set(id, { ...mine, status: "sending" })
+        if (mine.status !== "review") continue
+        const again: Asked = { ...mine, status: "sending" }
+        this.asked.set(id, again)
+        asked.push(again)
       }
     }
     for (const { id, status, problem } of response.asked) {
       const mine = this.asked.get(id)
-      if (!mine) continue
-      if (status === "rejected") rejected.push({ question: mine.question, problem })
-      if (status === "review") {
-        const waiting: Asked = { ...mine, status }
-        this.asked.set(id, waiting)
-        asked.push(waiting)
-      } else {
+      if (!mine || mine.status === "rejected") continue
+      if (status === "live") {
         this.asked.delete(id)
         removedAsked.push(id)
+      } else {
+        const now: Asked = { question: mine.question, status, problem }
+        this.asked.set(id, now)
+        asked.push(now)
       }
       changed.add(id)
     }
+    const rejected = asked.filter(({ status }) => status === "rejected")
     return { asked, removedAsked: [...removedAsked, ...this.#published()], rejected }
   }
 
@@ -406,14 +432,16 @@ export class Store {
     return ids
   }
 
-  #subjects(patch: Patch): Subject[] {
+  #subjects(patch: Patch, changed: Set<string>): Subject[] {
     const subjects: Subject[] = []
     const { topics, questions, asked, removedTopics, removedQuestions, removedAsked } = patch
     if ([topics, questions, asked, removedTopics, removedQuestions, removedAsked].some((list) => list.length > 0)) {
       subjects.push("catalogue")
     }
-    if (patch.votes.length + patch.removedVotes.length > 0) subjects.push("answers")
-    if (patch.stats.length > 0) subjects.push("tallies")
+    if ([...patch.votes.map((vote) => vote.questionId), ...patch.removedVotes].some((id) => changed.has(id))) {
+      subjects.push("answers")
+    }
+    if (patch.stats.some((row) => changed.has(row[0]))) subjects.push("tallies")
     return subjects
   }
 

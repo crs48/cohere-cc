@@ -1,5 +1,6 @@
 import type { Changes, Choice, LiveMessage, SyncResponse, Topic } from "../shared/protocol.ts"
 import type { Sql, Transaction } from "./db.ts"
+import { type AskedRecord, whatBecameOf } from "./push.ts"
 
 interface TopicRecord extends Topic {
   hidden: boolean
@@ -24,6 +25,10 @@ interface VoteRecord {
   choice: Choice
   at: number
 }
+interface RemovedRecord {
+  kind: "topic" | "question"
+  id: string
+}
 
 export interface PullRequest {
   epoch: string | null
@@ -34,7 +39,7 @@ export interface PullRequest {
   touched?: string[]
 }
 
-export type Pulled = Omit<SyncResponse, "key" | "asked">
+export type Pulled = Omit<SyncResponse, "key">
 
 /**
  * Read everything that changed since the browser's cursors, as of one instant.
@@ -51,16 +56,26 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
     const since = reset ? 0 : request.since
     const votesSince = reset ? 0 : request.votesSince
     const touched = request.touched ?? []
+    const { userId } = request
 
-    const [changes, votes] = await Promise.all([
-      readChanges(tx, since, horizon, request.userId, touched),
-      request.userId === null
+    const [changes, votes, asked] = await Promise.all([
+      readChanges(tx, since, horizon, userId, touched),
+      userId === null
         ? []
         : tx<VoteRecord[]>`
             select question_id as "questionId", choice, floor(extract(epoch from answered_at) * 1000)::float8 as at
             from votes
-            where user_id = ${request.userId}::bigint
+            where user_id = ${userId}::bigint
               and (changed_xid >= ${String(votesSince)}::xid8 or question_id = any(${touched}::text[]))`,
+      // Questions of their own that nobody else gets to see. Somebody who starts over asks about those again.
+      userId === null || reset
+        ? []
+        : tx<AskedRecord[]>`
+            select id, status from questions
+            where author_id = ${userId}::bigint and status <> 'live' and changed_xid >= ${String(since)}::xid8
+            union all
+            select id, 'hidden' from removed
+            where kind = 'question' and author_id = ${userId}::bigint and changed_xid >= ${String(since)}::xid8`,
     ])
     return {
       ...changes,
@@ -68,6 +83,7 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
       reset,
       votes: votes.map((v) => [v.questionId, v.choice, v.at]),
       votesCursor: horizon,
+      asked: asked.map(whatBecameOf),
     }
   })
 }
@@ -95,7 +111,9 @@ async function readChanges(
   touched: string[],
 ): Promise<Changes> {
   const from = String(since)
-  const [topics, questions, stats] = await Promise.all([
+  // Someone starting from nothing has nothing to remove.
+  const everything = since === 0
+  const [topics, questions, stats, removed] = await Promise.all([
     tx<TopicRecord[]>`
       select id, parent_id as "parentId", name, description, position, hidden
       from topics where changed_xid >= ${from}::xid8 order by position, id`,
@@ -111,8 +129,9 @@ async function readChanges(
       where (q.status = 'live' and (s.changed_xid >= ${from}::xid8 or q.changed_xid >= ${from}::xid8))
          or (s.question_id = any(${touched}::text[])
              and (q.status = 'live' or q.status = 'review' and q.author_id = ${userId}::bigint))`,
+    everything ? [] : tx<RemovedRecord[]>`select kind, id from removed where changed_xid >= ${from}::xid8`,
   ])
-  const everything = since === 0
+  const gone = (kind: RemovedRecord["kind"]) => removed.filter((r) => r.kind === kind).map((r) => r.id)
   return {
     from: since,
     cursor: horizon,
@@ -126,8 +145,7 @@ async function readChanges(
       s.heat === null ? null : Math.round(s.heat * 1e4) / 1e4,
       s.rev,
     ]),
-    // Someone starting from nothing has nothing to remove.
-    removedTopics: everything ? [] : topics.filter((t) => t.hidden).map((t) => t.id),
-    removedQuestions: everything ? [] : questions.filter((q) => !q.live).map((q) => q.id),
+    removedTopics: everything ? [] : [...topics.filter((t) => t.hidden).map((t) => t.id), ...gone("topic")],
+    removedQuestions: everything ? [] : [...questions.filter((q) => !q.live).map((q) => q.id), ...gone("question")],
   }
 }

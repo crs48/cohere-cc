@@ -59,7 +59,7 @@ export function createPages({ sql, live, template, origin }: PageOptions) {
 
   async function readSnapshot(userId: string | null): Promise<string> {
     const pulled = await pull(sql, { epoch: null, since: 0, votesSince: 0, userId })
-    const text = embed({ ...pulled, key: null, asked: [] } satisfies SyncResponse)
+    const text = embed({ ...pulled, key: null } satisfies SyncResponse)
     return text.length > MAX_SNAPSHOT ? "" : text
   }
 

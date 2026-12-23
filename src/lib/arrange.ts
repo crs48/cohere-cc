@@ -33,7 +33,9 @@ export function arrange(store: Store, { topicId, sort, show, search, seed }: Wan
   }
   for (const question of store.questions.values()) consider(question)
   // Your own that nobody else can see yet.
-  for (const { question } of store.asked.values()) if (!store.questions.has(question.id)) consider(question)
+  for (const { question, status } of store.asked.values()) {
+    if (status !== "rejected" && !store.questions.has(question.id)) consider(question)
+  }
 
   const rank: Record<Sort, (question: Question) => number> = {
     popular: ({ id }) => store.view(id).total,

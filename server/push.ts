@@ -76,8 +76,9 @@ export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): P
   await sql`
     insert into votes (user_id, question_id, choice, answered_at)
     select ${userId}::bigint, q.id, v.choice,
-           -- A phone with a fast clock must not lock its owner out of changing their mind.
-           least(to_timestamp(v.at / 1000), now())
+           -- Only the browser knows in which order its owner said things, so its clock decides, right
+           -- or wrong. A time that makes no sense at all must not stand in the way of every later one.
+           least(to_timestamp(v.at / 1000), now() + interval '1 day')
     from unnest(
       ${rows.map((r) => r[0])}::text[],
       ${rows.map((r) => r[1])}::smallint[],
@@ -121,10 +122,9 @@ async function addQuestion(
   const problem = checkBody(body)
   if (problem) return { id, status: "rejected", problem }
 
-  // Already saved, but the reply never reached them.
-  const [mine] = await sql<{ status: "live" | "review" | "hidden" }[]>`
-    select status from questions where id = ${id} and author_id = ${userId}::bigint`
-  if (mine) return mine.status === "hidden" ? { id, status: "rejected" } : { id, status: mine.status }
+  // They may have sent it before, without ever getting the reply.
+  const before = await find(sql, userId, id)
+  if (before) return before
 
   const [check] = await sql<{ topic: boolean; removed: boolean; asked: number }[]>`
     select exists (select from topics where id = ${topicId} and not hidden) as topic,
@@ -142,5 +142,23 @@ async function addQuestion(
     values (${id}, ${topicId}, ${body}, ${userId}::bigint, ${status})
     on conflict do nothing
     returning id`
-  return added.length > 0 ? { id, status } : { id, status: "rejected", problem: "duplicate" }
+  if (added.length > 0) return { id, status }
+  // Two tabs can send the same question in the same instant.
+  return (await find(sql, userId, id)) ?? { id, status: "rejected", problem: "duplicate" }
+}
+
+export interface AskedRecord {
+  id: string
+  status: "live" | "review" | "hidden"
+}
+export const whatBecameOf = ({ id, status }: AskedRecord): AskResult =>
+  status === "hidden" ? { id, status: "rejected", problem: "declined" } : { id, status }
+
+/** What became of a question this person sent before, or null if it never got here. */
+async function find(sql: Sql, userId: string, id: string): Promise<AskResult | null> {
+  const [mine] = await sql<AskedRecord[]>`
+    select id, status from questions where id = ${id} and author_id = ${userId}::bigint
+    union all
+    select id, 'hidden' from removed where kind = 'question' and id = ${id}`
+  return mine ? whatBecameOf(mine) : null
 }

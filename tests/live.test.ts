@@ -4,6 +4,7 @@ import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { after, before, test } from "node:test"
 import { serve } from "@hono/node-server"
+import { startLive } from "../server/live.ts"
 import type { LiveMessage } from "../shared/protocol.ts"
 import { addQuestions, newEpoch, person, startServer, type TestServer, until } from "./helpers.ts"
 
@@ -75,11 +76,13 @@ test("everybody hears about an answer, and a burst is only a few messages", asyn
   await Promise.all([one.stop(), two.stop()])
 })
 
-test("hiding a question reaches open pages, however it was done", async () => {
-  const [id] = (await addQuestions(server.sql, 1, "gone")) as [string]
+test("hiding or deleting a question reaches open pages, however it was done", async () => {
+  const [hidden, deleted] = (await addQuestions(server.sql, 2, "gone")) as [string, string]
   const page = await listen()
-  await server.sql`update questions set status = 'hidden' where id = ${id}`
-  await until(() => page.messages.some((m) => m.removedQuestions.includes(id)), "the page is told")
+  await server.sql`update questions set status = 'hidden' where id = ${hidden}`
+  await until(() => page.messages.some((m) => m.removedQuestions.includes(hidden)), "the page is told")
+  await server.sql`delete from questions where id = ${deleted}`
+  await until(() => page.messages.some((m) => m.removedQuestions.includes(deleted)), "the page is told again")
   await page.stop()
 })
 
@@ -103,6 +106,29 @@ test("nobody can take every place alone", async () => {
 const dropListener = () => server.sql`
   select pg_terminate_backend(pid) from pg_stat_activity
   where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'`
+
+test("a change that nobody was told about is found all the same", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "quiet")) as [string]
+  const live = await startLive(server.sql, { gatherMs: 20, heartbeatMs: 100 })
+  try {
+    const stream = live.connect("somebody")!
+    let seen = ""
+    const reading = (async () => {
+      const decoder = new TextDecoder()
+      for await (const bytes of stream) seen += decoder.decode(bytes, { stream: true })
+    })()
+    await new Promise((done) => setTimeout(done, 80)) // it takes a first look by itself
+    // As when the connection that listens to the database has died without a word.
+    await server.sql`alter table questions disable trigger announce`
+    await server.sql`update questions set body = 'Did anybody notice this change?' where id = ${id}`
+    await until(() => seen.includes("Did anybody notice this change?"), "somebody looks")
+    await live.close()
+    await reading
+  } finally {
+    await server.sql`alter table questions enable trigger announce`
+    await live.close()
+  }
+})
 
 test("a database connection that drops comes back, and nothing is lost", async () => {
   const [id] = (await addQuestions(server.sql, 1, "drop")) as [string]

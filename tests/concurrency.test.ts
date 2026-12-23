@@ -56,7 +56,7 @@ test("people deleting their answers while others answer never deadlock", async (
   const next = random(2)
   await Promise.all(
     Array.from({ length: 40 }, async (_, n) => {
-      const someone = person(server.app)
+      let someone = person(server.app)
       for (let round = 0; round < 3; round++) {
         await someone.push(
           [...ids].sort(() => next() - 0.5).map((id): [string, Choice, number] => [id, 1, Date.now() + round]),
@@ -67,6 +67,7 @@ test("people deleting their answers while others answer never deadlock", async (
             headers: { "x-cohere-protocol": "1", "x-cohere-key": someone.state.key!, "x-real-ip": `192.0.2.${n}` },
           })
           assert.equal(response.status, 200)
+          someone = person(server.app)
         }
       }
     }),
@@ -74,6 +75,38 @@ test("people deleting their answers while others answer never deadlock", async (
   assert.equal(await countMismatches(server.sql), 0)
   const [row] = await server.sql`select agree from question_stats where question_id = ${ids[0]!}`
   assert.equal(row!.agree, 20)
+})
+
+test("when somebody deletes everything, nothing that was still on its way is left", async () => {
+  const ids = await addQuestions(server.sql, 12, "late")
+  const errors: unknown[] = []
+  const log = console.error
+  console.error = (...args: unknown[]) => errors.push(args)
+  try {
+    await Promise.all(
+      Array.from({ length: 60 }, async (_, n) => {
+        const someone = person(server.app)
+        const send = (id: string) =>
+          someone.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
+        // Half of them have never answered anything before.
+        if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
+        const forget = () =>
+          server.app.request("/api/me", {
+            method: "DELETE",
+            headers: { ...someone.headers(), "x-real-ip": `192.0.3.${n}` },
+          })
+        const replies = await Promise.all([...ids.slice(0, 6).map(send), forget(), ...ids.slice(6).map(send)])
+        assert.equal(replies[6]!.status, 200)
+        assert.equal((await send(ids[0]!)).status, 410)
+      }),
+    )
+  } finally {
+    console.error = log
+  }
+  const [left] = await server.sql`select count(*)::int as votes from votes where question_id = any(${ids}::text[])`
+  assert.equal(left!.votes, 0)
+  assert.equal(await countMismatches(server.sql), 0)
+  assert.ok(!errors.some((each) => String(each).includes("deadlock")), String(errors[0]))
 })
 
 test("the tallies and your own answers in a reply are from the same instant", async () => {

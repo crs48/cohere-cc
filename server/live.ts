@@ -25,7 +25,7 @@ export interface Live {
  * Tell browsers about changes as they happen. Postgres announces every commit that touched
  * something visible; this reads the changes once and hands the same bytes to everybody.
  */
-export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): Promise<Live> {
+export async function startLive(sql: Sql, options: { gatherMs?: number; heartbeatMs?: number } = {}): Promise<Live> {
   const encoder = new TextEncoder()
   const clients = new Map<ReadableStreamDefaultController<Uint8Array>, string>()
   let { epoch, cursor } = await pullShared(sql, Number.MAX_SAFE_INTEGER)
@@ -83,7 +83,11 @@ export async function startLive(sql: Sql, options: { gatherMs?: number } = {}): 
   }
 
   // An event rather than a comment, so the browser can notice when a connection has quietly died.
-  const heartbeat = setInterval(() => broadcast("event: beat\ndata: 1\n\n"), HEARTBEAT_MS)
+  // The one to the database can as well, and then nothing would be announced. So look now and then.
+  const heartbeat = setInterval(() => {
+    broadcast("event: beat\ndata: 1\n\n")
+    schedule()
+  }, options.heartbeatMs ?? HEARTBEAT_MS)
 
   // Runs on every reconnect too, which covers anything announced while the connection was down.
   const subscription = await sql.listen(

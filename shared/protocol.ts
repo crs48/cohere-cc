@@ -54,7 +54,7 @@ export interface LiveMessage extends Changes {
   epoch: string
 }
 
-export type AskProblem = "short" | "long" | "link" | "duplicate" | "limit" | "topic"
+export type AskProblem = "short" | "long" | "link" | "duplicate" | "limit" | "topic" | "declined"
 
 export interface AskResult {
   id: string
@@ -73,6 +73,7 @@ export interface SyncResponse extends Changes {
   /** Your own answers. They have their own cursor because the live stream does not carry them. */
   votes: VoteRow[]
   votesCursor: number
+  /** What became of the questions you just sent, and of any others of yours that are not public. */
   asked: AskResult[]
 }
 

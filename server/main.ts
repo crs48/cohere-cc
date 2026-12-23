@@ -15,12 +15,14 @@ const port = Number(env.PORT ?? 3000)
 const databaseUrl = env.DATABASE_URL ?? (production ? undefined : "postgres://cohere:cohere@127.0.0.1:54329/cohere")
 if (!databaseUrl) throw new Error("Set DATABASE_URL to a Postgres connection string.")
 
-const sql = connect(databaseUrl)
-await waitForDatabase(sql)
-const { applied } = await migrate(sql, root)
+const setup = connect(databaseUrl, { max: 1, patient: true })
+await waitForDatabase(setup)
+const { applied } = await migrate(setup, root)
 if (applied.length > 0) console.log(`Applied ${applied.join(", ")}`)
-await seed(sql, root)
+await seed(setup, root)
+await setup.end()
 
+const sql = connect(databaseUrl)
 const live = await startLive(sql)
 const site = join(root, "dist")
 const app = createApp({

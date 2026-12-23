@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { after, afterEach, before, describe, test } from "node:test"
 import { pullShared } from "../server/sync.ts"
 import type { LiveMessage } from "../shared/protocol.ts"
+import { Local } from "../src/sync/local.ts"
 import { closeAll, type Network, offline, online, browser as openBrowser, type Tab, tally } from "./browser.ts"
 import {
   addQuestions,
@@ -112,6 +113,49 @@ describe("answering", () => {
     assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
   })
 
+  test("one answer is one request, however busy the stream is", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "busy")) as [string]
+    const { store, engine, state } = browser()
+    await engine.flush()
+    const { cursor } = store.meta
+    state.requests = 0
+    state.network = async (_p, _i, go) => {
+      for (const choice of [1, -1] as const) {
+        await person(server.app).push({ [id]: choice })
+        engine.receive({ ...(await live(cursor)), from: store.meta.cursor + (choice === 1 ? 0 : 1) })
+      }
+      return go()
+    }
+    engine.answer(id, 1)
+    await engine.flush()
+    assert.equal(store.pending, 0)
+    assert.deepEqual(tally(store, id), { choice: 1, agree: 2, pass: 0, disagree: 1 })
+    await new Promise((done) => setTimeout(done, 30))
+    assert.equal(state.requests, 1)
+  })
+
+  test("when the server asks for patience, nothing cuts it short, and then everything goes out at once", async () => {
+    const ids = (await addQuestions(server.sql, 3, "queue")) as [string, string, string]
+    const { store, engine, state } = browser()
+    await engine.flush()
+    state.requests = 0
+    state.network = async () => new Response(null, { status: 429, headers: { "retry-after": "0.1" } })
+    engine.answer(ids[0], 1)
+    await until(() => state.requests === 1, "it has been turned away")
+    state.network = online
+
+    engine.answer(ids[1], 1)
+    engine.sync()
+    engine.receive({ ...(await live(store.meta.cursor)), from: store.meta.cursor + 1 })
+    await new Promise((done) => setTimeout(done, 50))
+    engine.answer(ids[2], 1)
+    assert.equal(state.requests, 1)
+    assert.equal(store.pending, 3)
+    assert.equal(store.connection.online, true, "nobody is told that they are offline")
+    await until(() => store.pending === 0, "all three have been sent")
+    assert.equal(state.requests, 2)
+  })
+
   test("hundreds of answers go out in batches", async () => {
     const ids = await addQuestions(server.sql, 450, "many")
     const { store, engine, state } = browser()
@@ -138,6 +182,13 @@ describe("answering", () => {
 describe("the saved copy", () => {
   /** What a first visit gets along with the page. */
   const snapshot = async () => ({ ...(await person(server.app, null).sync()), key: null, asked: [] })
+
+  /** While `work` is going on, this browser cannot save anything. */
+  const withoutStorage = async (work: () => Promise<void>) => {
+    const { save, saveOwn } = Local.prototype
+    Object.assign(Local.prototype, { save: async () => {}, saveOwn: async () => {} })
+    await work().finally(() => Object.assign(Local.prototype, { save, saveOwn }))
+  }
 
   test("an answer given in the first moments of a first visit is not lost", async () => {
     const [id] = (await addQuestions(server.sql, 1, "first")) as [string]
@@ -199,6 +250,78 @@ describe("the saved copy", () => {
     await next.engine.flush()
     assert.equal(next.store.view(one).agree, 1)
     assert.equal(next.store.view(two).agree, 1)
+  })
+
+  test("a tally that could not be saved the first time is saved when it comes again", async () => {
+    const [mine, other] = (await addQuestions(server.sql, 2, "again")) as [string, string]
+    const { store, engine, visit } = browser()
+    await engine.flush()
+    engine.answer(mine, 1)
+    await Promise.all([person(server.app).push({ [mine]: 1 }), person(server.app).push({ [other]: 1 })])
+    const { patch } = store.applyLive(await live(store.meta.cursor)) // the write to storage failed
+    assert.ok(patch?.stats.some((row) => row[0] === other))
+    await engine.flush()
+    const next = await visit()
+    assert.deepEqual(tally(next.store, mine), { choice: 1, agree: 2, pass: 0, disagree: 0 })
+    assert.deepEqual(tally(next.store, other), { choice: null, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("so is one of your own answers", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "unsaved")) as [string]
+    const phone = browser()
+    await phone.engine.flush()
+    await server.sql.begin(async (tx) => {
+      // As long as this goes on, every reply brings the same answer again.
+      await tx`select pg_current_xact_id()`
+      await withoutStorage(async () => {
+        phone.engine.answer(id, 1)
+        await phone.engine.flush()
+      })
+      await phone.engine.flush()
+    })
+    const { cursor } = phone.store.meta
+    await until(async () => {
+      await phone.engine.flush()
+      return phone.store.meta.cursor > cursor
+    }, "the cursor moves on")
+    const next = await phone.visit()
+    assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("after a restart of the database, everything is saved afresh", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "afresh")) as [string]
+    const phone = browser()
+    await phone.engine.flush()
+    await withoutStorage(async () => {
+      phone.engine.answer(id, 1)
+      await phone.engine.flush()
+    })
+    await newEpoch(server.sql)
+    await phone.engine.flush()
+    const next = await phone.visit()
+    assert.equal(next.store.meta.epoch, phone.store.meta.epoch)
+    assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("a question that has been deleted is gone from it, too", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "wiped")) as [string]
+    const phone = browser()
+    await phone.engine.flush()
+    phone.engine.answer(id, 1)
+    await phone.engine.flush()
+    const { answered } = phone.store
+    await server.sql`delete from questions where id = ${id}`
+    phone.engine.receive(await live(phone.store.meta.cursor))
+    const again = await phone.visit()
+    for (const { store } of [phone, again]) {
+      assert.equal(store.question(id), undefined)
+      assert.equal(store.answered, answered - 1)
+    }
+    // If the same one is put back later, it starts from nothing.
+    await addQuestions(server.sql, 1, "wiped")
+    await person(server.app).push({ [id]: -1 })
+    await again.engine.flush()
+    assert.equal(again.store.view(id).disagree, 1)
   })
 
   test("a slower tab cannot undo what a faster one has saved", async () => {
@@ -288,7 +411,11 @@ describe("hearing from others", () => {
     assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
     // The answer turns out to be on record already, sent by a tab that has since closed. That
     // settles it without a word about anybody else.
-    store.adopt([{ ...store.votes.get(id)!, counted: null, dirty: false }], [])
+    store.adopt({
+      epoch: store.meta.epoch,
+      votes: [{ ...store.votes.get(id)!, counted: null, dirty: false }],
+      stats: [],
+    })
     state.network = online
     await engine.flush()
     assert.deepEqual([store.view(id).agree, store.view(id).disagree], [1, 1])
@@ -331,16 +458,28 @@ describe("asking", () => {
     assert.deepEqual(tally(other.store, question.id), { choice: null, agree: 1, pass: 0, disagree: 0 })
   })
 
-  test("a duplicate is explained and cleared away", async () => {
-    const { store, engine, rejected } = browser()
-    await person(server.app).push([], [newQuestion("Was this already asked?")])
-    const copy = newQuestion("was this already asked")
-    engine.ask(copy)
-    engine.answer(copy.id, 1)
+  test("a duplicate is explained, and its words are kept until you have dealt with it", async () => {
+    const { store, engine, state, rejected, visit } = browser(server.app, offline)
+    const bodies = ["Was this already asked?", "Did somebody ask this one, too?"]
+    const copies = bodies.map((body, i) => ({ ...newQuestion(body), createdAt: Date.now() + i }))
+    for (const { body } of copies) await person(server.app).push([], [newQuestion(body.toUpperCase())])
+    for (const copy of copies) engine.ask(copy)
+    engine.answer(copies[0]!.id, 1)
+    state.network = online
     await engine.flush()
-    assert.deepEqual(rejected, ["duplicate"])
+    assert.deepEqual(rejected, ["duplicate", "duplicate"])
     assert.equal(store.pending, 0)
-    assert.equal(store.question(copy.id), undefined)
+    for (const { id } of copies) assert.equal(store.question(id), undefined, "it is not on any list")
+
+    const next = await visit()
+    assert.deepEqual(next.store.rejected, { question: copies[0], status: "rejected", problem: "duplicate" })
+    next.engine.dismiss(copies[0]!.id)
+    assert.equal(next.store.rejected?.question.body, copies[1]!.body)
+    next.engine.dismiss(copies[1]!.id)
+    await next.engine.flush()
+    assert.equal(next.store.asked.size, 0)
+    assert.equal((await visit()).store.asked.size, 0)
+    assert.deepEqual(next.rejected, [])
   })
 
   test("more than one request can carry, with answers to each", async () => {
@@ -355,6 +494,71 @@ describe("asking", () => {
     assert.deepEqual(rejected, [])
     assert.equal(store.pending, 0)
     for (const { id } of questions) assert.deepEqual(tally(store, id), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+  })
+
+  test("in two tabs at once is fine", async () => {
+    const one = browser(server.app, offline)
+    one.engine.ask(newQuestion("Will this one be sent by both of the tabs?"))
+    const two = await one.visit()
+    assert.equal(two.store.asked.size, 1)
+    one.state.network = online
+    await Promise.all([one.engine.flush(), two.engine.flush()])
+    assert.deepEqual([...one.rejected, ...two.rejected], [])
+    assert.equal(one.store.pending + two.store.pending, 0)
+  })
+
+  test("the answer to a question that is still to be sent does not get lost in another tab", async () => {
+    const one = browser(server.app, offline)
+    const two = await one.visit()
+    const question = newQuestion("Does the answer to this one survive?")
+    one.engine.ask(question)
+    one.engine.answer(question.id, 1)
+    await new Promise((done) => setTimeout(done, 20)) // for the other tab to hear, if there were anything to hear
+    one.close()
+    one.state.network = online
+    await two.engine.flush()
+    const later = await one.visit()
+    await later.engine.flush()
+    assert.deepEqual(tally(later.store, question.id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("waiting for approval, then declined", async () => {
+    const app = server.another({ reviewQuestions: true })
+    const { store, engine, rejected } = browser(app)
+    const question = newQuestion("Will this one be turned down instead?")
+    engine.ask(question)
+    engine.answer(question.id, 1)
+    await engine.flush()
+    assert.equal(store.answered, 0, "it does not count while nobody else can see it")
+    await server.sql`update questions set status = 'hidden' where id = ${question.id}`
+    engine.receive(await live(store.meta.cursor)) // the page is open, and the stream does not say whose it was
+    await until(() => store.rejected !== undefined, "its author has heard")
+    assert.deepEqual(rejected, ["declined"])
+    assert.equal(store.question(question.id), undefined)
+    assert.equal(store.pending, 0)
+  })
+
+  test("waiting for approval, then declined just before the database restarts", async () => {
+    const phone = browser(server.another({ reviewQuestions: true }))
+    const question = newQuestion("Will anybody ever tell me?")
+    phone.engine.ask(question)
+    await phone.engine.flush()
+    phone.close()
+    await server.sql`update questions set status = 'hidden' where id = ${question.id}`
+    await newEpoch(server.sql)
+
+    // This visit is over as soon as the first reply is in.
+    let requests = 0
+    phone.state.network = (path, init, go) => (requests++ === 0 ? go() : offline(path, init, go))
+    const short = await phone.visit()
+    await short.engine.flush()
+    assert.ok(requests > 1)
+    short.close()
+
+    phone.state.network = online
+    const next = await phone.visit()
+    await next.engine.flush()
+    assert.deepEqual(next.rejected, ["declined"])
   })
 
   test("waiting for approval, then approved", async () => {
@@ -387,6 +591,7 @@ describe("when things go badly wrong", () => {
       await Promise.all([ann.engine.flush(), bob.engine.flush()])
       // The backup is from before either of them ever answered.
       await own.sql`delete from users`
+      await own.sql`delete from forgotten`
       await newEpoch(own.sql)
       await ann.engine.flush()
       await bob.engine.flush()
@@ -398,6 +603,51 @@ describe("when things go badly wrong", () => {
     } finally {
       await own.close()
     }
+  })
+
+  test("what was confirmed before the database was restored is sent again", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "relic")) as [string]
+    const ann = browser()
+    await ann.engine.flush()
+    const other = await ann.visit()
+    let step: "answering" | "counted" | "restored" | "replied" = "answering"
+    // This tab asks for news, and gets it from the restored database.
+    ann.state.network = async (_p, _i, go) => {
+      await until(() => step === "restored", "the database is restored")
+      return go()
+    }
+    const news = ann.engine.flush()
+    // Meanwhile the old one counts an answer from another tab. The reply is very late.
+    ann.state.network = async (_p, _i, go) => {
+      const response = await go()
+      step = "counted"
+      await until(() => step === "replied", "the reply arrives")
+      return response
+    }
+    other.engine.answer(id, 1)
+    await until(() => step === "counted" && ann.store.pending === 1, "the answer is counted")
+    ann.state.network = offline
+    await server.sql.begin(async (tx) => {
+      await tx`delete from votes where question_id = ${id}`
+      await newEpoch(tx)
+    })
+    step = "restored"
+    await news
+    assert.equal(ann.store.pending, 1, "it is to be sent again, but there is no connection")
+
+    step = "replied"
+    await until(() => other.store.pending === 0, "the late reply is in")
+    other.close()
+    await new Promise((done) => setTimeout(done, 20)) // for the first tab to hear of it
+    assert.equal(ann.store.pending, 1, "it still is")
+    ann.close()
+    ann.state.network = online
+    const next = await ann.visit()
+    assert.equal(next.store.pending, 1, "the saved copy says so as well")
+    await next.engine.flush()
+    assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+    const [row] = await server.sql`select agree from question_stats where question_id = ${id}`
+    assert.equal(row!.agree, 1)
   })
 
   test("deleting your answers leaves nothing behind, here or there", async () => {
@@ -414,30 +664,184 @@ describe("when things go badly wrong", () => {
     assert.deepEqual(tally(again.store, id), { choice: null, agree: 0, pass: 0, disagree: 0 })
   })
 
-  test("a browser that refuses to store anything still works", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "private")) as [string]
-    const real = globalThis.indexedDB
-    const warn = console.warn
-    console.warn = () => {}
+  test("the owner can begin from zero, and no browser puts its old answers back", async () => {
+    const own = await startServer({ behindProxy: true })
     try {
-      Object.defineProperty(globalThis, "indexedDB", {
-        configurable: true,
-        value: {
-          open: () => {
-            throw new Error("denied")
-          },
-        },
-      })
-      const { store, engine } = browser()
-      await engine.load()
-      await engine.flush()
-      engine.answer(id, 1)
-      await engine.flush()
-      assert.equal(store.pending, 0)
-      assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+      const ids = await addQuestions(own.sql, 3, "trial")
+      const friends = [browser(own.app), browser(own.app)]
+      for (const { engine } of friends) {
+        for (const id of ids) engine.answer(id, 1)
+        await engine.flush()
+      }
+      await own.sql`delete from users`
+      await newEpoch(own.sql)
+      for (const { engine } of friends) await engine.flush()
+      await until(() => friends.every((friend) => friend.forgotten), "both have noticed")
+      const [left] = await own.sql`
+        select (select count(*) from votes)::int as votes, (select count(*) from users)::int as users,
+               (select count(*) from question_stats where agree + pass + disagree > 0 or heat is not null)::int as tallies`
+      assert.deepEqual({ ...left }, { votes: 0, users: 0, tallies: 0 })
+
+      const again = await friends[0]!.visit()
+      await again.engine.flush()
+      again.engine.answer(ids[0]!, -1)
+      await again.engine.flush()
+      assert.deepEqual(tally(again.store, ids[0]!), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+      assert.equal(await countMismatches(own.sql), 0)
     } finally {
-      Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: real })
-      console.warn = warn
+      await own.close()
     }
   })
+
+  test("if only the reply to that gets lost, the next request finishes the job", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "keep")) as [string]
+    const ann = browser()
+    ann.engine.answer(id, 1)
+    await ann.engine.flush()
+    ann.state.network = async (_p, _i, go) => {
+      await go()
+      throw new TypeError("The connection was lost")
+    }
+    await assert.rejects(ann.engine.forget())
+    ann.state.network = online
+    await until(() => ann.forgotten, "the page has noticed")
+    ann.close()
+
+    const again = await ann.visit()
+    await again.engine.flush()
+    assert.equal(again.store.votes.size, 0)
+    again.engine.answer(id, -1)
+    await again.engine.flush()
+    assert.deepEqual(tally(again.store, id), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+  })
+
+  test("what you answer in another tab is not lost on the one that tries in vain to delete everything", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "vain")) as [string, string]
+    const ann = browser()
+    ann.engine.answer(one, 1)
+    await ann.engine.flush()
+    const other = await ann.visit()
+    let giveUp = () => {}
+    ann.state.network = () =>
+      new Promise((_, fail) => {
+        giveUp = () => fail(new TypeError("Failed to fetch"))
+      })
+    const deletion = assert.rejects(ann.engine.forget())
+    other.engine.answer(two, -1)
+    other.close() // before it could send that
+    await new Promise((done) => setTimeout(done, 20)) // for the first tab to hear of it
+    ann.state.network = online
+    giveUp()
+    await deletion
+    await ann.engine.flush()
+    assert.deepEqual(tally(ann.store, one), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+    assert.deepEqual(tally(ann.store, two), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+  })
+
+  test("a slow reply in another tab does not bring anything back either", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "revenant")) as [string, string]
+    const ann = browser()
+    ann.engine.answer(one, 1)
+    await ann.engine.flush()
+    const other = await ann.visit()
+    let step: "sending" | "received" | "replied" = "sending"
+    ann.state.network = async (_p, _i, go) => {
+      const response = await go()
+      step = "received"
+      await until(() => step === "replied", "the reply arrives")
+      return response
+    }
+    other.engine.answer(two, 1)
+    await until(() => step === "received", "the other tab has sent its answer")
+
+    // It works, but nobody gets to know. The next request finds out.
+    ann.state.network = async (_p, { method }, go) => {
+      const response = await go()
+      if (method === "DELETE") throw new TypeError("The connection was lost")
+      return response
+    }
+    await assert.rejects(ann.engine.forget())
+    await until(() => ann.forgotten, "the page has noticed")
+    ann.close()
+    const fresh = await ann.visit()
+    step = "replied"
+    await until(() => other.forgotten, "the other tab has noticed")
+    await new Promise((done) => setTimeout(done, 20)) // for the new page to hear of it, if there were anything
+    assert.equal(fresh.store.votes.size, 0)
+    assert.equal(fresh.forgotten, false)
+  })
+
+  test("what another tab was still sending is gone too, but not what you have answered since", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "undead")) as [string, string]
+    const ann = browser()
+    ann.engine.answer(one, 1)
+    await ann.engine.flush()
+    const other = await ann.visit()
+    let step: "sending" | "under way" | "arriving" = "sending"
+    ann.state.network = async (_p, _i, go) => {
+      step = "under way"
+      await until(() => step === "arriving", "it arrives")
+      return go()
+    }
+    // This tab hears nothing from the others, only from the server.
+    other.engine.hear = () => {}
+    other.engine.answer(two, 1)
+    await until(() => step === "under way", "the other tab has sent its answer")
+
+    ann.state.network = online
+    await ann.engine.forget()
+    ann.close()
+    const fresh = await ann.visit()
+    await fresh.engine.flush()
+    fresh.engine.answer(one, -1)
+    await fresh.engine.flush()
+    step = "arriving"
+    await until(() => other.forgotten, "the other tab has noticed")
+    await new Promise((done) => setTimeout(done, 20)) // for the new page to hear of it, if it were to
+    assert.equal(fresh.forgotten, false)
+    other.close()
+
+    const next = await ann.visit()
+    assert.equal(next.store.key, fresh.store.key)
+    assert.equal(next.store.votes.size, 1)
+    await next.engine.flush()
+    assert.deepEqual(tally(next.store, one), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+    assert.deepEqual(tally(next.store, two), { choice: null, agree: 0, pass: 0, disagree: 0 })
+  })
+
+  for (const [what, open] of [
+    [
+      "refuses to store anything",
+      () => {
+        throw new Error("denied")
+      },
+    ],
+    ["never gets round to storing anything", () => new IDBOpenDBRequest()],
+  ] as const) {
+    test(`a browser that ${what} still works`, async () => {
+      const [id] = (await addQuestions(server.sql, 1, open.toString().includes("denied") ? "refuse" : "hang")) as [
+        string,
+      ]
+      const real = globalThis.indexedDB
+      const warn = console.warn
+      console.warn = () => {}
+      try {
+        Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: { open } })
+        const { store, engine } = openBrowser(server.app, online, 0, 50)
+        await engine.load()
+        await engine.flush()
+        engine.answer(id, 1)
+        await engine.flush()
+        assert.equal(store.pending, 0)
+        assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+        const [row] = await server.sql`select agree from question_stats where question_id = ${id}`
+        assert.equal(row!.agree, 1)
+        await engine.forget()
+        assert.equal((await server.sql`select from votes where question_id = ${id}`).length, 0)
+      } finally {
+        Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: real })
+        console.warn = warn
+      }
+    })
+  }
 })

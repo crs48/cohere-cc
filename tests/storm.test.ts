@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { after, test } from "node:test"
 import { pullShared } from "../server/sync.ts"
 import type { Choice } from "../shared/protocol.ts"
+import { Local } from "../src/sync/local.ts"
 import { browser, closeAll, type Network, online, tally } from "./browser.ts"
 import { addQuestions, countMismatches, newEpoch, startServer } from "./helpers.ts"
 
@@ -9,15 +10,16 @@ after(closeAll)
 
 /**
  * Twelve people with one or two tabs each answer at random, while requests and replies go
- * missing, tabs are killed and opened, live messages come late or twice, and halfway through
- * the database is restored from a backup that lacks many of the answers. Then the network
- * recovers, and everybody must see exactly what the database says, with their own last
- * answers in it.
+ * missing, tabs are killed and opened, live messages come late or twice, and some of what
+ * they bring cannot be saved. Halfway through, the database is restored from a backup that
+ * lacks many of the answers. Then everything recovers, and everybody must see exactly what
+ * the database says, with their own last answers in it.
  *
  * Timing makes every run different. STORM_SEED=n tries a different storm.
  */
 test("many browsers on a terrible network all end up with the same, right numbers", async () => {
   const server = await startServer({ behindProxy: true })
+  const { save } = Local.prototype
   try {
     let seed = Number(process.env.STORM_SEED ?? 7)
     const random = () => {
@@ -33,6 +35,10 @@ test("many browsers on a terrible network all end up with the same, right number
       await sleep(random() * 4)
       if (random() < 0.25) throw new TypeError("the reply was lost")
       return response
+    }
+
+    Local.prototype.save = async function (patch) {
+      if (random() > 0.1) await save.call(this, patch)
     }
 
     const ids = await addQuestions(server.sql, 12, "storm")
@@ -79,6 +85,7 @@ test("many browsers on a terrible network all end up with the same, right number
     // The tabs that are still open keep going for a moment. Then everything is reopened, so
     // that this checks what each browser saved, too.
     for (const { state } of crowd) state.network = online
+    Local.prototype.save = save
     await Promise.all(crowd.flatMap(({ tabs }) => tabs.map((tab) => tab.engine.flush())))
     for (const { tabs } of crowd) for (const tab of tabs) tab.close()
     const final = await Promise.all(crowd.map((person) => person.visit()))
@@ -95,6 +102,7 @@ test("many browsers on a terrible network all end up with the same, right number
       }
     }
   } finally {
+    Local.prototype.save = save
     await server.close()
   }
 })

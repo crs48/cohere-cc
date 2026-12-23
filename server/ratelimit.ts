@@ -18,6 +18,11 @@ export function rateLimit({ burst, perSecond }: { burst: number; perSecond: numb
       buckets.set(caller, { tokens: allowed ? tokens - cost : tokens, at: now() })
       return allowed
     },
+    /** Count something that is done already. Whatever does not fit comes off what the caller gets next. */
+    charge(caller: string, cost: number): void {
+      const tokens = level(buckets.get(caller) ?? { tokens: burst, at: now() })
+      buckets.set(caller, { tokens: tokens - cost, at: now() })
+    },
   }
 }
 

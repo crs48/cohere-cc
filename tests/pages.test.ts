@@ -97,8 +97,11 @@ test("unknown addresses are a 404 that still opens the app", async () => {
     assert.match(html, /<div id="root">/)
     assert.equal(snapshotIn(html), null, "robots that try every address get a small page")
   }
-  assert.equal((await app.request("/assets/gone.css")).status, 404)
-  const old = await app.request("/assets/gone.js")
+  const gone = (name: string, dest: string) => app.request(`/assets/${name}`, { headers: { "sec-fetch-dest": dest } })
+  assert.equal((await gone("gone.css", "style")).status, 404)
+  assert.equal((await gone("gone.js", "empty")).status, 404, "the service worker must not keep it")
+  const old = await gone("gone.js", "script")
+  assert.equal(old.status, 200)
   assert.match(old.headers.get("content-type")!, /javascript/)
   assert.equal(old.headers.get("cache-control"), "no-store")
   assert.match(await old.text(), /location\.reload\(\)/, "a page from before an update fetches itself again")
@@ -126,9 +129,9 @@ test("in a rush everybody gets a page, if not always with the questions in it", 
     assert.equal(response.status, 200)
     return snapshotIn(await response.text()) !== null
   }
-  const visits = await Promise.all(Array.from({ length: 700 }, () => visit("198.51.100.4")))
+  const visits = await Promise.all(Array.from({ length: 3_000 }, () => visit("198.51.100.4")))
   const complete = visits.filter(Boolean).length
-  assert.ok(complete >= 600 && complete < 700, `${complete} of 700 pages with questions in them`)
+  assert.ok(complete >= 2_000 && complete < 2_900, `${complete} of 3,000 pages with questions in them`)
   assert.equal(await visit("198.51.100.5"), true, "others do not notice")
 })
 

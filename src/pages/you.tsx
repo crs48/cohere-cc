@@ -30,8 +30,9 @@ export function You() {
   useTitle("You")
   const summary = summarize(store)
   const { all } = summary
-  // Chosen when you arrive. A question must not disappear from under your finger when you change your mind.
-  const [apart] = useState(() => summary.apart.slice(0, 5).map(({ id }) => id))
+  // Chosen once. A question must not disappear from under your finger when you change your mind.
+  const [apart, setApart] = useState<string[]>([])
+  if (apart.length === 0 && summary.apart.length > 0) setApart(summary.apart.slice(0, 5).map(({ id }) => id))
 
   return (
     <>
@@ -71,7 +72,7 @@ export function You() {
             Cohere doesn’t know who you are. Your answers are tied to a random key that lives in this browser. Other
             people only ever see totals.
           </p>
-          {all.answered > 0 && <DeleteAnswers count={store.votes.size} />}
+          {store.votes.size > 0 && <DeleteAnswers />}
         </div>
       </Section>
     </>
@@ -155,7 +156,7 @@ function AdvanceSetting() {
   )
 }
 
-function DeleteAnswers({ count }: { count: number }) {
+function DeleteAnswers() {
   const [state, setState] = useState<"asking" | "busy" | "failed">("asking")
   const forget = async () => {
     setState("busy")
@@ -175,7 +176,7 @@ function DeleteAnswers({ count }: { count: number }) {
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete {plural(count, "answer")}?</AlertDialogTitle>
+          <AlertDialogTitle>Delete all your answers?</AlertDialogTitle>
           <AlertDialogDescription>
             They disappear from this browser and from everybody’s totals. This can’t be undone. Questions you asked
             stay.

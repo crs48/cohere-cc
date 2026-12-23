@@ -125,10 +125,13 @@ export class Local {
     })
   }
 
-  async clear(): Promise<void> {
+  /** Delete everything, unless another tab has already begun again under a new key. */
+  async clear(key: string | null): Promise<void> {
     await this.#attempt(async (database) => {
       const tx = database.transaction(STORES, "readwrite")
-      await Promise.all([...STORES.map((store) => tx.objectStore(store).clear()), tx.done])
+      const saved = await tx.objectStore("meta").get("key")
+      if (!saved || saved === key) await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
+      await tx.done
     })
   }
 }
@@ -144,20 +147,21 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   const work: Promise<unknown>[] = []
 
   const saved = (await meta.get("sync")) as Meta | undefined
+  // Another tab has started over since, with a database that has been replaced or restarted.
+  const isOutdated = !patch.replace && saved !== undefined && saved.epoch !== patch.meta.epoch
   if (patch.replace) {
     work.push(topics.clear(), questions.clear(), stats.clear())
     for (const topic of patch.topics) work.push(topics.put(topic, topic.id))
     for (const question of patch.questions) work.push(questions.put(question, question.id))
     for (const row of patch.stats) work.push(stats.put(row, row[0]))
     work.push(meta.put(patch.meta, "sync"))
-  } else if (saved?.epoch === patch.meta.epoch) {
-    // (With another epoch, a different tab has started over, and changes to the old copy are of no use.)
+  } else if (saved && !isOutdated) {
     const { cursor, votesCursor } = patch.meta
     if (cursor >= saved.cursor) {
       for (const topic of patch.topics) work.push(topics.put(topic, topic.id))
       for (const question of patch.questions) work.push(questions.put(question, question.id))
       for (const id of patch.removedTopics) work.push(topics.delete(id))
-      for (const id of patch.removedQuestions) work.push(questions.delete(id))
+      for (const id of patch.removedQuestions) work.push(questions.delete(id), stats.delete(id))
     }
     for (const row of patch.stats) {
       work.push(stats.get(row[0]).then((old) => (old && old[5] > row[5] ? undefined : stats.put(row, row[0]))))
@@ -175,6 +179,8 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   }
 
   for (const vote of patch.votes) {
+    // That the old database had it says nothing about the new one.
+    if (isOutdated && !vote.dirty) continue
     const id = vote.questionId
     work.push(votes.get(id).then((old) => (old && old.at > vote.at ? undefined : votes.put(vote, id))))
   }

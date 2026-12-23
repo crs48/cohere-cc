@@ -41,7 +41,7 @@ export async function migrate(sql: Sql, root: string): Promise<{ applied: string
     }
     // Rows that were copied here from another Postgres carry the numbers of its transactions. If
     // this one has not come that far yet, every browser would be sent them again and again.
-    for (const table of ["topics", "questions", "question_stats", "votes"]) {
+    for (const table of ["topics", "questions", "question_stats", "votes", "removed"]) {
       await connection`
         update ${connection(table)} set changed_xid = pg_current_xact_id() where changed_xid > pg_current_xact_id()`
     }
@@ -57,12 +57,12 @@ export async function migrate(sql: Sql, root: string): Promise<{ applied: string
  * Load the starter questions from seed/questions.json.
  *
  * Edit that file and deploy to add a question or fix its wording: ids tie each question to
- * its votes, so they survive a rewrite. Unchanged rows are left alone, and a question you
- * have hidden in the database stays hidden.
+ * its votes, so they survive a rewrite. Unchanged rows are left alone, and whatever you have
+ * hidden or deleted in the database stays that way.
  */
 export async function seed(sql: Sql, root: string): Promise<void> {
   const areas = JSON.parse(await readFile(join(root, "seed", "questions.json"), "utf8")) as SeedArea[]
-  const topics = areas.flatMap((area, i) => [
+  const allTopics = areas.flatMap((area, i) => [
     { id: area.id, parent_id: null as string | null, name: area.name, description: area.description, position: i },
     ...area.topics.map((topic, j) => ({
       id: topic.id,
@@ -72,10 +72,15 @@ export async function seed(sql: Sql, root: string): Promise<void> {
       position: j,
     })),
   ])
-  const questions = areas.flatMap((a) => a.topics.flatMap((t) => t.questions.map((q) => ({ ...q, topic_id: t.id }))))
+  const allQuestions = areas.flatMap((a) => a.topics.flatMap((t) => t.questions.map((q) => ({ ...q, topic_id: t.id }))))
 
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(${LOCK})`
+    const removed = await tx<{ kind: string; id: string }[]>`select kind, id from removed`
+    const gone = new Set(removed.map(({ kind, id }) => `${kind} ${id}`))
+    const topics = allTopics.filter((t) => !gone.has(`topic ${t.id}`) && !gone.has(`topic ${t.parent_id}`))
+    const here = new Set(topics.map((topic) => topic.id))
+    const questions = allQuestions.filter((q) => !gone.has(`question ${q.id}`) && here.has(q.topic_id))
     await tx`
       insert into topics (id, parent_id, name, description, position)
       select id, parent_id, name, description, position

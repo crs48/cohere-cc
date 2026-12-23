@@ -16,8 +16,10 @@ export function Ask() {
   useTitle("Ask a question")
   const [draft] = useState(() => savedDraft(key))
   const [text, setText] = useState(draft?.text ?? query.get("text") ?? "")
-  const [topicId, setTopicId] = useState(() => leafTopic(draft?.topicId ?? query.get("topic")))
-  useEffect(() => keepDraft({ place: key, text, topicId }), [key, text, topicId])
+  const [wanted, setWanted] = useState(draft?.topicId ?? query.get("topic") ?? "")
+  useEffect(() => keepDraft({ place: key, text, topicId: wanted }), [key, text, wanted])
+  // Looked up each time, because the topics can arrive after this page, and one can go while you write.
+  const topicId = leafTopic(wanted)
   const [tried, setTried] = useState(false)
   const id = useId()
 
@@ -78,7 +80,7 @@ export function Ask() {
         <NativeSelect
           id={`${id}-topic`}
           value={topicId}
-          onChange={(event) => setTopicId(event.target.value)}
+          onChange={(event) => setWanted(event.target.value)}
           aria-invalid={(tried && !topicId) || undefined}
           aria-describedby={`${id}-topic-problem`}
           className="w-full [&_select]:h-11 [&_select]:text-base"
@@ -125,7 +127,6 @@ export function Ask() {
 }
 
 /** Questions belong to the topics at the bottom of the tree. */
-function leafTopic(id: string | null): string {
-  if (!id || !store.topics.has(id)) return ""
-  return childrenOf(store.topics, id).length === 0 ? id : ""
+function leafTopic(id: string): string {
+  return store.topics.has(id) && childrenOf(store.topics, id).length === 0 ? id : ""
 }
