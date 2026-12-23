@@ -4,16 +4,17 @@
  *   railway config plan    shows what would be different
  *   railway config apply   makes it so
  */
-import { defineRailway, github, postgres, project, service } from "railway/iac"
+import { bucket, defineRailway, github, postgres, project, service } from "railway/iac"
 
 export default defineRailway(() => {
   // Railway backs it up by itself. The README says how, and how to go back to an earlier moment.
   const db = postgres("Postgres")
+  // Holds what point-in-time recovery needs. Without this line, applying this file would delete it.
+  const recovery = bucket("Postgres-PITR", { region: "sjc" })
 
   const web = service("cohere", {
     // Whatever lands on main goes live as soon as the tests have passed.
     source: github("crs48/cohere-cc", { branch: "main", checkSuites: true }),
-    build: { builder: "DOCKERFILE" },
     // The old version keeps answering until the new one says it is healthy.
     healthcheck: "/healthz",
     healthcheckTimeout: 120,
@@ -21,5 +22,5 @@ export default defineRailway(() => {
     env: { DATABASE_URL: db.env.DATABASE_URL },
   })
 
-  return project("cohere-cc", { resources: [db, web] })
+  return project("cohere-cc", { resources: [db, recovery, web] })
 })

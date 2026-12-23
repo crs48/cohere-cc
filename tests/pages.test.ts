@@ -10,7 +10,6 @@ import { addQuestions, newQuestion, person, startServer, type TestServer } from 
 let server: TestServer
 let app: TestServer["app"]
 let directory: string
-const origin = "https://cohere.test"
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), "cohere-site-"))
   await mkdir(join(directory, "assets"))
@@ -22,7 +21,7 @@ before(async () => {
   await writeFile(join(directory, "assets", "app-abc123.js.br"), "compressed")
   await writeFile(join(directory, "sw.js"), "// worker")
   server = await startServer()
-  app = server.another({ site: { directory, origin } })
+  app = server.another({ site: directory })
 })
 after(() => server.close())
 
@@ -63,7 +62,7 @@ test("what people write cannot break out of the page", async () => {
   const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot-->`
   const question = newQuestion(nasty)
   await person(server.app).push([], [question])
-  const fresh = server.another({ site: { directory, origin } })
+  const fresh = server.another({ site: directory })
   const html = await (await fresh.request(`/q/${question.id}`)).text()
   assert.equal(html.match(/<script/g)?.length, 1)
   assert.equal(html.match(/<\/script/g)?.length, 1)
@@ -74,11 +73,19 @@ test("what people write cannot break out of the page", async () => {
 
 test("link previews name the question or the topic", async () => {
   const [id] = (await addQuestions(server.sql, 1, "og")) as [string]
-  const question = await (await app.request(`/q/${id}`)).text()
+  const question = await (await app.request(`https://cohere.test/q/${id}`)).text()
   assert.match(question, /<meta property="og:title" content="Is this og-001 a question\?">/)
   assert.match(question, new RegExp(`<meta property="og:url" content="https://cohere\\.test/q/${id}">`))
   assert.match(question, /<meta property="og:image" content="https:\/\/cohere\.test\/og\.png">/)
   assert.match(await (await app.request("/t/topic-a")).text(), /<title>Topic A · Cohere<\/title>/)
+})
+
+test("link previews point to the address the visitor used, whatever others use", async () => {
+  const image = async (host: string) =>
+    (await (await app.request(`https://${host}/`)).text()).match(/og:image" content="([^"]*)"/)?.[1]
+  assert.equal(await image("somebody-else.test"), "https://somebody-else.test/og.png")
+  assert.equal(await image("cohere.test"), "https://cohere.test/og.png")
+  assert.equal(await image("cohere.test"), "https://cohere.test/og.png")
 })
 
 test("unknown addresses are a 404 that still opens the app", async () => {

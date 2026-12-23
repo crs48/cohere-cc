@@ -66,13 +66,12 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ### Settings
 
-| Variable        | Default          |                                                                       |
-| --------------- | ---------------- | --------------------------------------------------------------------- |
-| `DATABASE_URL`  | none             | Postgres 14 or newer                                                  |
-| `NEW_QUESTIONS` | `live`           | `review` holds new questions back until you approve them              |
-| `PUBLIC_URL`    | Railway's domain | Set it when you use a domain of your own. It is used in link previews |
-| `PORT`          | `3000`           | Railway sets it                                                       |
-| `BEHIND_PROXY`  | on for Railway   | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`               |
+| Variable        | Default        |                                                          |
+| --------------- | -------------- | -------------------------------------------------------- |
+| `DATABASE_URL`  | none           | Postgres 14 or newer                                     |
+| `NEW_QUESTIONS` | `live`         | `review` holds new questions back until you approve them |
+| `PORT`          | `3000`         | Railway sets it                                          |
+| `BEHIND_PROXY`  | on for Railway | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`  |
 
 ## Host it on Railway
 

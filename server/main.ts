@@ -22,18 +22,16 @@ if (applied.length > 0) console.log(`Applied ${applied.join(", ")}`)
 await seed(sql, root)
 
 const live = await startLive(sql)
-const directory = join(root, "dist")
-const origin =
-  env.PUBLIC_URL ?? (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${port}`)
+const site = join(root, "dist")
 const app = createApp({
   sql,
   live,
-  site: existsSync(join(directory, "index.html")) ? { directory, origin } : undefined,
+  site: existsSync(join(site, "index.html")) ? site : undefined,
   reviewQuestions: env.NEW_QUESTIONS === "review",
   behindProxy: env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1",
 })
 
-const server = serve({ fetch: app.fetch, port }, () => console.log(`Cohere is running at ${origin}`))
+const server = serve({ fetch: app.fetch, port }, () => console.log(`Cohere is listening on port ${port}`))
 if ("keepAliveTimeout" in server) {
   // Longer than the proxy in front keeps its connections, so it never picks up one we are closing.
   server.keepAliveTimeout = 75_000

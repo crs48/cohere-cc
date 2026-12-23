@@ -20,8 +20,8 @@ import { pull } from "./sync.ts"
 export interface AppOptions {
   sql: Sql
   live: Live
-  /** The built website. Left out in development, where Vite serves it. */
-  site?: { directory: string; origin: string }
+  /** The folder with the built website. Left out in development, where Vite serves it. */
+  site?: string
   /** Hold new questions back until somebody approves them. */
   reviewQuestions?: boolean
   /** Believe X-Real-IP and X-Forwarded-Proto. Only right behind a proxy that always sets them. */
@@ -154,8 +154,8 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
     const pages = createPages({
       sql,
       live,
-      origin: site.origin,
-      template: readFileSync(join(site.directory, "index.html"), "utf8"),
+      origin: (c) => `${isSecure(c) ? "https" : "http"}://${new URL(c.req.url).host}`,
+      template: readFileSync(join(site, "index.html"), "utf8"),
     })
     app.get("/", async (c) => pages.home(c, await identify(c, sql)))
     app.get("/topics", async (c) => pages.named(c, "Topics", await identify(c, sql)))
@@ -168,7 +168,7 @@ export function createApp({ sql, live, site, reviewQuestions = false, behindProx
 
     const files = (cacheControl: string) =>
       serveStatic({
-        root: site.directory,
+        root: site,
         precompressed: true,
         onFound: (_, c) => c.header("Cache-Control", cacheControl),
       })

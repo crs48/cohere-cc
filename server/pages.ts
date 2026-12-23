@@ -28,15 +28,15 @@ export interface PageOptions {
   sql: Sql
   live: Live
   template: string
-  /** Where the site lives, for link previews: "https://example.com". */
-  origin: string
+  /** Where this visitor found the site, for link previews: "https://example.com". */
+  origin: (c: Context) => string
 }
 
 type Meta = typeof DEFAULT
 
 export function createPages({ sql, live, template, origin }: PageOptions) {
   let shared: { version: number; at: number; snapshot: Promise<string> } | undefined
-  const home = new Map<string, { snapshot: string; body: Promise<Uint8Array<ArrayBuffer>> }>()
+  const home = new Map<string, { snapshot: string; site: string; body: Promise<Uint8Array<ArrayBuffer>> }>()
 
   /** What a new visitor sees. The same for everybody, so it is built once and reused. */
   function sharedSnapshot(): Promise<string> {
@@ -68,12 +68,13 @@ export function createPages({ sql, live, template, origin }: PageOptions) {
     }
 
     const encoding = preferredEncoding(c.req.header("accept-encoding"))
-    const build = () => encode(fill(template, { ...meta, url: origin + c.req.path }, snapshot, origin), encoding)
+    const site = origin(c)
+    const build = () => encode(fill(template, meta, { site, path: c.req.path }, snapshot), encoding)
     let body: Promise<Uint8Array<ArrayBuffer>>
     if (meta === DEFAULT && c.req.path === "/" && identity?.userId === null) {
       const cached = home.get(encoding)
-      body = cached?.snapshot === snapshot ? cached.body : build()
-      home.set(encoding, { snapshot, body })
+      body = cached?.snapshot === snapshot && cached.site === site ? cached.body : build()
+      home.set(encoding, { snapshot, site, body })
     } else {
       body = build()
     }
@@ -113,7 +114,7 @@ export function createPages({ sql, live, template, origin }: PageOptions) {
   }
 }
 
-function fill(template: string, meta: Meta & { url: string }, snapshot: string, origin: string): string {
+function fill(template: string, meta: Meta, { site, path }: { site: string; path: string }, snapshot: string): string {
   const head = [
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}">`,
@@ -121,8 +122,8 @@ function fill(template: string, meta: Meta & { url: string }, snapshot: string, 
     `<meta property="og:type" content="website">`,
     `<meta property="og:title" content="${escapeHtml(meta.heading)}">`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}">`,
-    `<meta property="og:url" content="${escapeHtml(meta.url)}">`,
-    `<meta property="og:image" content="${escapeHtml(origin)}/og.png">`,
+    `<meta property="og:url" content="${escapeHtml(site + path)}">`,
+    `<meta property="og:image" content="${escapeHtml(site)}/og.png">`,
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n    ")
   const data = snapshot && `<script type="application/json" id="snapshot">${snapshot}</script>`
