@@ -9,7 +9,8 @@ import { bucket, defineRailway, github, postgres, project, service } from "railw
 export default defineRailway(() => {
   // Railway backs it up by itself. The README says how, and how to go back to an earlier moment.
   const db = postgres("Postgres")
-  // Holds what point-in-time recovery needs. Without this line, applying this file would delete it.
+  // `railway postgres pitr enable` made this, in a region near the database. Everything needed to
+  // go back in time is in it, and without this line, applying this file would delete it.
   const recovery = bucket("Postgres-PITR", { region: "sjc" })
 
   const web = service("cohere", {

@@ -53,7 +53,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
   // Keep the address right for sharing and reloading, without a word per keystroke in the history.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the search term changes by itself
   useEffect(() => {
-    const timer = setTimeout(() => describe(new URLSearchParams(address({}).split("?")[1])), 400)
+    const timer = setTimeout(() => describe(key, address({})), 400)
     return () => clearTimeout(timer)
   }, [term])
 

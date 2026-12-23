@@ -54,6 +54,8 @@ export class Engine {
   #due = 0
   #running: Promise<void> | undefined
   #identity: Promise<void> | undefined
+  /** Done when the questions that came with the page have been saved. */
+  #kept: Promise<unknown> = Promise.resolve()
   #again = false
   #failures = 0
   #stopped = false
@@ -72,7 +74,7 @@ export class Engine {
     if (this.store.meta.epoch || !snapshot) return
     const { patch } = this.store.applyResponse(snapshot)
     // Hundreds of rows take a moment to write. Let the page appear first.
-    whenIdle(() => void this.#local.save(patch))
+    this.#kept = whenIdle().then(() => this.#local.save(patch))
   }
 
   // ---------------------------------------------------------------- what you do
@@ -206,7 +208,8 @@ export class Engine {
 
   #fail(error: unknown): void {
     const http = error instanceof HttpError ? error : null
-    if (http?.status === 409) this.#options.onOutdated?.()
+    // This page is about to be replaced by one that starts from what this one has saved.
+    if (http?.status === 409) void atMost(STORAGE_MS, this.#kept).then(() => this.#options.onOutdated?.())
     this.store.setConnection({ ...this.store.connection, online: false })
     const backoff = Math.min(MAX_RETRY_MS, (this.#options.retryMs ?? 1_000) * 2 ** this.#failures++)
     // Spread out, so that everybody does not come back in the same instant after an outage.
@@ -330,9 +333,11 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
   })
 }
 
-function whenIdle(work: () => void): void {
-  if ("requestIdleCallback" in globalThis) requestIdleCallback(work, { timeout: 2_000 })
-  else setTimeout(work, 200)
+function whenIdle(): Promise<unknown> {
+  return new Promise((done) => {
+    if ("requestIdleCallback" in globalThis) requestIdleCallback(done, { timeout: 2_000 })
+    else setTimeout(done, 200)
+  })
 }
 
 class HttpError extends Error {

@@ -44,10 +44,10 @@ export function navigate(to: string, { replace = false } = {}): void {
   move()
 }
 
-/** Change what the address bar says about this same place. */
-export function describe(query: URLSearchParams): void {
-  const search = query.size > 0 ? `?${query}` : ""
-  if (search !== location.search) history.replaceState(history.state, "", location.pathname + search)
+/** Change what the address bar says about a place, unless you have moved on from it. */
+export function describe(key: string, address: string): void {
+  if (key !== place.key || address === location.pathname + location.search) return
+  history.replaceState(history.state, "", address)
 }
 
 /** How far down you were when you left this place, if you have been there before. */

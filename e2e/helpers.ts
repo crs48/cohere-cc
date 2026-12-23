@@ -1,8 +1,50 @@
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { once } from "node:events"
+import { createInterface } from "node:readline"
 import { test as base, expect, type Locator, type Page } from "@playwright/test"
+import postgres from "postgres"
 import type { Choice, PushRequest, SyncResponse, VoteRow } from "../shared/protocol.ts"
 
-/** Whatever else it checks, a test fails if a page throws an error or breaks the site's own security policy. */
-export const test = base.extend<{ noErrors: undefined }>({
+const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
+
+export const test = base.extend<{ noErrors: undefined }, { site: string }>({
+  /**
+   * The real server on a new database, for each of Playwright's workers. A test that fails is
+   * tried again by a new worker, so the second attempt does not find the answers of the first.
+   */
+  site: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
+    async ({}, use) => {
+      const name = `e2e_${randomBytes(6).toString("hex")}`
+      const admin = postgres(DATABASE, { max: 1, onnotice: () => {} })
+      await admin`create database ${admin(name)}`
+      const url = new URL(DATABASE)
+      url.pathname = `/${name}`
+      const server = spawn(process.execPath, ["server/main.ts"], {
+        env: { ...process.env, DATABASE_URL: url.href, NODE_ENV: "production", PORT: "0" },
+        stdio: ["ignore", "pipe", "inherit"],
+      })
+      const port = new Promise<string>((done, fail) => {
+        server.once("exit", () => fail(new Error("The server did not start")))
+        createInterface({ input: server.stdout }).on("line", (line) => {
+          const [, port] = line.match(/listening on port (\d+)/) ?? []
+          if (port) done(port)
+        })
+      })
+      await use(`http://localhost:${await port}`)
+      server.kill()
+      await once(server, "exit")
+      await admin`drop database ${admin(name)} with (force)`
+      await admin.end()
+    },
+    { scope: "worker" },
+  ],
+  baseURL: ({ site }, use) => {
+    address = site
+    return use(site)
+  },
+  /** Whatever else it checks, a test fails if a page throws an error or breaks the site's own security policy. */
   noErrors: [
     async ({ context }, use) => {
       const errors: string[] = []
@@ -26,9 +68,10 @@ export const question = (page: Page, id: string): Locator =>
 export const button = (within: Locator, name: "Agree" | "Pass" | "Disagree"): Locator =>
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
 
+let address = ""
 const api = async (path: string, init: RequestInit = {}): Promise<SyncResponse> => {
   const headers = { "x-cohere-protocol": "1", "content-type": "application/json", ...init.headers }
-  const response = await fetch(`${test.info().project.use.baseURL}/api/${path}`, { ...init, headers })
+  const response = await fetch(`${address}/api/${path}`, { ...init, headers })
   expect(response.status).toBe(200)
   return (await response.json()) as SyncResponse
 }

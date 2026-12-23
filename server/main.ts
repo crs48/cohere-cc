@@ -31,7 +31,7 @@ const app = createApp({
   behindProxy: env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1",
 })
 
-const server = serve({ fetch: app.fetch, port }, () => console.log(`Cohere is listening on port ${port}`))
+const server = serve({ fetch: app.fetch, port }, ({ port }) => console.log(`Cohere is listening on port ${port}`))
 if ("keepAliveTimeout" in server) {
   // Longer than the proxy in front keeps its connections, so it never picks up one we are closing.
   server.keepAliveTimeout = 75_000

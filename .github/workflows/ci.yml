@@ -60,8 +60,6 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
       - run: npm run e2e -- --project=${{ matrix.device }}
-        env:
-          DEVICE: ${{ matrix.device }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -23,7 +23,7 @@ const open = new Set<Tab>()
 /** One person's browser: the real store, engine and storage, talking to the real server. */
 export function browser(app: Hono, network: Network = online, gatherMs = 0) {
   const name = randomUUID()
-  const state = { network, requests: 0 }
+  const state = { network, requests: 0, onOutdated: () => {} }
   const ip = `172.16.${++browsers >> 8}.${browsers & 255}`
 
   const newTab = (): Tab => {
@@ -37,6 +37,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0) {
       gatherMs,
       retryMs: 5,
       onRejected: (list) => rejected.push(...list.map((r) => r.problem ?? "gone")),
+      onOutdated: () => state.onOutdated(),
       fetch: (path, init = {}) => {
         state.requests++
         const headers = new Headers(init.headers)

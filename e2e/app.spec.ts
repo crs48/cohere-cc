@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test"
 import { button, installed, middle, question, row, rows, somebody, tally, test } from "./helpers.ts"
 
-// Each test keeps to a topic of its own, because they all share one server.
+// Each test keeps to a topic of its own, because several of them share a server.
 
 test("answering shows how everybody else answered, right where you tapped", async ({ page }) => {
   for (const choice of [1, 1, 0] as const) await somebody().answer(["ai-safety-1", choice])
@@ -233,6 +233,20 @@ test("a new version takes over when nobody is looking, and loses nothing", async
   })
   await expect(page.locator("html[data-version=old]")).toHaveCount(0)
   await expect(page.getByLabel("Your question")).toHaveValue("Half a thought about")
+})
+
+test("the address is right, however quickly you switch", async ({ page }) => {
+  await page.goto("/t/housing")
+  await page.getByRole("link", { name: "New", exact: true }).click()
+  await page.waitForTimeout(600)
+  await expect(page).toHaveURL("/t/housing?sort=new")
+
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("searchbox").fill("rent")
+  await expect(rows(page).first()).toContainText(/rent/i)
+  await page.getByRole("link", { name: "Popular" }).click()
+  await page.waitForTimeout(600)
+  await expect(page).toHaveURL("/t/housing?q=rent")
 })
 
 test("a page that is too old for the server gets the new version, but does not keep trying", async ({ page }) => {

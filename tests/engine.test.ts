@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { after, afterEach, before, describe, test } from "node:test"
 import { pullShared } from "../server/sync.ts"
 import type { LiveMessage } from "../shared/protocol.ts"
-import { closeAll, type Network, offline, online, browser as openBrowser, tally } from "./browser.ts"
+import { closeAll, type Network, offline, online, browser as openBrowser, type Tab, tally } from "./browser.ts"
 import { addQuestions, countMismatches, newQuestion, person, startServer, type TestServer, until } from "./helpers.ts"
 
 let server: TestServer
@@ -154,6 +154,20 @@ describe("the saved copy", () => {
     phone.close()
     const count = async () => (await server.sql`select 1 from votes where question_id = ${id}`).length
     await until(async () => (await count()) === 1, "the answer has arrived")
+  })
+
+  test("a page that is too old for the server leaves its questions to the one that replaces it", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "old")) as [string]
+    const phone = browser(server.app, async () => new Response(null, { status: 409 }))
+    const next = new Promise<Tab>((done) => {
+      phone.state.onOutdated = () => {
+        phone.close()
+        done(phone.visit())
+      }
+    })
+    await phone.engine.load(await snapshot())
+    await phone.engine.flush()
+    assert.ok((await next).store.questions.has(id))
   })
 
   test("something that could not be saved is asked for again", async () => {
