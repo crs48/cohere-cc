@@ -23,8 +23,9 @@ export default defineRailway(() => {
     deploy: { overlapSeconds: 5, drainingSeconds: 15, restartPolicyType: "ALWAYS" },
     env: {
       DATABASE_URL: db.env.DATABASE_URL,
-      // Set by hand when it is needed. Applying this file must not switch it off again.
+      // Set by hand when they are needed. Applying this file must not take them away again.
       NEW_QUESTIONS: preserve(),
+      CONTACT: preserve(),
     },
   })
 
