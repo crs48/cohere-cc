@@ -4,13 +4,14 @@
  *   railway config plan    shows what would be different
  *   railway config apply   makes it so
  */
-import { bucket, defineRailway, github, postgres, project, service } from "railway/iac"
+import { bucket, defineRailway, github, postgres, preserve, project, service } from "railway/iac"
 
 export default defineRailway(() => {
   // Railway backs it up by itself. The README says how, and how to go back to an earlier moment.
   const db = postgres("Postgres")
-  // `railway postgres pitr enable` made this, in a region near the database. Everything needed to
-  // go back in time is in it, and without this line, applying this file would delete it.
+  // `railway postgres pitr enable` made this. Everything needed to go back in time is in it, and
+  // without this line, applying this file would delete it. The region has to be the one that
+  // `railway bucket info --bucket Postgres-PITR` shows.
   const recovery = bucket("Postgres-PITR", { region: "sjc" })
 
   const web = service("cohere", {
@@ -20,7 +21,11 @@ export default defineRailway(() => {
     healthcheck: "/healthz",
     healthcheckTimeout: 120,
     deploy: { overlapSeconds: 5, drainingSeconds: 15, restartPolicyType: "ALWAYS" },
-    env: { DATABASE_URL: db.env.DATABASE_URL },
+    env: {
+      DATABASE_URL: db.env.DATABASE_URL,
+      // Set by hand when it is needed. Applying this file must not switch it off again.
+      NEW_QUESTIONS: preserve(),
+    },
   })
 
   return project("cohere-cc", { resources: [db, recovery, web] })

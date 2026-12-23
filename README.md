@@ -1,6 +1,6 @@
 # Cohere
 
-Agree, disagree or pass. See where everyone stands.
+Agree, disagree or pass. See where everyone stands: **[cohere-cc.up.railway.app](https://cohere-cc.up.railway.app)**
 
 Cohere is a fast, phone-first site for going through a lot of questions and finding out what people have in common. Everything happens in the browser first, so there is nothing to wait for between one answer and the next.
 
@@ -35,12 +35,12 @@ One small Node server, one Postgres database, and a browser that does most of th
            ├──────► IndexedDB           (milliseconds later: survives closing the tab)
            └──────► POST /api/push      (in small batches, repeated until it arrives)
                          │
-                      Postgres ──► /api/live ──► everybody else's screen (within a second)
+                      Postgres ──► /api/live ──► everybody else's screen (about a second later)
 ```
 
 - **Everything is local.** Topics, questions and tallies live in IndexedDB. Lists, filters, search and counts are worked out in the browser, so they work offline too. A first visit gets its questions together with the page.
 - **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again.
-- **People are anonymous.** A browser makes up a random key with its first answer. The database only has a hash of it. Nobody can see what one person answered.
+- **People are anonymous.** A browser makes up a random key with its first answer, and the database only has a hash of it. Other people only ever see totals, although on a quiet day somebody who watches those closely can tell which answers came together.
 
 | Where                         | What                                                                                |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 ### Questions
 
 - **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning.
-- **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen within a second.
+- **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen in about a second, and nobody can ask it again in the same words.
 - **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`, until you change it to `live`.
 
 ### Settings
@@ -70,14 +70,18 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ## Host it on Railway
 
-[`.railway/railway.ts`](.railway/railway.ts) describes the whole setup: the server, the database, its archive, and a deploy for every push to `main` that passes the tests. For a copy of your own, fork this repository, put its name in that file, and then:
+[`.railway/railway.ts`](.railway/railway.ts) describes the whole setup: the server, the database, its archive, and a deploy for every push to `main` that passes the tests.
+
+For a copy of your own, fork this repository, switch on Actions in the fork (Railway waits for the tests), and put the fork's name in that file. Then, with the [Railway CLI](https://docs.railway.com/cli) and access to the fork for Railway's GitHub app:
 
 ```sh
 npm install
 railway login
-railway init --name cohere
+railway init --name cohere-cc
 railway add --database postgres
 railway postgres pitr enable --service Postgres
+railway postgres pitr schedule set --daily --weekly --monthly --service Postgres
+railway config plan     # should add the cohere service, and nothing else
 railway config apply
 railway domain --service cohere
 ```
@@ -86,15 +90,30 @@ It runs anywhere else that takes a Dockerfile and has a Postgres. The server bri
 
 ### Backups
 
-- **Snapshots**: daily (kept for 6 days), weekly (a month) and monthly (3 months).
-- **Point-in-time recovery**: back to any moment in the last four weeks.
+- **Snapshots**: daily (kept for 6 days), weekly (a month) and monthly (3 months). To restore one, open Backups in the Postgres service.
+- **Point-in-time recovery**: back to any moment in the last four weeks, up to about a minute ago.
 
-To go back to an earlier moment, make a copy of the database as it was then. The original stays as it is:
+To go back to an earlier moment, make a copy of the database as it was then. That takes a minute or two, and the original stays as it is:
 
 ```sh
 railway postgres pitr restore --service Postgres --at "2027-01-15T09:30:00Z" --new-service-name Postgres-restored
 ```
 
-Have a look at the copy, and if it is what you want, set `DATABASE_URL` on the `cohere` service to `${{Postgres-restored.DATABASE_URL}}`. You can restore a snapshot under Backups in the Postgres service.
+Have a look at the copy, under Data. If it is what you want, let the site use it, and give it backups of its own:
 
-That is all. Browsers notice by themselves that the database has changed, download a fresh copy, and send back any answers of their own that the backup did not have yet.
+```sh
+railway variable set 'DATABASE_URL=${{Postgres-restored.DATABASE_URL}}' --service cohere
+railway postgres pitr enable --service Postgres-restored
+railway postgres pitr schedule set --daily --weekly --monthly --service Postgres-restored
+```
+
+Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet.
+
+Then bring `.railway/railway.ts` up to date. **Do not skip this**: the old file does not know the new database, so the next `railway config apply` would delete it and send the site back to the old one.
+
+```sh
+railway config pull --force --variables=managed
+railway config plan     # should find nothing to do
+```
+
+If the plan wants to drop the backup schedules, add them to the file, where `Postgres-restored` mounts its volume: `{ ...postgresRestored, backupSchedules: ["DAILY", "WEEKLY", "MONTHLY"] }`.
