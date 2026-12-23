@@ -185,7 +185,13 @@ describe("the saved copy", () => {
     await engine.flush()
     const { cursor } = store.meta
     await person(server.app).push({ [one]: 1 })
-    store.applyLive(await live(cursor)) // applied, but the write to storage failed
+    // (A transaction that is still open somewhere on the same Postgres holds the cursor back.)
+    let lost = await live(cursor)
+    await until(async () => {
+      lost = await live(cursor)
+      return lost.cursor > cursor
+    }, "the cursor moves on")
+    store.applyLive(lost) // applied, but the write to storage failed
     await person(server.app).push({ [two]: 1 })
     engine.receive(await live(store.meta.cursor))
     const next = await visit()
