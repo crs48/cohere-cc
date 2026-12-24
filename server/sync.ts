@@ -1,6 +1,6 @@
 import type { Changes, Choice, LiveMessage, SyncResponse, Topic } from "../shared/protocol.ts"
 import type { Sql, Transaction } from "./db.ts"
-import { type AskedRecord, whatBecameOf } from "./push.ts"
+import { type AskedRecord, mergedInto, whatBecameOf } from "./push.ts"
 
 interface TopicRecord extends Topic {
   hidden: boolean
@@ -39,7 +39,8 @@ export interface PullRequest {
   touched?: string[]
 }
 
-export type Pulled = Omit<SyncResponse, "key" | "contact">
+/** Everything but what comes from the settings and from the key. */
+export type Pulled = Omit<SyncResponse, "key" | "contact" | "review">
 
 /**
  * Read everything that changed since the browser's cursors, as of one instant.
@@ -71,10 +72,10 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
       userId === null || reset
         ? []
         : tx<AskedRecord[]>`
-            select id, status from questions
-            where author_id = ${userId}::bigint and status <> 'live' and changed_xid >= ${String(since)}::xid8
+            select q.id, q.status, target.id as "into" from questions q ${mergedInto(tx)}
+            where q.author_id = ${userId}::bigint and q.status <> 'live' and q.changed_xid >= ${String(since)}::xid8
             union all
-            select id, 'hidden' from removed
+            select id, 'hidden', null from removed
             where kind = 'question' and author_id = ${userId}::bigint and changed_xid >= ${String(since)}::xid8`,
     ])
     return {

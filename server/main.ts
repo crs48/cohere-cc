@@ -2,6 +2,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { serve } from "@hono/node-server"
+import { MIN_REVIEW_KEY } from "../shared/review.ts"
 import { createApp } from "./app.ts"
 import { connect, type Sql } from "./db.ts"
 import { startLive } from "./live.ts"
@@ -14,6 +15,14 @@ const port = Number(env.PORT ?? 3000)
 
 const databaseUrl = env.DATABASE_URL ?? (production ? undefined : "postgres://cohere:cohere@127.0.0.1:54329/cohere")
 if (!databaseUrl) throw new Error("Set DATABASE_URL to a Postgres connection string.")
+
+// Anything but a clear "live" keeps new questions back. Showing one too few is easier to put right.
+const reviewQuestions = env.NEW_QUESTIONS?.trim().toLowerCase() !== "live"
+const reviewKey = env.REVIEW_KEY?.trim() ?? ""
+const canReview = reviewKey.length >= MIN_REVIEW_KEY
+if (reviewKey && !canReview) console.log(`REVIEW_KEY is too short to be safe. It needs ${MIN_REVIEW_KEY} characters.`)
+if (reviewQuestions && !canReview)
+  console.log("New questions will wait, and nobody can approve them without REVIEW_KEY.")
 
 const setup = connect(databaseUrl, { max: 1, patient: true })
 await waitForDatabase(setup)
@@ -29,7 +38,8 @@ const app = createApp({
   sql,
   live,
   site: existsSync(join(site, "index.html")) ? site : undefined,
-  reviewQuestions: env.NEW_QUESTIONS === "review",
+  reviewQuestions,
+  reviewKey: canReview ? reviewKey : null,
   behindProxy: env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1",
   contact: env.CONTACT?.trim() || null,
 })

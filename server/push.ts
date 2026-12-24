@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { checkBody, tidyBody } from "../shared/ask.ts"
+import { ASKED, checkBody, tidyBody } from "../shared/ask.ts"
 import {
   type AskResult,
   MAX_QUESTIONS_PER_PUSH,
@@ -8,7 +8,7 @@ import {
   type Question,
   type VoteRow,
 } from "../shared/protocol.ts"
-import type { Sql } from "./db.ts"
+import type { Sql, Transaction } from "./db.ts"
 
 const ASKS_PER_DAY = 20
 
@@ -21,7 +21,7 @@ const vote = z.tuple([
 ])
 const question = z.object({
   // The prefix keeps made-up ids clear of the starter questions'.
-  id: z.string().regex(/^u_[A-Za-z0-9]{12,32}$/),
+  id: z.string().regex(new RegExp(`^${ASKED}[A-Za-z0-9]{12,32}$`)),
   topicId: z.string().regex(/^[\w-]{1,40}$/),
   body: z.string().max(1000),
   createdAt: time,
@@ -125,16 +125,23 @@ async function addQuestion(
   // They may have sent it before, without ever getting the reply.
   const before = await find(sql, userId, id)
   if (before) return before
+  // Another tab can send this very question at any moment. Then there is nothing wrong with it.
+  const refuse = async (why: Pick<AskResult, "problem" | "into">): Promise<AskResult> =>
+    (await find(sql, userId, id)) ?? { id, status: "rejected", ...why }
 
-  const [check] = await sql<{ topic: boolean; removed: boolean; asked: number }[]>`
+  const [check] = await sql<{ topic: boolean; into: string | null; removed: boolean; asked: number }[]>`
     select exists (select from topics where id = ${topicId} and not hidden) as topic,
+           ${sameWords(sql, userId, body)} as "into",
            exists (select from questions where status = 'hidden' and fingerprint = fingerprint(${body})) as removed,
+           -- What has been approved since then is not held against them.
            (select count(*)::int from questions
-            where author_id = ${userId}::bigint and created_at > now() - interval '1 day') as asked`
-  if (!check!.topic) return { id, status: "rejected", problem: "topic" }
+            where author_id = ${userId}::bigint and created_at > now() - interval '1 day'
+              and (status <> 'live' or not ${review}::boolean)) as asked`
+  if (!check!.topic) return refuse({ problem: "topic" })
+  if (check!.into) return refuse({ problem: "duplicate", into: check!.into })
   // What the owner has taken down does not come back because somebody asks it again.
-  if (check!.removed) return { id, status: "rejected" }
-  if (check!.asked >= ASKS_PER_DAY || !allow()) return { id, status: "rejected", problem: "limit" }
+  if (check!.removed) return refuse({})
+  if (check!.asked >= ASKS_PER_DAY || !allow()) return refuse({ problem: "limit" })
 
   const status = review ? "review" : "live"
   const added = await sql`
@@ -143,22 +150,41 @@ async function addQuestion(
     on conflict do nothing
     returning id`
   if (added.length > 0) return { id, status }
-  // Two tabs can send the same question in the same instant.
-  return (await find(sql, userId, id)) ?? { id, status: "rejected", problem: "duplicate" }
+  // Two people can ask the same thing in the same instant.
+  const [same] = await sql<{ into: string | null }[]>`select ${sameWords(sql, userId, body)} as "into"`
+  return refuse({ problem: "duplicate", ...(same!.into && { into: same!.into }) })
 }
+
+/**
+ * The question that has these words already, or had them until it was joined with another one, which it
+ * is then. If the only one is still waiting and belongs to somebody else, they had better not hear of it.
+ */
+const sameWords = (sql: Sql, userId: string, body: string) => sql`(
+  select coalesce(target.id, q.id) from questions q ${mergedInto(sql)}
+  where q.fingerprint = fingerprint(${body})
+    and (q.status = 'live' or target.id is not null or q.status = 'review' and q.author_id = ${userId}::bigint)
+  order by q.status = 'live' desc, target.id limit 1)`
+
+/** Adds the question that q was joined with, as long as that one is there for everybody. */
+export const mergedInto = (sql: Sql | Transaction) => sql`
+  left join questions target on target.id = q.merged_into and target.status = 'live' and q.status = 'hidden'`
 
 export interface AskedRecord {
   id: string
   status: "live" | "review" | "hidden"
+  into: string | null
 }
-export const whatBecameOf = ({ id, status }: AskedRecord): AskResult =>
-  status === "hidden" ? { id, status: "rejected", problem: "declined" } : { id, status }
+export function whatBecameOf({ id, status, into }: AskedRecord): AskResult {
+  if (status !== "hidden") return { id, status }
+  return into ? { id, status: "rejected", problem: "duplicate", into } : { id, status: "rejected", problem: "declined" }
+}
 
 /** What became of a question this person sent before, or null if it never got here. */
 async function find(sql: Sql, userId: string, id: string): Promise<AskResult | null> {
   const [mine] = await sql<AskedRecord[]>`
-    select id, status from questions where id = ${id} and author_id = ${userId}::bigint
+    select q.id, q.status, target.id as "into" from questions q ${mergedInto(sql)}
+    where q.id = ${id} and q.author_id = ${userId}::bigint
     union all
-    select id, 'hidden' from removed where kind = 'question' and id = ${id}`
+    select id, 'hidden', null from removed where kind = 'question' and id = ${id}`
   return mine ? whatBecameOf(mine) : null
 }

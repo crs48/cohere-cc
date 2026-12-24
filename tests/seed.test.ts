@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { seed } from "../server/migrate.ts"
-import { checkBody, tidyBody } from "../shared/ask.ts"
+import { askedByVisitor, checkBody, tidyBody } from "../shared/ask.ts"
 import { newQuestion, person, root, startServer, type TestServer } from "./helpers.ts"
 
 let server: TestServer
@@ -37,6 +37,7 @@ test("every starter question follows the rules everybody else has to follow", as
   for (const { id, body } of questions) {
     assert.equal(checkBody(body), null, id)
     assert.equal(tidyBody(body), body, id)
+    assert.equal(askedByVisitor(id), false, id)
   }
   assert.equal(new Set(questions.map((q) => q.id)).size, questions.length)
 })

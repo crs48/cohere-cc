@@ -3,6 +3,10 @@ import type { AskProblem } from "./protocol.ts"
 export const MIN_BODY = 8
 export const MAX_BODY = 140
 
+/** Every question that somebody asks here has an id that begins like this, and none of the starter questions has. */
+export const ASKED = "u_"
+export const askedByVisitor = (id: string): boolean => id.startsWith(ASKED)
+
 /** Characters that show nothing or are only half there, except for the three that emoji and some alphabets need. */
 const INVISIBLE = /(?!\u200C|\u200D|\uFE0F)[\p{Default_Ignorable_Code_Point}\p{Cs}\u2800\uFFF9-\uFFFB]/gu
 

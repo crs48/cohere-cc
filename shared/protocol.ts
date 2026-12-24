@@ -5,6 +5,8 @@
  *   POST   /api/push   answers and new questions from this browser, then the same as sync
  *   GET    /api/live   a stream of changes, as other people make them
  *   DELETE /api/me     forget this browser and everything it answered
+ *
+ * What the owners say to it about new questions is in review.ts.
  */
 
 /** Raise this when an old browser tab could misread a new response. It will reload itself. */
@@ -64,6 +66,8 @@ export interface AskResult {
   /** `review` means it is saved but only its author sees it until the owner approves it. */
   status: "live" | "review" | "rejected"
   problem?: AskProblem
+  /** For a duplicate: the question that says the same already. */
+  into?: string
 }
 
 export interface SyncResponse extends Changes {
@@ -80,6 +84,8 @@ export interface SyncResponse extends Changes {
   asked: AskResult[]
   /** The owner's email address, for anybody who finds something wrong with a question. */
   contact: string | null
+  /** Whether somebody reads new questions before everybody gets to see them. Older servers do not say. */
+  review?: boolean
 }
 
 export interface PushRequest {

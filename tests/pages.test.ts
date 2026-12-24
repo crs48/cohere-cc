@@ -55,6 +55,20 @@ test("the owner's address is only there if there is one", async () => {
   assert.equal((await person(reachable).push({})).contact, contact)
 })
 
+test("the page says whether somebody reads new questions first", async () => {
+  const waits = server.another({ site: directory, reviewQuestions: true })
+  assert.equal(snapshotIn(await (await app.request("/ask")).text())!.review, false)
+  assert.equal(snapshotIn(await (await waits.request("/ask")).text())!.review, true)
+})
+
+test("the owners' page is not for search engines", async () => {
+  const response = await app.request("/review")
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("x-robots-tag"), "noindex")
+  assert.match(await response.text(), /<title>Review · Cohere<\/title>/)
+  assert.equal((await app.request("/topics")).headers.get("x-robots-tag"), null)
+})
+
 test("somebody we know gets their own answers, and nobody else does", async () => {
   const [id] = (await addQuestions(server.sql, 1, "mine")) as [string]
   const ann = person(server.app)

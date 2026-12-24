@@ -96,9 +96,10 @@ export async function seed(sql: Sql, root: string): Promise<void> {
       select id, topic_id, body
       from jsonb_to_recordset(${JSON.stringify(questions)}::text::jsonb) as q (id text, topic_id text, body text)
       -- Somebody may already have asked the same thing. Theirs has the votes, so theirs stays.
+      -- One that is still waiting is not there for anybody yet, and can be joined with this one.
       where not exists (
         select from questions other
-        where other.fingerprint = fingerprint(q.body) and other.id <> q.id and other.status <> 'hidden')
+        where other.fingerprint = fingerprint(q.body) and other.id <> q.id and other.status = 'live')
       on conflict (id) do update
         set topic_id = excluded.topic_id, body = excluded.body
         where (questions.topic_id, questions.body) is distinct from (excluded.topic_id, excluded.body)`

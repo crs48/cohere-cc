@@ -15,6 +15,7 @@ import type { Live } from "./live.ts"
 import { createPages } from "./pages.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
 import { network, rateLimit } from "./ratelimit.ts"
+import { createReview } from "./review.ts"
 import { pull } from "./sync.ts"
 
 export interface AppOptions {
@@ -22,8 +23,10 @@ export interface AppOptions {
   live: Live
   /** The folder with the built website. Left out in development, where Vite serves it. */
   site?: string
-  /** Hold new questions back until somebody approves them. */
+  /** Hold new questions back until somebody approves them. That is what happens unless somebody says no. */
   reviewQuestions?: boolean
+  /** Whoever has this can approve them. */
+  reviewKey?: string | null
   /** Believe X-Real-IP and X-Forwarded-Proto. Only right behind a proxy that always sets them. */
   behindProxy?: boolean
   /** An email address to show with every question. */
@@ -40,7 +43,8 @@ if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
 `
 
 export function createApp(options: AppOptions) {
-  const { sql, live, site, reviewQuestions = false, behindProxy = false, contact = null } = options
+  const { sql, live, site, reviewQuestions: review = true, reviewKey = null } = options
+  const { behindProxy = false, contact = null } = options
   const app = new Hono()
 
   // Generous, because everybody at a conference can share one address. A browser that is turned
@@ -119,7 +123,7 @@ export function createApp(options: AppOptions) {
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
     // Somebody we know, whose browser has lost the cookie.
     if (key && userId && !fromCookie) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null, contact } satisfies SyncResponse)
+    return c.json({ ...pulled, key: userId ? key : null, contact, review } satisfies SyncResponse)
   })
 
   api.post("/push", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -139,7 +143,7 @@ export function createApp(options: AppOptions) {
 
     const asked = userId
       ? await addQuestions(sql, userId, push.questions, {
-          review: reviewQuestions,
+          review,
           allow: () => newQuestions.take(caller(c)),
         })
       : []
@@ -156,6 +160,7 @@ export function createApp(options: AppOptions) {
       key: userId ? key : null,
       asked: [...asked, ...earlier],
       contact,
+      review,
     } satisfies SyncResponse)
   })
 
@@ -175,6 +180,8 @@ export function createApp(options: AppOptions) {
     return c.body(stream)
   })
 
+  api.route("/review", createReview({ sql, key: reviewKey, caller }))
+
   api.all("*", (c) => c.json({ error: "not found" }, 404))
   app.route("/api", api)
 
@@ -185,6 +192,7 @@ export function createApp(options: AppOptions) {
       sql,
       live,
       contact,
+      review,
       origin: (c) => `${isSecure(c) ? "https" : "http"}://${new URL(c.req.url).host}`,
       template: readFileSync(join(site, "index.html"), "utf8"),
     })
@@ -208,6 +216,11 @@ export function createApp(options: AppOptions) {
     app.get("/topics", page(pages.named("Topics")))
     app.get("/ask", page(pages.named("Ask a question")))
     app.get("/you", page(pages.named("You")))
+    // For the owners. No link leads there, and it is of no use to anybody without the key.
+    app.get("/review", (c) => {
+      c.header("X-Robots-Tag", "noindex")
+      return page(pages.named("Review"))(c)
+    })
     app.get("/t/:id", page(pages.topic))
     app.get("/q/:id", page(pages.question))
     app.get("/shell", (c) => pages.shell(c))

@@ -14,6 +14,7 @@ import {
   type Question,
   type SyncResponse,
 } from "../shared/protocol.ts"
+import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 
 export const root = join(import.meta.dirname, "..")
 const SERVER = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
@@ -27,7 +28,10 @@ export interface TestServer {
   close(): Promise<void>
 }
 
-/** A real server on a real, empty Postgres database of its own. */
+/**
+ * A real server on a real, empty Postgres database of its own. New questions go live at once here,
+ * because most tests are about what happens after that.
+ */
 export async function startServer(options: Partial<AppOptions> = {}, connections = 6): Promise<TestServer> {
   const name = `test_${randomBytes(6).toString("hex")}`
   const admin = connect(SERVER, { max: 1 })
@@ -42,11 +46,12 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   await sql`create or replace view sync_meta as select epoch from test_epoch`
   await sql`insert into topics (id, parent_id, name) values ('area', null, 'Area'), ('topic-a', 'area', 'Topic A'), ('topic-b', 'area', 'Topic B')`
   const live = await startLive(sql, { gatherMs: 20 })
+  const base = { sql, live, reviewQuestions: false, ...options }
   return {
     sql,
     live,
-    app: createApp({ sql, live, ...options }),
-    another: (more = {}) => createApp({ sql, live, ...options, ...more }),
+    app: createApp(base),
+    another: (more = {}) => createApp({ ...base, ...more }),
     async close() {
       await live.close()
       await sql.end({ timeout: 5 })
@@ -73,12 +78,13 @@ export const newQuestion = (body: string, topicId = "topic-a"): Question => ({
 })
 
 let addresses = 0
+/** Everybody has an address of their own, which only counts if the server is behind a proxy. */
+const newAddress = () => `10.${(++addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`
 
 /** The least a browser has to do: remember its cursors and key, and send requests. */
 export function person(app: Hono, key: string | null = newKey()) {
   const state = { key, epoch: null as string | null, since: 0, votesSince: 0 }
-  // Everybody has an address of their own, which only counts if the server is behind a proxy.
-  const ip = `10.${(++addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`
+  const ip = newAddress()
   const headers = () => ({
     [PROTOCOL_HEADER]: String(PROTOCOL),
     "x-real-ip": ip,
@@ -121,6 +127,37 @@ export function person(app: Hono, key: string | null = newKey()) {
       if (!response.ok) throw new Error(`push: ${response.status} ${await response.text()}`)
       return remember((await response.json()) as SyncResponse)
     },
+  }
+}
+
+/** One of the people who decide which questions everybody gets to see. */
+export function owner(app: Hono, key: string) {
+  const headers = {
+    [PROTOCOL_HEADER]: String(PROTOCOL),
+    [REVIEW_HEADER]: encodeURIComponent(key),
+    "x-real-ip": newAddress(),
+  }
+  const request = (id = "", verdict?: unknown): Promise<Response> =>
+    Promise.resolve(
+      app.request(
+        `/api/review${id && `/${id}`}`,
+        verdict === undefined
+          ? { headers }
+          : {
+              method: "POST",
+              headers: { ...headers, "content-type": "application/json" },
+              body: JSON.stringify(verdict),
+            },
+      ),
+    )
+  const reply = async (response: Response) => {
+    if (!response.ok) throw new Error(`review: ${response.status} ${await response.text()}`)
+    return response.json()
+  }
+  return {
+    request,
+    queue: async () => (await reply(await request())) as Queue,
+    settle: async (id: string, verdict: Verdict) => (await reply(await request(id, verdict))) as Settled,
   }
 }
 
