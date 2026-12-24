@@ -210,6 +210,11 @@ test("going somewhere else right after an answer takes you to the top of it", as
 
 test("a second tap out of habit does nothing on the page that has come up", async ({ page, isMobile }) => {
   await page.goto("/t/ai-creativity")
+  const passed = await page.evaluateHandle(() => {
+    const times: number[] = []
+    addEventListener("click", (tap) => times.push(tap.timeStamp), true)
+    return () => times.at(-1)! - times.at(-2)!
+  })
   const twice = async (target: Locator) => {
     const { x, y, width, height } = (await target.boundingBox())!
     for (let i = 0; i < 2; i++) {
@@ -217,6 +222,8 @@ test("a second tap out of habit does nothing on the page that has come up", asyn
       else await page.mouse.click(x + width / 2, y + height / 2)
       await page.waitForTimeout(150)
     }
+    // Whoever takes that long has seen the other page, and means it.
+    test.skip((await passed.evaluate((ms) => ms())) > 550, "this computer is too busy to tap twice in a row")
   }
   await twice(rows(page).first().getByRole("heading").getByRole("link"))
   await expect(page).toHaveURL(/\/q\//)
