@@ -135,7 +135,7 @@ test("your answers are still there after a reload, and the list moves on without
   await expect(rows(page)).toHaveCount(1)
   await expect(row(page, text)).toContainText("100% Agree")
   await page.getByLabel("Show").selectOption("All")
-  await expect(rows(page)).toHaveCount(8)
+  await expect(rows(page)).toHaveCount(14)
 })
 
 test("other people's answers arrive while you watch", async ({ page }) => {
@@ -161,14 +161,14 @@ test("without a connection you can open it, answer, and have it sent later", asy
   await installed(page)
   await context.setOffline(true)
   await page.goto("/t/food-farming")
-  await expect(rows(page)).toHaveCount(8)
+  await expect(rows(page)).toHaveCount(14)
   const first = rows(page).first()
   const id = (await first.getByRole("link").last().getAttribute("href"))!.split("/").pop()!
   await button(first, "Disagree").click()
   await expect(first).toContainText("100% Disagree")
   await expect(page.getByText("Offline.")).toBeVisible()
   await page.reload()
-  await expect(rows(page)).toHaveCount(7)
+  await expect(rows(page)).toHaveCount(13)
 
   await context.setOffline(false)
   await expect.poll(() => tally(id), { timeout: 15_000 }).toEqual([0, 0, 1])
@@ -223,7 +223,7 @@ test("topics lead to subtopics, breadcrumbs lead back", async ({ page }) => {
   await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "AI governance" }).click()
   await expect(page).toHaveURL("/t/ai-governance")
   await expect(page).toHaveTitle("AI governance · Cohere")
-  await expect(rows(page)).toHaveCount(8)
+  await expect(rows(page)).toHaveCount(9)
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "All topics" }).click()
   await expect(page).toHaveURL("/")
 })
