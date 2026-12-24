@@ -16,7 +16,7 @@ export function ToReview() {
     <Link
       to="/review"
       data-rise
-      className="mx-5 mt-4 mb-1 flex min-h-11 items-center gap-2 rounded-xl px-4 text-[0.9375rem] font-medium shadow-(--raised-edge) outline-none hover:bg-raised-hover focus-visible:ring-3 focus-visible:ring-ring-soft lg:mt-0 lg:mb-6 lg:text-[0.8125rem]"
+      className="mx-5 mt-4 mb-1 flex min-h-11 items-center gap-2 rounded-xl px-4 text-[0.9375rem] font-medium shadow-(--raised-edge) outline-none hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-ring-soft lg:mt-0 lg:mb-6 lg:text-[0.8125rem]"
     >
       <span className="min-w-0 flex-1 truncate">Questions to review</span>
       {waiting && <span className="text-muted-foreground tabular-nums">{formatCount(waiting.total)}</span>}

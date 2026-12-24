@@ -43,6 +43,11 @@ export function Tips() {
       else if (on || performance.now() - closed < WARM_MS) show(next)
       else timer = window.setTimeout(show, REST_MS, next)
     }
+    // Whoever gets there by keys wants to know at once.
+    const focus = ({ target }: FocusEvent) => {
+      const next = (target as Element).closest<HTMLElement>("[data-tip]")
+      if (next?.matches(":focus-visible")) show(next)
+    }
     const away = () => {
       clearTimeout(timer)
       if (on) show(null)
@@ -54,11 +59,13 @@ export function Tips() {
     if (here) timer = window.setTimeout(show, REST_MS, here)
     const passive = { passive: true, capture: true }
     addEventListener("pointerover", over, passive)
+    addEventListener("focusin", focus)
     document.documentElement.addEventListener("pointerleave", away)
     for (const type of ["pointerdown", "keydown", "scroll"]) addEventListener(type, away, passive)
     return () => {
       clearTimeout(timer)
       removeEventListener("pointerover", over, passive)
+      removeEventListener("focusin", focus)
       document.documentElement.removeEventListener("pointerleave", away)
       for (const type of ["pointerdown", "keydown", "scroll"]) removeEventListener(type, away, passive)
     }
@@ -87,7 +94,7 @@ export function Tips() {
     <div ref={place} aria-hidden className="pointer-events-none fixed z-60">
       <div
         ref={card}
-        className="floating flex h-7 origin-top items-center gap-2 rounded-md px-2 text-xs font-medium whitespace-nowrap"
+        className="floating flex min-h-7 w-max max-w-72 origin-top items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-pretty"
       >
         {tip}
         {keys && <Keys of={keys.split(" ")} />}

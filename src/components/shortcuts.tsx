@@ -1,6 +1,6 @@
 import { X } from "lucide-react"
-import { useEffect, useRef } from "react"
-import { Keys } from "@/components/kbd"
+import { Fragment, useEffect, useRef } from "react"
+import { Between, Keys } from "@/components/kbd"
 import { SHORTCUTS } from "@/lib/keys"
 import { play } from "@/lib/motion"
 import { overlay } from "@/lib/overlay"
@@ -59,7 +59,7 @@ export function Shortcuts() {
           type="button"
           aria-label="Close"
           onClick={() => overlay.set(null)}
-          className="nav-item flex size-6 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
+          className="nav-item flex size-6 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
         >
           <X className="size-3.5" strokeWidth={2} />
         </button>
@@ -72,8 +72,11 @@ export function Shortcuts() {
               <div key={does} className="flex min-h-7.5 items-center justify-between gap-3 px-2">
                 <dt>{does}</dt>
                 <dd className="flex items-center gap-1">
-                  {keys.map((each) => (
-                    <Keys key={each.join()} of={each} />
+                  {keys.map((each, i) => (
+                    <Fragment key={each.join()}>
+                      {i > 0 && <Between>or</Between>}
+                      <Keys of={each} />
+                    </Fragment>
                   ))}
                 </dd>
               </div>

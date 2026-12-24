@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react"
 import { play } from "@/lib/motion"
-import { roll } from "@/lib/reveal"
+import { countOn, roll } from "@/lib/reveal"
 import { cn } from "@/lib/utils"
 
 /** How far you have got with a topic: a ring that closes, and a tick once there is nothing left. */
@@ -39,6 +39,21 @@ export function Meter({ part, delay = 0, className }: { part: number; delay?: nu
         className="block h-full rounded-full bg-foreground transition-[width] duration-300"
         style={{ width: `${part * 100}%` }}
       />
+    </span>
+  )
+}
+
+/** A line that says how many there are. One more, and it counts on. */
+export function Tally({ text, className }: { text: string; className?: string }) {
+  const line = useRef<HTMLSpanElement>(null)
+  const last = useRef(text)
+  useLayoutEffect(() => {
+    if (last.current !== text) countOn(line.current!, last.current, text)
+    last.current = text
+  }, [text])
+  return (
+    <span ref={line} className={cn("tabular-nums", className)}>
+      {text}
     </span>
   )
 }

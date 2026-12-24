@@ -28,7 +28,7 @@ export function Status({ choice }: { choice: Choice | null }) {
     if (choice === before || choice === null) return
     const [, disc, glyph] = icon.current!.children as unknown as SVGElement[]
     play(disc!, { transform: (left) => `scale(${1 - left * 0.75})` }, "pop", { delay: 0.02 })
-    play(glyph!, { strokeDashoffset: (left) => left }, "glide", { delay: 0.08 })
+    play(glyph!, { strokeDashoffset: (left) => left * 1.15 }, "glide", { delay: 0.08 })
   }, [choice])
   const side = choice === null ? null : SIDES[placeAmong(choice)]!
   return (

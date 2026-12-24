@@ -9,15 +9,22 @@ import { takeTurns } from "./ratelimit.ts"
 import { pull } from "./sync.ts"
 
 /**
- * The HTML page. Every address gets the same page with two things filled in: a title and
- * description for link previews, and a snapshot of the questions, so that a first visit
- * can show the list without waiting for a second request.
+ * The HTML page. Every address gets the same page with a few things filled in: a title and
+ * description for link previews, what to show until the app is there, and a snapshot of the
+ * questions, so that a first visit can show the list without waiting for a second request.
  */
-
-const DEFAULT = {
+interface Meta {
+  title: string
+  heading: string
+  description: string
+  /** What kind of page it is, for the shape it has while it loads (see index.html). */
+  page: "home" | "list" | "topic" | "question" | "page"
+}
+const DEFAULT: Meta = {
   title: "Cohere",
   heading: "Find common ground",
   description: "Agree, disagree or pass. Answer quick questions and see where everyone stands.",
+  page: "list",
 }
 
 /** Past this size it is quicker to show the page first and fetch the questions after. */
@@ -38,8 +45,6 @@ export interface PageOptions {
   /** Where this visitor found the site, for link previews: "https://example.com". */
   origin: (c: Context) => string
 }
-
-type Meta = typeof DEFAULT
 
 export function createPages({ sql, live, contact, review, template, origin }: PageOptions) {
   let shared: { version: number; at: number; snapshot: Promise<string> } | undefined
@@ -95,16 +100,18 @@ export function createPages({ sql, live, contact, review, template, origin }: Pa
   const missing = (c: Context) => render(c, DEFAULT, null, 404)
 
   return {
-    home: (c: Context, identity: Identity) => render(c, DEFAULT, identity),
+    /** Whoever is here for the first time is told what this is. */
+    home: (c: Context, identity: Identity) =>
+      render(c, identity.userId === null ? { ...DEFAULT, page: "home" } : DEFAULT, identity),
     named: (name: string) => (c: Context, identity: Identity) =>
-      render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name }, identity),
+      render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name, page: "page" }, identity),
 
     async topic(c: Context, identity: Identity) {
       const [topic] = await sql<{ name: string; description: string }[]>`
         select name, description from topics where id = ${idOf(c)} and not hidden`
       if (!topic) return missing(c)
       const description = topic.description || DEFAULT.description
-      return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description }, identity)
+      return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description, page: "topic" }, identity)
     },
 
     async question(c: Context, identity: Identity) {
@@ -112,7 +119,8 @@ export function createPages({ sql, live, contact, review, template, origin }: Pa
         select body from questions where id = ${idOf(c)} and status = 'live'`
       if (!question) return missing(c)
       const description = "Agree, disagree or pass? Answer to see where everyone stands."
-      return render(c, { title: `${question.body} · Cohere`, heading: question.body, description }, identity)
+      const title = `${question.body} · Cohere`
+      return render(c, { title, heading: question.body, description, page: "question" }, identity)
     },
 
     missing,
@@ -135,8 +143,15 @@ function fill(template: string, meta: Meta, { site, url }: { site: string; url: 
     `<meta name="twitter:card" content="summary_large_image">`,
   ].join("\n    ")
   const data = snapshot && `<script type="application/json" id="snapshot">${snapshot}</script>`
-  // Replacement functions, because a "$&" in somebody's question must stay a "$&".
-  return template.replace(/<!--meta-->.*<!--\/meta-->/s, () => head).replace("<!--snapshot-->", () => data)
+  const filled: Record<string, string> = {
+    "<!--heading-->": escapeHtml(meta.page === "home" || meta.page === "list" ? "Questions" : meta.heading),
+    'data-page="home"': `data-page="${meta.page}"`,
+    "<!--snapshot-->": data,
+  }
+  // All in one go, so that nothing is ever filled into somebody's question. And with a function, because
+  // a "$&" in it must stay a "$&".
+  const places = /<!--meta-->.*<!--\/meta-->|<!--heading-->|data-page="home"|<!--snapshot-->/gs
+  return template.replace(places, (place) => filled[place] ?? head)
 }
 
 /** The id in the address, or "" for something that cannot be one and that Postgres might choke on. */

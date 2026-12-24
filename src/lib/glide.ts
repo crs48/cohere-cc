@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom"
+import { isWide } from "./cursor"
 import { slideFrom } from "./highlight"
-import { type Feel, isCalm, lasts, type Playing, play } from "./motion"
+import { between, type Feel, isCalm, lasts, type Playing, play } from "./motion"
 
 /**
  * The list never moves by halves. Whatever happens, everything takes its new place at once, and
@@ -11,6 +12,9 @@ import { type Feel, isCalm, lasts, type Playing, play } from "./motion"
 const MOVES = ".question-row, [data-moves]"
 /** Just after an answer, a second tap by accident must not hit the question that slides in. */
 const GUARD_MS = 260
+/** Lies over the list for that long, and takes the tap. */
+const shield = document.createElement("div")
+shield.className = "shield"
 
 export interface Place {
   top: number
@@ -27,9 +31,19 @@ interface Options {
   guarded?: boolean
   /** Where the highlight comes from, if not from the question you are on. */
   lens?: Element | null
+  /** The highlight below a question that was pulled aside. It goes back with that one, and the next one gets its own. */
+  aside?: Element | null
   /** Somebody holds a key down. Then the highlight does not slide, but is on its question all the time. */
   hurried?: boolean
 }
+/** How far the shadow of a button reaches, in pixels. */
+const SHADOW = 4
+/**
+ * There is more room than this around the buttons, in pixels. Whatever covers them while a
+ * question opens is gone as soon as it only covers that: they have to take a tap once they can
+ * be seen, and Chrome goes by what was covered in the beginning until it is over.
+ */
+const AROUND = 10
 /** Whatever is this close to the screen, in pixels, moves along, because it may come into view on the way. */
 const BEYOND = 200
 
@@ -40,7 +54,7 @@ let guard = 0
 
 /** Changes the page, and shows the way from how it was to how it is now. */
 export function rearrange(change: () => void, options: Options): void {
-  const { feel, scroll, delay = 0, guarded = false, lens, hurried = false } = options
+  const { feel, scroll, delay = 0, guarded = false, lens, aside, hurried = false } = options
   const calm = isCalm()
   const before = calm ? new Map<HTMLElement, Place>() : places()
   const left = document.querySelector(LENS)
@@ -72,16 +86,24 @@ export function rearrange(change: () => void, options: Options): void {
     const grown = height - then.height
     const face = element.querySelector(".face")
     if (face && Math.abs(grown) > 1) {
-      steps.push(() => run(face, { clipPath: (left) => `inset(-1rem -1rem ${grown * left}px)` }, feel, { delay }))
+      const enough = AROUND / Math.abs(grown)
+      const clipPath = (left: number) => `inset(-1rem -1rem ${grown * left}px)`
+      steps.push(() => run(face, { clipPath }, feel, { delay, enough }))
     }
   }
   const list = document.querySelector<HTMLElement>("[data-list]")
   const by = list && toolbarBefore ? toolbarBefore.top - list.getBoundingClientRect().top : 0
   const speed = list ? before.get(list.closest<HTMLElement>("[data-moves]")!)?.speed : 0
   const toolbar = moveToolbar(by, feel, { delay, speed })
-  const highlight = hurried || !lensWas ? undefined : moveLens(lensBefore!, lensWas, before, feel, delay)
+  const current = document.querySelector(LENS)
+  const goesOn = !hurried && !aside && lensWas ? lensBefore : null
+  const highlight = goesOn ? moveLens(goesOn, lensWas!, before, feel, delay) : undefined
   for (const step of [...steps, toolbar, highlight]) step?.()
-  if (left && left !== lensBefore) run(left, { opacity: (left) => left }, "swift", { delay })
+  if (aside && current && current !== left) run(current, comingUp(current, before), feel, { delay })
+  // What has nowhere to go fades where it is.
+  for (const each of new Set([left, aside]))
+    if (each && each !== current && each !== goesOn && !hurried)
+      run(each, { opacity: (left) => left }, "swift", { delay })
   clearTimeout(rest)
   const time = steps.length > 0 || highlight ? delay * 1000 + lasts(feel) : 0
   rest = window.setTimeout(() => delete dataset.gliding, time)
@@ -91,7 +113,15 @@ export function rearrange(change: () => void, options: Options): void {
 function halt(): void {
   for (const each of moving.values()) each.cancel()
   moving.clear()
+  busyUntil = 0
 }
+
+let busyUntil = 0
+/** Whether anything is on its way right now, so that it cannot be seen yet where it is. */
+export const isUnderway = (): boolean => performance.now() < busyUntil
+
+/** Whether the list still has some way to go, as it does for somebody who gives one answer after the other. */
+export const isOnItsWay = (): boolean => [...moving.values()].some((each) => Math.abs(each.now().left) > 4)
 
 /** Going to another page ends whatever was going on here. */
 export function stop(): void {
@@ -99,18 +129,23 @@ export function stop(): void {
   clearTimeout(rest)
   clearTimeout(guard)
   delete dataset.gliding
-  delete dataset.guard
+  shield.remove()
 }
 
 function keepOff(): void {
-  dataset.guard = ""
+  document.body.append(shield)
   clearTimeout(guard)
-  guard = window.setTimeout(() => delete dataset.guard, GUARD_MS)
+  // It counts from the tap itself: a slow phone has taken a while to get here.
+  const tapped = window.event?.timeStamp ?? performance.now()
+  guard = window.setTimeout(() => shield.remove(), tapped + GUARD_MS - performance.now())
 }
+export const isGuarded = (): boolean => shield.isConnected
 
 /** Shows something on its way, until something else happens here. */
 export function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]?]): void {
-  moving.set(element, play(element, ...how))
+  const playing = play(element, ...how)
+  moving.set(element, playing)
+  busyUntil = Math.max(busyUntil, performance.now() + playing.lasts)
 }
 
 /** The highlight, where there is one. */
@@ -153,11 +188,41 @@ export function moveToolbar(by: number, feel: Feel, options: { delay?: number; s
   return () => run(bar, { transform }, feel, { ...options, from: by })
 }
 
-/** How far down the page is once its list begins right below the toolbar, unless you are further up already. */
+/** Where the toolbar can be seen on the screen. The list comes out from below it. */
+export const toolbarTop = (): number => document.querySelector("[data-toolbar]")?.getBoundingClientRect().top ?? 0
+
+/**
+ * What is above the list has gone, or is back again. The list may have other questions in it now,
+ * but it goes along as one, from where it was on the screen. `top` is where the toolbar was.
+ */
+export function moveList(top: number): void {
+  const bar = document.querySelector("[data-toolbar]")
+  if (!bar) return
+  const by = top - toolbarTop()
+  const isBelow = (element: HTMLElement) => {
+    if (!(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+    const { top, bottom } = element.getBoundingClientRect()
+    return Math.max(bottom, bottom + by) > 0 && Math.min(top, top + by) < innerHeight
+  }
+  const below = [...document.querySelectorAll<HTMLElement>(MOVES)].filter(isBelow)
+  const toolbar = moveToolbar(by, "glide")
+  toolbar?.()
+  for (const element of below) {
+    if (Math.abs(by) > 0.4) run(element, { transform: (left) => `translateY(${left}px)` }, "glide", { from: by })
+    play(element, { opacity: (left) => 1 - left * 0.35 }, "swift")
+  }
+}
+
+/**
+ * How far down the page is once its list begins right below the toolbar, unless you are further up
+ * already. A list may be too short for that. Then the page is at its beginning, and not somewhere in between.
+ */
 export function listStart(): number {
   const [bar, list] = [document.querySelector("[data-toolbar]"), document.querySelector("[data-list]")]
   if (!bar || !list) return 0
-  return Math.min(scrollY, scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top))
+  const start = scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top)
+  const furthest = document.documentElement.scrollHeight - innerHeight
+  return scrollY < start ? Math.min(scrollY, furthest) : start <= furthest ? start : 0
 }
 
 const rowOf = (lens: Element): HTMLElement => lens.closest<HTMLElement>(".question-row")!
@@ -167,6 +232,18 @@ function whereIs(lens: Element, before: Map<HTMLElement, Place>) {
   const { left, top, width, height } = lens.getBoundingClientRect()
   const speed = (moving.get(lens)?.now().speed ?? 0) + (before.get(rowOf(lens))?.speed ?? 0)
   return { left, top, width, height, speed }
+}
+
+/** A highlight that comes up where it is. It is no higher than its question, which may still be opening. */
+function comingUp(lens: Element, before: Map<HTMLElement, Place>) {
+  const row = rowOf(lens)
+  const { height } = row.getBoundingClientRect()
+  const grown = Math.max(0, height - (before.get(row)?.height ?? height))
+  const round = getComputedStyle(lens).borderRadius
+  return {
+    opacity: (left: number) => 1 - left ** 3,
+    clipPath: (left: number) => `inset(0px 0px ${grown * left}px round ${round})`,
+  }
 }
 
 /** The highlight goes from the question you were on to the one you are on now. */
@@ -194,8 +271,19 @@ function moveLens(
   ] as const
   // While the list comes along below it, the highlight stands still: the two of them cancel each other out.
   const speed = Math.abs(by) < 1 ? 0 : (then.speed - (rowThen?.speed ?? 0)) / by
+  // The buttons lie on the highlight. As long as it is not there yet, only what it has reached of them can be seen.
+  const answers = isWide() ? null : row.querySelector(".answers[data-open]")
+  const box = answers?.getBoundingClientRect()
+  const [above, below] = box ? [box.top - now.top, box.bottom - now.top] : [0, 0]
+  const clipPath = (left: number) => {
+    const [top, bottom] = [by * left, by * left + between(then.height, now.height, Math.min(1, Math.max(0, left)))]
+    return `inset(${Math.max(-SHADOW, top - above)}px -${SHADOW}px ${Math.max(-SHADOW, below - bottom)}px)`
+  }
+  const enough = AROUND / (Math.abs(by) + Math.abs(then.height - now.height))
+  const round = getComputedStyle(lens).borderRadius
   return () => {
-    const playing = slideFrom(lens, ...spots, feel, { delay, speed })
+    if (answers) run(answers, { clipPath }, feel, { delay, speed, enough })
+    const playing = slideFrom(lens, ...spots, feel, { delay, speed, round })
     const now = () => {
       const { left, speed } = playing.now()
       return { left: left * by, speed: speed * by }

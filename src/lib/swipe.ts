@@ -1,4 +1,5 @@
-import { answer, idOf, inSight } from "./answering"
+import { answer, idOf, inSight, placeOf } from "./answering"
+import { cursor } from "./cursor"
 import { isCalm, type Playing, play } from "./motion"
 import { choiceOf, type Side } from "./reveal"
 
@@ -18,6 +19,8 @@ const FAR = 84
 const [SHORT, FAST] = [28, 480]
 /** Between the question and what appears beside it. */
 const GAP = 6
+/** Nobody sees within this time that a question has not quite made way for the next one, in milliseconds. */
+const BLIND = 260
 
 interface Pull {
   row: HTMLElement
@@ -35,12 +38,16 @@ interface Pull {
   beside: Beside | null
   /** Nobody is pulling: it only shows that somebody could. */
   isHint?: boolean
+  /** It had been pulled aside already when the finger came. So it takes a little more than that to count. */
+  wasHint?: boolean
 }
 
 let pull: Pull | null = null
 /** Questions on their way back. A finger can catch them. */
 const returning = new WeakMap<HTMLElement, { playing: Playing; end: () => void }>()
 let swallowUntil = 0
+/** The question that was swiped last, and when. */
+let last: { row: HTMLElement; time: number } | null = null
 
 export function listenToSwipes(): void {
   addEventListener("touchstart", begin, { passive: true })
@@ -69,11 +76,13 @@ const isZoomed = (): boolean => (visualViewport?.scale ?? 1) > 1.01
 
 function begin({ touches, timeStamp: time }: TouchEvent): void {
   const { target, clientX: x, clientY: y } = touches[0]!
-  const row = (target as Element).closest<HTMLElement>(".question-row")
+  let row = (target as Element).closest<HTMLElement>(".question-row")
+  // Whoever swipes again this soon means the next one.
+  if (row && row === last?.row && time - last.time < BLIND && cursor.id) row = placeOf(cursor.id)
   const trace = [{ x, time }]
   if (pull?.isHint && pull.row === row && touches.length === 1) {
     // It holds still under the finger, which may want to tap a button, to scroll or to pull.
-    pull = { ...pull, x, y, from: pull.at, trace, isHint: false }
+    pull = { ...pull, x, y, from: pull.at, trace, isHint: false, wasHint: true }
     return
   }
   const isFirst = !pull || pull.isHint
@@ -134,7 +143,7 @@ function follow(pull: Pull, wanted: number): void {
   pull.card.style.transform = `translateX(${pull.at}px)`
   pull.beside.show(at)
   // Once it counts, it does not stop counting because a finger trembles.
-  pull.beside.count(free > 0 && at >= (pull.beside.counts ? FAR - 10 : FAR))
+  pull.beside.count(free > 0 && at >= (pull.beside.counts ? FAR - 10 : FAR), pull.isHint)
 }
 
 function end({ touches, timeStamp }: TouchEvent): void {
@@ -146,14 +155,18 @@ function end({ touches, timeStamp }: TouchEvent): void {
     else pull = null
     return
   }
-  const { row, at, trace, beside } = pull
+  const { row, at, from, trace, beside, wasHint } = pull
   const speed = speedOf(trace, timeStamp)
   const [outwards, side] = [speed * Math.sign(at), beside!.side]
   const thrown = Math.abs(at) > SHORT && outwards > FAST && side !== said(row)
   // Whoever is on the way back has changed their mind.
-  const counts = thrown || (beside!.counts && outwards > -FAST)
+  const far = beside!.counts && outwards > -FAST && !(wasHint && Math.abs(at - from) < SHORT)
+  const counts = thrown || far
   swallowUntil = performance.now() + 80
-  if (counts) learned()
+  if (counts) {
+    learned()
+    last = { row, time: timeStamp }
+  }
   letGo(counts ? side : null, speed)
 }
 
@@ -210,8 +223,8 @@ function learned(): void {
   }
 }
 
-/** How long nothing has to happen before the hint, how long it takes and how far it goes. */
-const [QUIET_MS, HINT_MS, HINT_PX] = [1500, 1900, 66]
+/** How long nothing has to happen before the hint, how long it takes, and how far it goes: until it would count. */
+const [QUIET_MS, HINT_MS, HINT_PX] = [1500, 2200, FAR + 8]
 let hintTimer = 0
 let watching: AbortController | undefined
 
@@ -249,20 +262,22 @@ function hint(): void {
     if (part >= 1) return letGo(null)
     // Round and round like a pendulum, but it stays a little longer where there is something to read.
     const swing = Math.sin(part * 2 * Math.PI)
-    follow(mine, Math.sign(swing) * Math.abs(swing) ** 0.75 * HINT_PX)
+    follow(mine, Math.sign(swing) * Math.abs(swing) ** 0.6 * HINT_PX)
     requestAnimationFrame(lean)
   }
   lean()
 }
 
-/** Icon and word come up as there is room for them. */
-const shown = (at: number): number => Math.min(1, Math.max(0, (at - 20) / (FAR - 30)))
+/** Sign and word come up as there is room for them: nothing at `from`, and all of it at `to`. */
+const shown = (at: number, from: number, to: number): number => Math.min(1, Math.max(0, (at - from) / (to - from)))
 
 /** What appears beside a question while it is pulled aside. */
 class Beside {
   readonly side: Side
   counts = false
   readonly #element = document.createElement("div")
+  /** How wide it has to be for the whole word. */
+  readonly #room: number
 
   constructor(row: HTMLElement, side: Side) {
     this.side = side
@@ -274,20 +289,32 @@ class Beside {
     name.textContent = NAMES[side]
     this.#element.append(glyph, name)
     row.append(this.#element)
+    this.#room = GAP + name.offsetWidth + 6
   }
 
   show(at: number): void {
     const { style } = this.#element
     style.width = `${Math.max(0, at - GAP)}px`
-    style.setProperty("--shown", String(shown(at)))
+    style.opacity = String(shown(at, GAP, GAP + 10))
+    const [sign, word] = this.#element.children as unknown as [HTMLElement, HTMLElement]
+    sign.style.opacity = String(this.#sign(at))
+    word.style.opacity = String(this.#word(at))
+    // Until there is a word below it, the sign is in the middle.
+    sign.style.translate = `0 ${(1 - this.#word(at)) * 0.5625}rem`
+  }
+  #sign(at: number): number {
+    return shown(at, 24, 48)
+  }
+  #word(at: number): number {
+    return shown(at, this.#room, Math.max(this.#room + 6, FAR - 4))
   }
 
-  count(counts: boolean): void {
+  count(counts: boolean, quietly = false): void {
     if (counts === this.counts) return
     this.counts = counts
     this.#element.toggleAttribute("data-counts", counts)
     if (!counts) return
-    navigator.vibrate?.(10)
+    if (!quietly) navigator.vibrate?.(10)
     play(this.#element.firstElementChild!, { transform: (left) => `scale(${1.2 - left * 0.2})` }, "pop")
   }
 
@@ -297,11 +324,15 @@ class Beside {
   }
 
   close(from: number, speed: number): void {
-    const width = (left: number) =>
-      `${Math.max(0, Math.abs(left) - GAP) * (Math.sign(left) === Math.sign(from) ? 1 : 0)}px`
-    const opacity = (left: number) => shown(Math.abs(left))
-    play(this.#element, { width }, "settle", { from, speed })
-    for (const child of this.#element.children) play(child, { opacity }, "settle", { from, speed })
+    // How much of it there still is. Thrown back too far, the question is on the other side of it for a moment.
+    const rest = (left: number) => (Math.sign(left) === Math.sign(from) ? Math.abs(left) : 0)
+    const width = (left: number) => `${Math.max(0, rest(left) - GAP)}px`
+    const opacity = (left: number) => shown(rest(left), GAP, GAP + 10)
+    const [sign, word] = this.#element.children as unknown as [HTMLElement, HTMLElement]
+    play(this.#element, { width, opacity }, "settle", { from, speed })
+    play(sign, { opacity: (left) => this.#sign(rest(left)) }, "settle", { from, speed })
+    play(word, { opacity: (left) => this.#word(rest(left)) }, "settle", { from, speed })
+    for (const each of [this.#element, sign, word]) each.style.opacity = "0"
     this.#element.style.width = isCalm() ? "0" : ""
   }
 

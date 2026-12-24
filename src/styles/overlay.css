@@ -12,6 +12,20 @@
     background: var(--veil);
   }
 
+  @supports selector(::highlight(in-menu)) {
+    .found[data-search] [aria-selected="false"] .name {
+      color: var(--muted-foreground);
+    }
+    /* Safari marks nothing that cannot be selected. */
+    .found[data-search] .name {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+  }
+  .found[data-more] {
+    mask-image: linear-gradient(to top, transparent, #000 3.5rem);
+  }
+
   .key {
     display: inline-flex;
     align-items: center;

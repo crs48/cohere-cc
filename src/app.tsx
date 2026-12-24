@@ -1,13 +1,14 @@
 import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Header, Sidebar, TabBar } from "@/components/chrome"
-import { Messages } from "@/components/messages"
-import { buttonVariants } from "@/components/ui/button"
+import { Sidebar, TabBar } from "@/components/chrome"
+import { Messages, Spoken } from "@/components/messages"
+import { Nowhere } from "@/components/nowhere"
+import { focusOn, goOn, onHand } from "@/lib/answering"
 import { isWide } from "@/lib/cursor"
 import { listStart, stop as stopGlide } from "@/lib/glide"
 import { notify } from "@/lib/notice"
 import { overlay } from "@/lib/overlay"
 import { arrive } from "@/lib/passage"
-import { Link, savedScroll, usePlace } from "@/lib/router"
+import { savedScroll, usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { Ask } from "@/pages/ask"
 import { QuestionPage } from "@/pages/question"
@@ -26,6 +27,7 @@ export function App() {
   useLayoutEffect(() => {
     stopGlide()
     scrollTo(0, savedScroll(key) ?? (arrived.current === path ? listStart() : 0))
+    goOn()
     arrive()
   }, [key, path])
   // Tell people who listen to the page that it is a different one now.
@@ -37,12 +39,23 @@ export function App() {
 
   return (
     <>
-      <div className="mx-auto flex max-w-2xl lg:max-w-[90rem]">
+      <button
+        type="button"
+        className="skip floating"
+        onClick={() => {
+          const here = onHand()
+          if (here) focusOn(here)
+          else main.current?.focus({ preventScroll: true })
+        }}
+      >
+        Skip to content
+      </button>
+      <div className="mx-auto flex max-w-[90rem]">
         <Sidebar />
         <main
           ref={main}
           tabIndex={-1}
-          className="relative min-h-dvh min-w-0 flex-1 pb-[calc(3.25rem+env(safe-area-inset-bottom))] outline-none lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:bg-background lg:pb-0"
+          className="relative min-h-dvh min-w-0 flex-1 pb-[calc(3.25rem+env(safe-area-inset-bottom))] outline-none low:pb-[calc(2.25rem+env(safe-area-inset-bottom))] lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:bg-background lg:pb-0"
         >
           <Page path={path} />
         </main>
@@ -50,6 +63,7 @@ export function App() {
       <div className="frame" aria-hidden />
       <TabBar />
       <Messages />
+      <Spoken />
       <Overlays />
     </>
   )
@@ -91,15 +105,5 @@ function Page({ path }: { path: string }) {
   if (path === "/review") return <Review />
   if (first === "t" && id && !more) return <Questions key={path} topicId={id} />
   if (first === "q" && id && !more) return <QuestionPage key={path} id={id} />
-  return (
-    <>
-      <Header />
-      <div className="px-6 py-16 text-center">
-        <h1 className="mb-5 text-lg font-semibold">There’s nothing at this address</h1>
-        <Link to="/" className={buttonVariants({ size: "lg" })}>
-          See all questions
-        </Link>
-      </div>
-    </>
-  )
+  return <Nowhere title="There’s nothing at this address" />
 }

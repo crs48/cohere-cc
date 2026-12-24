@@ -12,6 +12,8 @@
 @source "./**/*.{ts,tsx}";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
+/* A phone held sideways. There is room for the question you are on and little else. */
+@custom-variant low (@media (max-height: 26rem));
 
 /* Stands in while the real font loads. Same width and height, so nothing jumps when it arrives. */
 @font-face {
@@ -43,6 +45,17 @@
   --disagree: #ea6420;
   --pass: #8b919b;
   --agree: #257de0;
+  /* Below white words they have to be darker. */
+  --disagree-deep: #c84e12;
+  --pass-deep: #6e747f;
+  --agree-deep: #2173d6;
+  /* A hint of them, on what the mouse is over. */
+  --disagree-wash: rgb(234 100 32 / 0.07);
+  --pass-wash: rgb(110 116 127 / 0.08);
+  --agree-wash: rgb(37 125 224 / 0.07);
+  --disagree-edge: rgb(234 100 32 / 0.45);
+  --pass-edge: rgb(110 116 127 / 0.45);
+  --agree-edge: rgb(37 125 224 / 0.45);
 
   /* On a wide screen the page is a sheet that lies on this. */
   --frame: #f6f6f7;
@@ -52,11 +65,11 @@
   --popover-foreground: #17181b;
   --primary: #17181b;
   --primary-foreground: #ffffff;
-  --secondary: #f3f3f5;
+  --secondary: #f5f5f6;
   --secondary-foreground: #17181b;
-  --muted: #f3f3f5;
+  --muted: #f5f5f6;
   --muted-foreground: #676b74;
-  --accent: #f3f3f5;
+  --accent: #f5f5f6;
   --accent-foreground: #17181b;
   --destructive: #b92d17;
   --destructive-soft: #f8eae8;
@@ -64,16 +77,17 @@
   --border: #ebebee;
   --input: #d6d7dc;
   --ring: #6b7280;
-  --ring-soft: rgb(107 114 128 / 0.45);
+  --ring-soft: rgb(107 114 128 / 0.8);
   --radius: 0.5rem;
 
-  /* The question you are on, and what stands out from it. */
+  /* The question you are on, and what stands out from it. Whatever has an edge has it on the inside, or it would be larger than its neighbours. */
   --lens: rgb(20 24 34 / 0.042);
+  --lens-soft: rgb(20 24 34 / 0.022);
   --lens-edge: rgb(20 24 34 / 0.09);
   --raised: #ffffff;
-  --raised-hover: #fafafb;
-  --raised-edge: 0 0 0 1px rgb(20 24 34 / 0.09), 0 1px 2px rgb(20 24 34 / 0.07);
-  --faint: #b4b7be;
+  --raised-hover: #f8f8f9;
+  --raised-edge: inset 0 0 0 1px rgb(20 24 34 / 0.12), 0 1px 2px rgb(20 24 34 / 0.06);
+  --faint: #a3a7b0;
   --floating-edge: 0 0 0 1px rgb(20 24 34 / 0.08), 0 3px 10px rgb(20 24 34 / 0.06), 0 12px 32px rgb(20 24 34 / 0.12);
   --veil: rgb(20 24 34 / 0.08);
 }
@@ -83,6 +97,12 @@
     --disagree: #e76624;
     --pass: #767c86;
     --agree: #338ced;
+    --disagree-wash: rgb(231 102 36 / 0.16);
+    --pass-wash: rgb(144 150 160 / 0.14);
+    --agree-wash: rgb(51 140 237 / 0.16);
+    --disagree-edge: rgb(231 102 36 / 0.6);
+    --pass-edge: rgb(144 150 160 / 0.5);
+    --agree-edge: rgb(51 140 237 / 0.6);
 
     --frame: #08090a;
     --background: #101113;
@@ -91,11 +111,11 @@
     --popover-foreground: #eeeff2;
     --primary: #eeeff2;
     --primary-foreground: #17181b;
-    --secondary: #1e1f23;
+    --secondary: #1d1e20;
     --secondary-foreground: #eeeff2;
-    --muted: #1e1f23;
+    --muted: #1d1e20;
     --muted-foreground: #9096a0;
-    --accent: #1e1f23;
+    --accent: #1d1e20;
     --accent-foreground: #eeeff2;
     --destructive: #ff8068;
     --destructive-soft: #412926;
@@ -103,14 +123,15 @@
     --border: #202226;
     --input: #35373d;
     --ring: #9096a0;
-    --ring-soft: rgb(144 150 160 / 0.5);
+    --ring-soft: rgb(144 150 160 / 0.72);
 
     --lens: rgb(255 255 255 / 0.055);
+    --lens-soft: rgb(255 255 255 / 0.03);
     --lens-edge: rgb(255 255 255 / 0.1);
     --raised: #2a2c31;
     --raised-hover: #303238;
-    --raised-edge: 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.35);
-    --faint: #555a63;
+    --raised-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.35);
+    --faint: #626771;
     --floating-edge: 0 0 0 1px rgb(255 255 255 / 0.09), 0 4px 12px rgb(0 0 0 / 0.4), 0 24px 64px rgb(0 0 0 / 0.55);
     --veil: rgb(0 0 0 / 0.42);
   }
@@ -124,6 +145,7 @@
   --color-agree: var(--agree);
   --color-frame: var(--frame);
   --color-lens: var(--lens);
+  --color-lens-soft: var(--lens-soft);
   --color-lens-edge: var(--lens-edge);
   --color-raised: var(--raised);
   --color-raised-hover: var(--raised-hover);
@@ -175,24 +197,69 @@
   }
 }
 
+/*
+ * What is not there yet, in the shape and the place it is going to have (see index.html). Whatever
+ * is grey here lets through what is below it, so that it can be seen on the highlight as well.
+ */
 @layer components {
-  /* The shape of a question: a circle, what it says, and where it belongs. */
-  .skeleton-row {
-    @apply relative h-25;
+  .skeleton-row,
+  .skeleton-nav > i,
+  .skeleton-toolbar,
+  .skeleton-tabs {
+    position: relative;
   }
   .skeleton-row::before,
   .skeleton-row::after,
-  .skeleton-row > i {
-    position: absolute;
+  .skeleton-row > i,
+  .skeleton-nav > i::before,
+  .skeleton-nav > i::after,
+  .skeleton-toolbar > i,
+  .skeleton-tabs > i {
     border-radius: 99px;
-    background: var(--muted);
+    background: var(--lens);
     content: "";
+  }
+  .skeleton-row::before,
+  .skeleton-row::after,
+  .skeleton-row > i,
+  .skeleton-nav > i::before,
+  .skeleton-nav > i::after {
+    position: absolute;
+  }
+
+  /* A question: a circle, what it says, and where it belongs. The first one shows its answers. */
+  .skeleton-rows {
+    padding-block: 0.25rem;
+    -webkit-mask-image: linear-gradient(#000 40%, transparent);
+    mask-image: linear-gradient(#000 40%, transparent);
+  }
+  .skeleton-row {
+    height: 5.8125rem;
+  }
+  /* It is a little narrower, as the highlight is, and everything on it has its place all the same. */
+  .skeleton-row[data-open] {
+    height: 9.3125rem;
+    margin-inline: 0.5rem;
+    padding: 5.6875rem 0.75rem 0;
+    border-radius: 0.75rem;
+    background: var(--lens);
+  }
+  .skeleton-row[data-open]::before {
+    margin-left: -0.5rem;
+    border-color: var(--lens-edge);
+  }
+  .skeleton-row[data-open]::after,
+  .skeleton-row[data-open] > i {
+    margin-left: -0.5rem;
+  }
+  .skeleton-row:not([data-open]) + .skeleton-row {
+    background: linear-gradient(var(--border), var(--border)) 3.125rem 0 / calc(100% - 4.375rem) 1px no-repeat;
   }
   .skeleton-row::before {
     inset: 1rem auto auto 1.25rem;
     width: 1.125rem;
     height: 1.125rem;
-    border: 0.125rem solid var(--muted);
+    border: 0.125rem solid var(--lens);
     background: none;
   }
   .skeleton-row > i {
@@ -205,7 +272,7 @@
     width: 38%;
   }
   .skeleton-row::after {
-    inset: 3.9375rem auto auto 3.125rem;
+    inset: 4.0625rem auto auto 3.125rem;
     width: 8rem;
     height: 0.625rem;
     opacity: 0.7;
@@ -216,12 +283,118 @@
   .skeleton-row:nth-child(3n) > i + i {
     width: 27%;
   }
+  .skeleton-answers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+  .skeleton-answers > i {
+    height: 2.75rem;
+    border-radius: 0.625rem;
+    box-shadow: inset 0 0 0 1px var(--lens-edge);
+  }
+
+  .skeleton-chips {
+    display: flex;
+    gap: 0.375rem;
+    padding: 0 1.25rem 0.25rem;
+    overflow: hidden;
+  }
+  .skeleton-chips > i {
+    flex: none;
+    width: 7rem;
+    height: 2rem;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .skeleton-chips > :nth-child(3n + 1) {
+    width: 9rem;
+  }
+  .skeleton-chips > :nth-child(3n) {
+    width: 5rem;
+  }
+  .skeleton-toolbar {
+    display: flex;
+    height: 3rem;
+    align-items: center;
+    gap: 1.125rem;
+    padding-inline: 1.25rem;
+  }
+  .skeleton-toolbar > i {
+    width: 3rem;
+    height: 0.625rem;
+  }
+  .skeleton-toolbar > :last-child {
+    width: 5.5rem;
+    margin-left: auto;
+  }
+  .skeleton-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    place-items: center;
+    height: calc(3.25rem + 1px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: var(--background);
+  }
+  .skeleton-tabs > i {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  @media (max-height: 26rem) {
+    .skeleton-tabs {
+      height: calc(2.25rem + 1px + env(safe-area-inset-bottom));
+    }
+  }
+
+  .skeleton-nav > i {
+    display: block;
+    height: 1.9375rem;
+  }
+  .skeleton-nav > i::before {
+    top: 0.4375rem;
+    width: 1rem;
+    height: 1rem;
+  }
+  .skeleton-nav > i::after {
+    top: 0.625rem;
+    left: 1.625rem;
+    width: 5.5rem;
+    height: 0.625rem;
+  }
+  .skeleton-nav > :nth-child(3n + 2)::after {
+    width: 7rem;
+  }
+  .skeleton-nav > :nth-child(4n + 3)::after {
+    width: 4.5rem;
+  }
+
   @media (min-width: 64rem) {
-    .skeleton-row {
-      @apply h-12;
+    .skeleton-tabs,
+    .skeleton-chips {
+      display: none;
+    }
+    .skeleton-toolbar {
+      height: 2.75rem;
+    }
+    .skeleton-row,
+    .skeleton-row[data-open] {
+      height: 3rem;
+      padding: 0;
+    }
+    .skeleton-row[data-open] {
+      border-radius: 0.5rem;
+    }
+    .skeleton-row[data-open]::after {
+      display: none;
+    }
+    .skeleton-row:not([data-open]) + .skeleton-row {
+      background-position-x: 3rem;
+      background-size: calc(100% - 4.25rem) 1px;
     }
     .skeleton-row::before {
-      top: 1rem;
       width: 1rem;
       height: 1rem;
     }
@@ -245,15 +418,30 @@
     .skeleton-row:nth-child(4n + 2)::after {
       width: 7rem;
     }
+    .skeleton-row .skeleton-answers {
+      position: absolute;
+      inset: 0.5625rem 0.75rem auto auto;
+      grid-template-columns: 5.875rem 5.375rem 7rem;
+      gap: 0.375rem;
+    }
+    .skeleton-row .skeleton-answers > i {
+      height: 1.875rem;
+      border-radius: 0.4375rem;
+    }
   }
-  .skeleton-rows {
-    mask-image: linear-gradient(black 25%, transparent);
-  }
+
   /* Most of the time everything is there before you would notice, and a flash of grey would only distract. */
-  .skeleton {
+  .skeleton-rows,
+  .skeleton-answers,
+  .skeleton-chips,
+  .skeleton-toolbar,
+  .skeleton-nav,
+  .skeleton-tabs {
     animation: appear 200ms 300ms both;
   }
-  .skeleton .skeleton-rows {
+  .skeleton-row > i,
+  .skeleton-row::before,
+  .skeleton-row::after {
     animation: breathe 1s 700ms infinite alternate ease-in-out;
   }
 }
@@ -266,7 +454,7 @@
 
 @keyframes breathe {
   to {
-    opacity: 0.7;
+    opacity: 0.5;
   }
 }
 

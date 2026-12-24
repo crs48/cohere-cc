@@ -1,6 +1,6 @@
 import type { Choice } from "../../shared/protocol.ts"
 import type { View } from "../sync/store.ts"
-import { isRoomy, isWide } from "./cursor"
+import { isWide } from "./cursor"
 import { between, type Feel, isCalm, isMoving, lasts, play, still } from "./motion"
 import { shares } from "./numbers"
 
@@ -65,6 +65,17 @@ export function withCue(next: Partial<Cue>, draw: () => void): void {
   }
 }
 
+/** For a list that is new: nobody has seen its questions open or closed, so they just are what they are. */
+export function settledAlready(change: () => void): void {
+  const still = { ...NOTHING, instant: true }
+  cue = still
+  change()
+  // The page is drawn right after this, but not before it.
+  queueMicrotask(() => {
+    if (cue === still) cue = NOTHING
+  })
+}
+
 /** Remembers where the buttons are, just before one of them turns into an answer. */
 export function press(block: HTMLElement, side: number): Pressed {
   const from = origin(block)
@@ -92,7 +103,7 @@ const isWhole = (block: HTMLElement): boolean => block.querySelectorAll(".mark, 
 
 /** Where a question is one line, the buttons take the place of what it says there otherwise. */
 const instead = (block: HTMLElement): HTMLElement | null =>
-  isWide() && !isRoomy() ? (block.closest(".question-row")?.querySelector<HTMLElement>(".meta") ?? null) : null
+  isWide() ? (block.closest(".question-row")?.querySelector<HTMLElement>(".meta") ?? null) : null
 
 function enter(block: HTMLElement): void {
   // Somebody may come back before they are quite gone. Then they go on from there.
@@ -126,8 +137,26 @@ function leave(block: HTMLElement): void {
   if (meta) play(meta, { opacity: (left) => 1 - left }, "swift", { delay: 0.08 })
 }
 
-/** The numbers count while they come into view. */
+/** The same answer once more changes nothing, but it has been heard. */
+export function again(block: HTMLElement, side: number): void {
+  if (isCalm()) return
+  const button = block.querySelectorAll<HTMLElement>(".answer")[side]
+  if (button) play(button, { transform: (left) => `translateY(${left * 2.5}px)` }, "pop")
+}
+
+/** There is no question to go on to, so the one you are on gives way a little and comes back. */
+export function giveWay(place: HTMLElement, by: 1 | -1): void {
+  const card = place.querySelector<HTMLElement>(".card")
+  if (card && !isCalm()) play(card, { transform: (left) => `translateY(${left * by * 3}px)` }, "pop")
+}
+
+/**
+ * The numbers count while they come into view, yours before the others. Where they are above their
+ * words, those have to get out of the way first.
+ */
 const COUNTING = 0.06
+const CLEAR = 0.1
+const AFTER_YOURS = 0.05
 
 function reveal(block: HTMLElement, view: View): void {
   if (isCalm()) {
@@ -145,8 +174,15 @@ function reveal(block: HTMLElement, view: View): void {
     bottom: bottom - at.top,
   })
 
+  // Everything is measured before anything moves.
+  const buttons = [...block.querySelectorAll<HTMLElement>(".answer")].map((button) => {
+    const [word, mark] = [button.querySelector<HTMLElement>(".word")!, button.querySelector<HTMLElement>(".mark")!]
+    return { button, word, mark, share: button.querySelector<HTMLElement>(".share")! }
+  })
+  const [words, marks] = [buttons.map(({ word }) => boxOf(word, from)), buttons.map(({ mark }) => boxOf(mark, from))]
+  const larger = pressed ? pressed.size / sizeOf(block) : 1
   const parts = [...block.querySelectorAll<HTMLElement>(".part")]
-  const thick = parts[0]!.offsetHeight
+  const thick = thicknessOf(block)
   const boxes = pressed?.boxes?.map(here)
   const tall = Math.max(height, ...(boxes ?? []).map((box) => box.bottom))
   // Without buttons to start from, the bar comes from the side where you saw your answer come up.
@@ -156,25 +192,17 @@ function reveal(block: HTMLElement, view: View): void {
     const to = { ...inPixels(segment, width), top: 0, bottom: thick }
     const start = boxes?.[i] ?? { left: edge, right: edge, top: 0, bottom: thick }
     const radius = boxes ? 10 : thick / 2
-    part.style.height = `${tall}px`
     // The other two stay pale for as long as there are words on them.
     const opacity = (left: number) => (pressed?.side === i || !boxes ? 1 : 0.18 + 0.82 * (1 - left) ** 2)
     // They roll up first and spread out then, so that none of them passes over the words of another.
-    const clipPath = (left: number) => {
+    shape(part, width, tall, (left) => {
       const [across, down] = boxes ? [1 - (1 - left) ** 1.7, left ** 1.8] : [left, left]
-      return inset(start, to, across, down, width, tall, between(radius, thick / 2, down))
-    }
-    play(part, { clipPath, opacity }, "glide")
-    setTimeout(() => part.style.removeProperty("height"), lasts("glide"))
+      return { ...mix(start, to, across, down), round: between(radius, thick / 2, down), opacity: opacity(left) }
+    })
   })
 
-  // Everything is measured before anything moves.
-  const buttons = [...block.querySelectorAll<HTMLElement>(".answer")].map((button) => {
-    const [word, mark] = [button.querySelector<HTMLElement>(".word")!, button.querySelector<HTMLElement>(".mark")!]
-    return { button, word, mark, share: button.querySelector<HTMLElement>(".share")! }
-  })
-  const [words, marks] = [buttons.map(({ word }) => boxOf(word, from)), buttons.map(({ mark }) => boxOf(mark, from))]
-  const larger = pressed ? pressed.size / sizeOf(block) : 1
+  // On a page of its own, a question has its numbers above its words, and how many people that is below them.
+  const inRow = block.closest(".question-row") !== null
   const { side } = pressed ?? {}
   if (boxes) {
     const pairs = [
@@ -186,13 +214,18 @@ function reveal(block: HTMLElement, view: View): void {
   buttons.forEach(({ button, word, mark, share }, i) => {
     if (boxes) {
       const [x, y] = slide(word, pressed!.words[i]!, words[i]!, larger)
-      // The number follows right behind the sign, and the word uncovers it as it makes room.
-      const along = pressed!.marks[i]!.right - marks[i]!.right
-      const uncovered = {
-        transform: (left: number) => `translate(${along * left}px, ${y * left}px)`,
-        clipPath: (left: number) => `inset(0px ${Math.max(0, along - x) * left}px 0px 0px)`,
+      if (inRow) {
+        // The number follows right behind the sign, and the word uncovers it as it makes room.
+        const along = pressed!.marks[i]!.right - marks[i]!.right
+        const uncovered = {
+          transform: (left: number) => `translate(${along * left}px, ${y * left}px)`,
+          clipPath: (left: number) => `inset(0px ${Math.max(0, along - x) * left}px 0px 0px)`,
+        }
+        play(share, uncovered, "glide")
+      } else {
+        const up = { opacity: (left: number) => 1 - left, transform: (left: number) => `translateY(${left * 6}px)` }
+        for (const each of [share, button.querySelector(".count")]) if (each) play(each, up, "swift", { delay: CLEAR })
       }
-      play(share, uncovered, "glide")
       slide(mark, pressed!.marks[i]!, marks[i]!, 1)
       const [glyph, dot] = mark.children as unknown as [HTMLElement, HTMLElement]
       play(glyph, { opacity: (left) => left, transform: (left) => `scale(${0.4 + 0.6 * left})` }, "swift")
@@ -200,7 +233,8 @@ function reveal(block: HTMLElement, view: View): void {
     } else {
       play(button, { opacity: (left) => 1 - left }, "glide", { delay: 0.06 })
     }
-    roll(share, null, shares(view)[SIDES[i]!], COUNTING)
+    const wait = side === undefined || side === i ? 0 : AFTER_YOURS
+    roll(share, null, shares(view)[SIDES[i]!], (inRow || !boxes ? COUNTING : CLEAR) + wait)
   })
 }
 
@@ -225,6 +259,10 @@ function invert(
     play(copy, { transform }, "glide")
     return copy
   })
+  const deep = document.createElement("span")
+  deep.className = "deep"
+  play(deep, { opacity: (left) => left }, "glide", { leaves: true })
+  copies.unshift(deep)
   part.append(...copies)
   part.style.zIndex = "1"
   setTimeout(() => {
@@ -233,18 +271,22 @@ function invert(
   }, lasts("glide"))
 }
 
-/** Somebody else has answered, or you have changed your mind. */
+/** Somebody else has answered, or you have changed your mind, maybe before the buttons were quite rolled up. */
 function adjust(block: HTMLElement, last: View, view: View): void {
   if (SIDES.every((side) => last[side] === view[side])) return
   const { width } = block.getBoundingClientRect()
-  const parts = [...block.querySelectorAll<HTMLElement>(".part")]
-  const thick = parts[0]!.offsetHeight
+  const thick = thicknessOf(block)
   const [then, now] = [segments(last), segments(view)].map((all) =>
-    all.map((each) => ({ ...inPixels(each, width), top: 0, bottom: thick })),
+    all.map((each) => ({ ...inPixels(each, width), top: 0, bottom: thick, round: thick / 2, opacity: 1 })),
   )
-  parts.forEach((part, i) => {
-    const clipPath = (left: number) => inset(then![i]!, now![i]!, left, left, width, thick, thick / 2)
-    play(part, { clipPath }, "glide")
+  block.querySelectorAll<HTMLElement>(".part").forEach((part, i) => {
+    const underway = shaping.get(part)
+    const [from, to] = [underway?.now() ?? then![i]!, now![i]!]
+    shape(part, width, underway?.height ?? thick, (left) => ({
+      ...mix(from, to, left, left),
+      round: between(from.round, to.round, left),
+      opacity: between(from.opacity, to.opacity, left),
+    }))
   })
   const [before, after] = [shares(last), shares(view)]
   block.querySelectorAll<HTMLElement>(".share").forEach((share, i) => {
@@ -252,6 +294,59 @@ function adjust(block: HTMLElement, last: View, view: View): void {
     if (before[side] !== after[side]) roll(share, before[side], after[side], 0)
   })
 }
+
+/** One more than there were, in a line that says how many: only the digits that change turn. */
+export function countOn(line: HTMLElement, before: string, now: string): void {
+  const from = [...now].findIndex((letter, i) => letter !== before[i])
+  const [last, next] = [before, now].map((text) => text.slice(from).match(/^\d+(?![\d.,])/)?.[0])
+  const words = line.firstChild
+  if (isCalm() || from < 0 || !last || !next || Number(next) <= Number(last) || !(words instanceof Text)) return
+  const changed = words.splitText(from)
+  changed.splitText(next.length)
+  const [share, value, wheels] = ["share tally", "value", "roll"].map((name) => {
+    const part = document.createElement("span")
+    part.className = name
+    return part
+  }) as [HTMLElement, HTMLElement, HTMLElement]
+  changed.replaceWith(share)
+  value.append(changed)
+  share.append(value, wheels)
+  setTimeout(
+    () => {
+      share.replaceWith(changed)
+      line.normalize()
+    },
+    roll(share, Number(last), Number(next), 0),
+  )
+}
+
+/** What is to be seen of a part of the bar. */
+interface Shape extends Box {
+  round: number
+  opacity: number
+}
+/** Parts on their way, and how high they are until they are there. Whatever comes next goes on from there. */
+const shaping = new WeakMap<HTMLElement, { now: () => Shape; height: number; timer: number }>()
+
+/** Shows a part of the bar on its way, as part of a box so wide and so high. */
+function shape(part: HTMLElement, width: number, height: number, at: (left: number) => Shape): void {
+  clearTimeout(shaping.get(part)?.timer)
+  part.style.height = `${height}px`
+  const clipPath = (left: number) => {
+    const { left: from, top, right, bottom, round } = at(left)
+    return `inset(${top}px ${width - right}px ${height - bottom}px ${from}px round ${round}px)`
+  }
+  const playing = play(part, { clipPath, opacity: (left) => at(left).opacity }, "glide")
+  const done = () => {
+    part.style.removeProperty("height")
+    shaping.delete(part)
+  }
+  const timer = window.setTimeout(done, playing.lasts)
+  shaping.set(part, { now: () => at(playing.now().left), height, timer })
+}
+
+/** How thick the bar is once everything is in its place. */
+const thicknessOf = (block: HTMLElement): number => block.querySelector<HTMLElement>(".bar")!.offsetHeight
 
 /** Where each part of the bar begins and ends, from 0 to 1. Even one answer among thousands can be seen. */
 export function segments(view: View): { from: number; to: number }[] {
@@ -279,12 +374,13 @@ export function clipOf({ from, to }: { from: number; to: number }): string {
   return `inset(0 ${right} 0 ${left} round 99px)`
 }
 
-/** What is seen of an element on its way from one box to another, of which so much is left to go across and down. */
-function inset(from: Box, to: Box, across: number, down: number, width: number, height: number, round: number): string {
-  const [left, right] = [between(from.left, to.left, across), between(from.right, to.right, across)]
-  const [top, bottom] = [between(from.top, to.top, down), between(from.bottom, to.bottom, down)]
-  return `inset(${top}px ${width - right}px ${height - bottom}px ${left}px round ${round}px)`
-}
+/** A box on its way to another one, with so much left to go across and down. */
+const mix = (from: Box, to: Box, across: number, down: number): Box => ({
+  left: between(from.left, to.left, across),
+  right: between(from.right, to.right, across),
+  top: between(from.top, to.top, down),
+  bottom: between(from.bottom, to.bottom, down),
+})
 
 /** Everything is measured from the corner of its question, which may be on its way somewhere itself. */
 const origin = (block: HTMLElement): DOMRect => (block.closest(".face") ?? block.parentElement!).getBoundingClientRect()
@@ -305,16 +401,20 @@ function slide(element: HTMLElement, then: Box, now: Box, larger: number): [numb
   return [x, y]
 }
 
+/** Older browsers know it by another name. */
+const MASK_SIZE = "maskSize" in document.documentElement.style ? "maskSize" : "webkitMaskSize"
+
+const BACK_MS = 50
 /** How far each wheel turns: the last ones so fast that nobody takes what they say on the way for the result. */
 const TURNS = [3, 7, 9]
 
 /**
  * Counts up to a number, or from one to another, like the wheels of an old counter. The number
- * itself is there all along.
+ * itself is there all along. Says how many milliseconds it takes until nothing is left of them.
  */
-export function roll(share: HTMLElement, from: number | null, to: number, delay: number): void {
+export function roll(share: HTMLElement, from: number | null, to: number, delay: number): number {
   const wheels = share.querySelector<HTMLElement>(".roll")!
-  if (isCalm()) return
+  if (isCalm()) return 0
   const digits = [...String(to)]
   const before = from === null ? null : String(from).padStart(digits.length, "0").slice(-digits.length)
   const up = from === null || to >= from
@@ -328,21 +428,21 @@ export function roll(share: HTMLElement, from: number | null, to: number, delay:
       const wheel = document.createElement("span")
       wheel.textContent = way.join("\n")
       const far = ((way.length - 1) / way.length) * 100
-      play(wheel, { transform: (left) => `translateY(${far * left}%)` }, "glide", { delay: delay + i * 0.03 })
+      play(wheel, { transform: (left) => `translateY(${far * left}%)` }, "count", { delay: delay + i * 0.02 })
       return wheel
     }),
   )
   share.dataset.rolling = ""
-  const maskSize = (left: number) => `100% ${200 - 100 * Math.min(1, left * 5)}%`
-  play(wheels, { maskSize, webkitMaskSize: maskSize }, "glide", { delay })
+  play(wheels, { [MASK_SIZE]: (left) => `100% ${200 - 100 * Math.min(1, left * 5)}%` }, "count", { delay })
   const token = wheels.firstChild
-  setTimeout(
-    () => {
-      // By then it may be counting again.
-      if (wheels.firstChild !== token) return
-      wheels.replaceChildren()
-      delete share.dataset.rolling
-    },
-    (delay + digits.length * 0.03) * 1000 + lasts("glide"),
-  )
+  // By then it may be counting again.
+  const isOver = () => wheels.firstChild === token
+  const takes = (delay + digits.length * 0.02) * 1000 + lasts("count")
+  setTimeout(() => {
+    if (!isOver()) return
+    // The number is back for a moment before its wheels go, or there might be a picture with neither of them.
+    delete share.dataset.rolling
+    setTimeout(() => isOver() && wheels.replaceChildren(), BACK_MS)
+  }, takes)
+  return takes + 2 * BACK_MS
 }

@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom"
 import { goTo, idOf, inSight, isOpen, open, placeOf, questions } from "./answering"
 import { cursor, isWide, lastInput, used } from "./cursor"
+import { isGuarded, isUnderway } from "./glide"
 import { withCue } from "./reveal"
 
 /**
@@ -62,7 +63,7 @@ function wheel(): void {
 
 /** Where every question is one line, the one under the mouse is the one you are on. */
 function hover(target: Element | null): void {
-  if (!isWide() || dataset.guard !== undefined) return
+  if (!isWide() || isGuarded()) return
   const row = target?.closest<HTMLElement>(".question-row")
   if (!row || idOf(row) !== spent) spent = null
   if (!row || idOf(row) === cursor.id || idOf(row) === spent) return
@@ -89,6 +90,11 @@ function scrolled(): void {
 /** You have scrolled away from the question you were on. The next one that is waiting where you are now opens. */
 function settle(): void {
   if (fingers > 0 || dataset.gliding !== undefined) return
+  if (isUnderway()) {
+    // Nothing is where it seems to be yet.
+    timer = window.setTimeout(settle, SETTLED_MS)
+    return
+  }
   const { top, bottom } = inSight()
   const isInView = (place: HTMLElement) => {
     const box = place.getBoundingClientRect()

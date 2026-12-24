@@ -21,6 +21,24 @@
     }
   }
 
+  /* The first thing the Tab key finds, and nobody else ever does. */
+  .skip {
+    position: fixed;
+    z-index: 60;
+    top: 0.75rem;
+    left: 0.75rem;
+    height: 2.25rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    outline: none;
+  }
+  .skip:not(:focus-visible) {
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+
   /* One of a few, with a highlight that goes to the one you pick. */
   .pill {
     position: absolute;
@@ -51,19 +69,27 @@
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
+    /* A little more than all of it, or Safari shows the round end of what is not there yet. */
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.15;
     transition: stroke-dashoffset 250ms 250ms;
   }
   [data-done] > .progress-tick {
     stroke-dashoffset: 0;
   }
 
+  /* A finger needs more room than there is to see. */
+  .roomy::after {
+    content: "";
+    position: absolute;
+    inset: -0.4375rem 0;
+  }
+
   /* With very large text there is more than fits. It fades out at the end, which says that it goes on. */
   .tabs-scroll {
     min-width: 0;
-    margin-right: -0.5rem;
-    padding-right: 0.75rem;
+    margin: -0.4375rem -0.5rem -0.4375rem 0;
+    padding: 0.4375rem 0.75rem 0.4375rem 0;
     overflow-x: auto;
     -webkit-mask-image: linear-gradient(to left, transparent, #000 0.75rem);
     mask-image: linear-gradient(to left, transparent, #000 0.75rem);
@@ -91,11 +117,68 @@
   }
   @media (hover: hover) {
     .nav-item:hover {
-      background: var(--lens);
+      background: var(--lens-soft);
     }
   }
   .nav-item[aria-current] {
     background: var(--lens);
+  }
+}
+
+/* Where something is, from the outside in. */
+@layer components {
+  .crumbs,
+  .crumb {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    column-gap: 0.25rem;
+  }
+  .crumbs {
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .crumb {
+    flex-shrink: 0;
+  }
+  .crumb > svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    opacity: 0.7;
+  }
+  .crumbs a {
+    border-radius: 0.25rem;
+    outline: none;
+  }
+  .crumbs a:hover {
+    color: var(--foreground);
+  }
+  .crumbs a:focus-visible {
+    box-shadow: 0 0 0 2px var(--ring-soft);
+  }
+  @media not all and (min-width: 64rem) {
+    /* Large enough for a finger, and with very large text on more than one line. */
+    .crumbs {
+      flex-wrap: wrap;
+    }
+    .crumbs a {
+      position: relative;
+      margin-inline: -0.25rem;
+      padding: 0.375rem 0.25rem;
+    }
+    .crumbs a::after {
+      content: "";
+      position: absolute;
+      inset: -0.5rem 0;
+    }
+  }
+
+  /* A word with an explanation behind it. */
+  .explained {
+    text-decoration: underline dotted;
+    text-decoration-color: var(--faint);
+    text-underline-offset: 0.1875rem;
+    cursor: help;
   }
 }
 
@@ -109,6 +192,7 @@
     padding-inline: 1.25rem;
   }
   .chip {
+    position: relative;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -129,7 +213,7 @@
     background: var(--lens);
   }
   .chip:focus-visible {
-    box-shadow: 0 0 0 3px var(--ring-soft);
+    box-shadow: 0 0 0 2px var(--ring-soft);
   }
   .chip[aria-current] {
     border-color: var(--foreground);
@@ -158,11 +242,102 @@
 
 @layer components {
   .toolbar {
-    border-bottom: 1px solid transparent;
-    transition: border-color 150ms;
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    height: 3rem;
+    padding-inline: 0.875rem 1.25rem;
+    background: var(--background);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--muted-foreground);
   }
-  .toolbar[data-stuck] {
-    border-color: var(--border);
+  .toolbar::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--border);
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  .toolbar[data-stuck]::after {
+    opacity: 1;
+  }
+  @media (min-width: 24.375rem) {
+    .toolbar {
+      padding-left: 0.8125rem;
+      font-size: 0.875rem;
+      letter-spacing: -0.006em;
+    }
+  }
+  @media (min-width: 64rem) {
+    .toolbar {
+      top: 3.5rem;
+      height: 2.75rem;
+      padding-inline: 0.625rem;
+      font-size: 0.8125rem;
+    }
+  }
+
+  /* The menu itself lies over what you see of it: iPhones zoom in on small letters, and it would be as wide as its longest choice. */
+  .filter {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.1875rem;
+    height: 1.75rem;
+    padding: 0 0.4375rem 0 0.625rem;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px var(--border);
+    font-size: 0.75rem;
+  }
+  .filter[data-active] {
+    box-shadow: inset 0 0 0 1px var(--foreground);
+    color: var(--foreground);
+  }
+  .filter > select {
+    position: absolute;
+    inset: -0.5rem;
+    appearance: none;
+    opacity: 0;
+    font-size: 1rem;
+  }
+  .filter > select:focus-visible + span {
+    text-decoration: underline;
+    text-underline-offset: 0.1875rem;
+  }
+  .filter > svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+  @media (min-width: 64rem) {
+    .filter {
+      display: none;
+    }
+  }
+}
+
+/* Where the colours are the reader's own, what has been picked needs an edge, because its ground is gone. */
+@media (forced-colors: active) {
+  .chip,
+  .filter {
+    outline: 1px solid;
+  }
+  .pill,
+  .nav-item[aria-current],
+  .chip[aria-current] {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+  [data-tabs] [aria-current] {
+    text-decoration: underline;
   }
 }
 

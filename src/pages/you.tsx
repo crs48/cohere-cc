@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState } from "react"
-import { Header, PageTitle, Title } from "@/components/chrome"
+import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Confirm } from "@/components/confirm"
 import { Meter, Percent } from "@/components/progress"
 import { QuestionRow } from "@/components/question-row"
@@ -30,7 +30,7 @@ export function You() {
   return (
     <>
       <Header title={<Title>You</Title>} />
-      <div className="mx-auto max-w-2xl pb-8 lg:max-w-4xl lg:pt-8 lg:pb-16">
+      <Column className="pb-8 lg:pt-9 lg:pb-16">
         <div data-rise className="px-5 pt-1">
           <PageTitle>You</PageTitle>
         </div>
@@ -72,7 +72,7 @@ export function You() {
             {store.votes.size > 0 && <DeleteAnswers />}
           </Card>
         </Section>
-      </div>
+      </Column>
     </>
   )
 }
@@ -116,7 +116,7 @@ function ByArea({ summary: { byTopic } }: { summary: Summary }) {
           <li key={id}>
             <Link
               to={`/t/${id}?show=answered`}
-              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.9375rem] outline-none hover:bg-lens focus-visible:ring-3 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg lg:text-[0.8125rem]"
+              className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.9375rem] outline-none hover:bg-lens focus-visible:ring-2 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg lg:text-[0.8125rem]"
             >
               <span className="min-w-0 flex-1 truncate">{name}</span>
               <Meter part={share} delay={0.1 + i * 0.02} className="w-24 sm:w-40 lg:w-28" />
@@ -137,7 +137,7 @@ function AdvanceSetting() {
       <label htmlFor={id} className="flex-1">
         <span className="block text-[0.9375rem] font-medium lg:text-[0.8125rem]">Move on after each answer</span>
         <span className="mt-0.5 block text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
-          The next question comes to your thumb, so you can keep tapping.
+          The next question is ready at once, so you can keep going.
         </span>
       </label>
       <Switch id={id} checked={on} onCheckedChange={(checked) => autoAdvance.set(checked)} />
@@ -155,7 +155,7 @@ function DeleteAnswers() {
   return (
     <Confirm
       trigger={
-        <Button variant="destructive" size="lg" className="mt-3.5 lg:h-8 lg:text-[0.8125rem]">
+        <Button variant="destructive" size="lg" className="mt-3.5 h-11 lg:h-8 lg:text-[0.8125rem]">
           Delete all my answers
         </Button>
       }

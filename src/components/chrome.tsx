@@ -13,10 +13,11 @@ import {
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Keys } from "@/components/kbd"
 import { Logo } from "@/components/logo"
-import { Ring } from "@/components/progress"
+import { Ring, Tally } from "@/components/progress"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { childrenOf, trail } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
+import { listStart } from "@/lib/glide"
 import { isCalm, lasts, play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
@@ -44,7 +45,7 @@ export function Header({
   return (
     <header
       data-moves
-      className="flex h-14 items-center gap-1 px-5 lg:sticky lg:top-2 lg:z-20 lg:h-12 lg:border-b lg:bg-background lg:pr-3"
+      className="flex h-14 items-center gap-1 bg-background px-5 lg:sticky lg:top-2 lg:z-20 lg:h-12 lg:border-b lg:pr-3"
     >
       {hasBack && canGoBack() && (
         <Button
@@ -54,18 +55,18 @@ export function Header({
           className="-ml-4 size-11 lg:hidden"
           onClick={() => back("/")}
         >
-          <ChevronLeft className="size-5.5" strokeWidth={1.75} />
+          <ChevronLeft data-rise="fade" data-same="back" className="size-5.5" strokeWidth={1.75} />
         </Button>
       )}
       <Link
         to="/"
         aria-label="Cohere"
         data-shared="logo"
-        className="mr-auto min-w-0 overflow-hidden rounded-md lg:hidden"
+        className="mr-auto min-w-0 overflow-hidden rounded-md py-1.5 lg:hidden"
       >
         <Logo />
       </Link>
-      <div data-rise="fade" className="mr-auto hidden min-w-0 items-center gap-1.5 text-[0.8125rem] lg:flex">
+      <div data-rise="fade" className="mr-auto hidden min-w-0 items-center gap-1 text-[0.8125rem] lg:flex">
         {title}
       </div>
       {children}
@@ -78,7 +79,12 @@ export function Header({
 export const Title = ({ children }: { children: ReactNode }) => <h1 className="truncate font-medium">{children}</h1>
 /** The same on a phone, where it is at the top of the page. */
 export const PageTitle = ({ children }: { children: ReactNode }) => (
-  <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">{children}</h1>
+  <h1 className="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] lg:hidden">{children}</h1>
+)
+
+/** A list takes all the room there is. Everything else is in a column in the middle, where it is easier to read. */
+export const Column = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cn("mx-auto max-w-4xl", className)}>{children}</div>
 )
 
 function AskButton({ className }: { className?: string }) {
@@ -88,7 +94,8 @@ function AskButton({ className }: { className?: string }) {
     <Link
       to={askPath({ topic })}
       aria-label="Ask a question"
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-3 size-11", className)}
+      // The sign itself ends where everything else on the page does.
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-[0.9625rem] size-11", className)}
     >
       <Plus className="size-5.5" strokeWidth={1.75} />
     </Link>
@@ -113,7 +120,7 @@ export function TabBar() {
     <nav
       data-tabs
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {PAGES.map(({ to, name, icon, owns }) => (
         <Tab key={to} to={to} icon={icon} current={owns(path)}>
@@ -146,7 +153,12 @@ function Tab({
     <Link
       to={to}
       aria-current={current ? "page" : undefined}
-      className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted"
+      // The first tap on where you are leads to the beginning of the list, and another one to the top of the page.
+      onClick={() => {
+        if (current && scrollY <= listStart())
+          setTimeout(() => scrollTo({ top: 0, behavior: isCalm() ? "instant" : "smooth" }))
+      }}
+      className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted low:h-9 low:flex-row low:gap-2 low:text-xs"
     >
       <span ref={icon}>
         <Icon className="size-5" strokeWidth={current ? 2.1 : 1.75} />
@@ -157,15 +169,16 @@ function Tab({
 }
 
 const ITEM =
-  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
+  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
 
-/** On a wide screen: the same down the side, and every topic. */
+/** On a wide screen: the same down the side, and every topic. Only one of them all is where you are. */
 export function Sidebar() {
   const { path } = usePlace()
+  const isHere = ({ owns }: (typeof PAGES)[number]) => owns(path) && !path.startsWith("/t/")
   return (
     <aside className="sticky top-0 z-40 hidden h-dvh w-61 shrink-0 flex-col px-3 pb-3 lg:flex">
       <div className="flex h-14 shrink-0 items-center gap-0.5 pl-2">
-        <Link to="/" className="mr-auto rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft">
+        <Link to="/" className="mr-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft">
           <Logo className="text-[0.9375rem]" />
         </Link>
         <Link
@@ -173,18 +186,18 @@ export function Sidebar() {
           aria-label="Ask a question"
           data-tip="Ask a question"
           data-keys="C"
-          className="nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
+          className="nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
         >
           <SquarePen className="size-4" strokeWidth={1.75} />
         </Link>
       </div>
       <nav aria-label="Main" className="flex flex-col gap-px">
-        {PAGES.map(({ to, name, icon: Icon, owns }) => (
-          <Link key={to} to={to} aria-current={owns(path) ? "page" : undefined} className={ITEM}>
-            <Icon className="size-4" strokeWidth={1.75} />
+        {PAGES.map((page) => (
+          <Link key={page.to} to={page.to} aria-current={isHere(page) ? "page" : undefined} className={ITEM}>
+            <page.icon className="size-4" strokeWidth={1.75} />
             <span>
-              {name}
-              {to === "/you" && <Answered />}
+              {page.name}
+              {page.to === "/you" && <Answered />}
             </span>
           </Link>
         ))}
@@ -195,7 +208,7 @@ export function Sidebar() {
           Find anything
         </Tool>
         <Tool icon={Keyboard} keys={["?"]} onClick={() => overlay.set("keys")}>
-          Shortcuts
+          Keyboard shortcuts
         </Tool>
       </div>
     </aside>
@@ -256,7 +269,7 @@ function Areas() {
   }
   const item = ({ id, name }: Topic, className?: string) => (
     <Link to={`/t/${id}`} aria-current={here.at(-1) === id ? "page" : undefined} className={cn(ITEM, className)}>
-      <Ring part={part(id)} className="size-3.5 shrink-0" />
+      <Ring part={part(id)} className="mx-px size-3.5 shrink-0" />
       <span className="truncate">{name}</span>
     </Link>
   )
@@ -264,9 +277,8 @@ function Areas() {
     <nav
       ref={list}
       aria-label="Topics"
-      className="no-scrollbar -mx-3 mt-5 min-h-0 flex-1 scroll-py-1 overflow-y-auto px-3"
+      className="no-scrollbar -mx-3 mt-6 min-h-0 flex-1 scroll-py-1 overflow-y-auto px-3"
     >
-      <h2 className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">Topics</h2>
       <ul className="flex flex-col gap-px">
         {childrenOf(store.topics, null).map((area) => {
           const isOpen = opened.has(area.id)
@@ -279,7 +291,7 @@ function Areas() {
                   aria-label={`Topics in ${area.name}`}
                   aria-expanded={isOpen}
                   onClick={() => toggle(area.id)}
-                  className="nav-item absolute top-1.25 right-1 flex size-5 items-center justify-center rounded-sm opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring-soft aria-expanded:opacity-100"
+                  className="nav-item absolute top-1.25 right-1 flex size-5 items-center justify-center rounded-sm opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring-soft aria-expanded:opacity-100"
                 >
                   <ChevronRight
                     className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
@@ -318,5 +330,5 @@ function Answered() {
   useSubjectLater("answers")
   useSubject("catalogue")
   const count = store.answered
-  return count > 0 ? <span className="font-normal tabular-nums">{` · ${formatCount(count)}`}</span> : null
+  return count > 0 ? <Tally text={` · ${formatCount(count)}`} className="font-normal" /> : null
 }

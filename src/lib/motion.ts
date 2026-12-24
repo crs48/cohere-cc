@@ -14,6 +14,8 @@ const SPRINGS = {
   swift: { visualDuration: 0.16, bounce: 0 },
   /** The list moving on, and an answer turning into a result. */
   glide: { visualDuration: 0.34, bounce: 0 },
+  /** Numbers. They have to stand still by the time you read them. */
+  count: { visualDuration: 0.24, bounce: 0 },
   /** Something small that arrives: the tick in its circle. */
   pop: { visualDuration: 0.3, bounce: 0.45 },
   /** Something you let go of. */
@@ -23,6 +25,8 @@ export type Feel = keyof typeof SPRINGS
 
 const STEP_MS = 10
 const CALM_MS = 120
+/** The browser gets every point of the first tenth of a second. After that a spring runs ever straighter, and fewer will do. */
+const isNeeded = (n: number, last: number): boolean => n <= 10 || n % (n <= 24 ? 2 : 4) === 0 || n === last
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)")
 /** Whether somebody has asked for less motion. Then things only fade. */
@@ -48,6 +52,8 @@ interface Options {
   delay?: number
   /** It is on its way out, and looks like that until the page has taken it away. */
   leaves?: boolean
+  /** With this little left to go, it is over: nobody could see the rest. */
+  enough?: number
 }
 
 /** What every element is in the middle of, by what is changing about it. */
@@ -65,10 +71,11 @@ export function still(element: Element): void {
  * nothing is left behind when a movement is over, or when it is cut short.
  */
 export function play(element: Element, frames: Frames, feel: Feel, options: Options = {}): Playing {
-  const { from = 1, speed = 0, delay = 0, leaves = false } = options
+  const { from = 1, speed = 0, delay = 0, leaves = false, enough = 0 } = options
   const calm = isCalm()
   const names = Object.keys(frames).filter((name) => !calm || name === "opacity")
-  const lefts = calm ? [from, 0] : way(from, speed, feel)
+  const all = calm ? [from, 0] : way(from, speed, feel)
+  const lefts = all.slice(0, Math.max(2, 1 + all.findIndex((left) => Math.abs(left) <= enough)))
   const step = calm ? CALM_MS : STEP_MS
   const start = performance.now() + delay * 1000
 
@@ -84,17 +91,20 @@ export function play(element: Element, frames: Frames, feel: Feel, options: Opti
       style[name as "opacity"] = ""
     }
   }
+  const last = lefts.length - 1
+  const points = lefts.map((left, n) => ({ left, time: n / last })).filter((_, n) => isNeeded(n, last))
   const playing =
     names.length > 0 &&
-    animate(element, Object.fromEntries(names.map((name) => [name, lefts.map((left) => frames[name]!(left))])), {
-      duration: ((lefts.length - 1) * step) / 1000,
+    animate(element, Object.fromEntries(names.map((name) => [name, points.map(({ left }) => frames[name]!(left))])), {
+      duration: (last * step) / 1000,
+      times: points.map(({ time }) => time),
       delay: calm ? 0 : delay,
       ease: "linear",
     })
   if (playing && !leaves) void playing.then(clean)
 
   const result: Playing = {
-    lasts: delay * 1000 + (lefts.length - 1) * step,
+    lasts: delay * 1000 + last * step,
     now() {
       const at = (performance.now() - start) / step
       const [before, after] = [Math.max(0, Math.floor(at)), Math.max(0, Math.ceil(at))].map((n) => lefts[n] ?? 0)
@@ -143,6 +153,8 @@ function way(from: number, speed: number, feel: Feel): number[] {
     lefts.push(done ? 0 : value / scale)
     if (done) break
   }
+  // With nowhere to go there is still a beginning and an end.
+  if (lefts.length < 2) lefts.push(0)
   // Most movements start from rest and go all the way. Those are worth remembering.
   if (from === 1 && speed === 0) known.set(key, lefts)
   return lefts

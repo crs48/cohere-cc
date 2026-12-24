@@ -9,7 +9,7 @@ class Cursor {
   #id: string | null = null
   /** The list you are in, and which question you were on in every list, for when you come back to it. */
   #list = ""
-  readonly #left = new Map<string, string | null>()
+  readonly #left = new Map<string, { id: string | null; at: number }>()
   readonly #watchers = new Map<string, Set<() => void>>()
 
   get id(): string | null {
@@ -20,12 +20,12 @@ class Cursor {
     const before = this.#id
     if (id === before) return
     this.#id = id
-    this.#left.set(this.#list, id)
+    this.#left.set(this.#list, { id, at: Date.now() })
     this.#tell(before, id)
   }
 
-  /** The question you were on when you left a list, if you have been there. */
-  left(list: string): string | null | undefined {
+  /** The question you were on when you left a list, and when that was, if you have been there. */
+  left(list: string): { id: string | null; at: number } | undefined {
     return this.#left.get(list)
   }
 
@@ -35,9 +35,11 @@ class Cursor {
    */
   start(list: string, id: string | null): () => void {
     const before = this.#id
+    const at = Date.now()
+    if (list !== this.#list) this.#left.set(this.#list, { id: before, at })
     this.#list = list
     this.#id = id
-    this.#left.set(list, id)
+    this.#left.set(list, { id, at })
     return () => this.#tell(before, id)
   }
 
@@ -66,9 +68,6 @@ export const useIsCurrent = (id: string): boolean =>
 /** With room for it, the answers are next to the question instead of below it. The style sheet uses the same width. */
 const wide = matchMedia("(min-width: 64rem)")
 export const isWide = (): boolean => wide.matches
-/** With even more room, what else there is to say about a question has a place of its own. */
-const roomy = matchMedia("(min-width: 87.5rem)")
-export const isRoomy = (): boolean => roomy.matches
 
 /** What you used last. A mouse, a finger and the keys each expect something else of the page. */
 export type Input = "touch" | "mouse" | "keys"

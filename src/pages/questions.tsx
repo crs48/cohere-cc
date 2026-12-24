@@ -1,42 +1,27 @@
-import { ArrowUp, ChevronDown, Search, X } from "lucide-react"
-import { type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { flushSync } from "react-dom"
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react"
 import { Header } from "@/components/chrome"
-import { QuestionList, SkeletonRows } from "@/components/question-list"
-import { Tabs } from "@/components/tabs"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { ListEnd } from "@/components/list-end"
+import { Nowhere } from "@/components/nowhere"
+import { QuestionList } from "@/components/question-list"
+import { SearchField } from "@/components/search-field"
+import { Toolbar } from "@/components/toolbar"
 import { TopicPicker, Where } from "@/components/where"
-import { focusOn, placeOf, useStart } from "@/lib/answering"
-import {
-  type Arranged,
-  arrange,
-  childrenOf,
-  FROMS,
-  SHOWS,
-  type Show,
-  SORTS,
-  type Sort,
-  type Wanted,
-  withDescendants,
-} from "@/lib/arrange"
+import { useStart } from "@/lib/answering"
+import { FROMS, SHOWS, SORTS } from "@/lib/arrange"
+import { useArrangement } from "@/lib/arrangement"
 import { askPath } from "@/lib/asking"
-import { cursor, isWide, lastInput, used } from "@/lib/cursor"
-import { stop as stopGlide } from "@/lib/glide"
-import { search as searchKeys, step } from "@/lib/keys"
 import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
-import { describe, Link, navigate, usePlace } from "@/lib/router"
+import { describe, Link, usePlace } from "@/lib/router"
+import { useSearch } from "@/lib/searching"
 import { useTitle } from "@/lib/title"
-import { store, useConnection, useSubject } from "@/sync/client"
-import type { Topic } from "../../shared/protocol.ts"
-
-const SORT_NAMES: Record<Sort, string> = { popular: "Popular", trending: "Trending", new: "New", shuffle: "Shuffle" }
-const SHOW_NAMES = { unanswered: "Unanswered", all: "All", answered: "Answered" }
+import { store, useConnection } from "@/sync/client"
 
 /** The heart of it: a list of questions, sorted and filtered, to go through as fast as you like. */
 export function Questions({ topicId }: { topicId: string | null }) {
   const { key, path, query } = usePlace()
-  const { search, term, setSearch, closeSearch, searchButton } = useSearch(key, query.get("q") ?? "")
+  const search = useSearch(key, query.get("q") ?? "")
+  const { term } = search
 
   const sort = SORTS.find((each) => each === query.get("sort")) ?? "popular"
   const chosen = SHOWS.find((each) => each === query.get("show"))
@@ -60,94 +45,56 @@ export function Questions({ topicId }: { topicId: string | null }) {
   // Whoever searches gets the best hit first, and is back where they were afterwards.
   useStart(term ? `${key} ${term}` : key, ids, { atFirst: term !== "" })
   const topic = topicId === null ? null : store.topics.get(topicId)
+  const { caughtUp } = useConnection()
+  const isMissing = topicId !== null && !topic && caughtUp
   useTitle(topic?.name)
 
   // Keep the address right for sharing, reloading and coming back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the search changes by itself
-  useEffect(() => describe(key, address({})), [search])
+  useEffect(() => describe(key, address({})), [search.text, search.open])
 
+  if (isMissing) return <Nowhere title="This topic isn’t here" />
   return (
     <>
       <Header title={<Where topicId={topic?.id ?? null} address={address} />}>
-        {search.open ? (
-          <SearchField value={search.text} onChange={(text) => setSearch({ text })} onClose={closeSearch} />
-        ) : (
-          <Button
-            ref={searchButton}
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Search"
-            data-tip="Search questions"
-            data-keys="/"
-            className="size-11 text-foreground lg:size-8 lg:text-muted-foreground"
-            onClick={() => setSearch({ open: true })}
-          >
-            <Search className="size-5 lg:size-4" strokeWidth={1.75} />
-          </Button>
-        )}
+        <SearchField search={search} />
       </Header>
       <div data-moves data-rise>
-        {isNewcomer() && !term && topicId === null && (
-          <p className="px-5 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:pt-6 lg:pb-5">
-            Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>
-          </p>
-        )}
-        {!term && <TopicPicker topicId={topicId} address={address} />}
-        {!term && from && (
-          <p className="px-5 pb-2.5 text-sm text-muted-foreground lg:pt-4 lg:pb-1">
-            {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
-            {" · "}
-            <Link to={address({ from: "" })} className="font-medium text-foreground underline">
-              Show the others, too
-            </Link>
-          </p>
-        )}
-        <div data-list />
+        <Fold open={!term}>
+          {isNewcomer() && topicId === null && (
+            <p className="px-5 pt-0.5 pb-4 text-xl leading-7 font-semibold tracking-[-0.018em] text-balance low:hidden lg:pt-6 lg:pb-5">
+              <span className="max-lg:block">Agree, disagree or pass, </span>
+              <span className="text-muted-foreground">and see where everyone stands.</span>
+            </p>
+          )}
+          <TopicPicker topicId={topicId} address={address} />
+          {from && (
+            <p className="px-5 pb-2.5 text-sm text-muted-foreground lg:pt-4 lg:pb-1">
+              {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
+              {" · "}
+              <Link to={address({ from: "" })} className="font-medium text-foreground underline">
+                Show the others, too
+              </Link>
+            </p>
+          )}
+        </Fold>
+        <div data-list className="-mb-px h-px" />
       </div>
-      <Toolbar>
-        <Tabs
-          label="Sort"
-          current={sort}
-          choices={SORTS.map((each) => ({ value: each, name: SORT_NAMES[each], to: address({ sort: each }) }))}
-          className="tabs-scroll no-scrollbar"
-        />
-        <Tabs
-          label="Show"
-          current={show}
-          choices={SHOWS.map((each) => ({ value: each, name: SHOW_NAMES[each], to: address({ show: each }) }))}
-          className="max-lg:hidden"
-        />
-        <label className="relative flex h-full shrink-0 items-center hover:text-foreground lg:hidden">
-          <span className="sr-only">Show</span>
-          <select
-            value={show}
-            onChange={(event) => navigate(address({ show: event.target.value }), { replace: true })}
-            className="h-full appearance-none rounded-md bg-transparent pr-5.5 pl-2 text-right outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
-          >
-            {SHOWS.map((each) => (
-              <option key={each} value={each}>
-                {SHOW_NAMES[each]}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-1.5 size-3.5" aria-hidden />
-        </label>
-        <Fresh count={fresh.length} onClick={() => refresh(address({}))} />
-      </Toolbar>
+      <Toolbar sort={sort} show={show} address={address} fresh={fresh.length} onFresh={() => refresh(address({}))} />
 
       <h2 className="sr-only">Questions</h2>
       <p role="status" className="sr-only">
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>
       {close && (
-        <p className="px-5 py-2.5 text-[0.8125rem] text-muted-foreground">
+        <p data-moves className="px-5 py-2.5 text-[0.8125rem] text-muted-foreground">
           No question has all of these words.{" "}
           <Link to={askPath({ text: term })} className="font-medium text-foreground underline">
             Ask it yourself
           </Link>
         </p>
       )}
-      <QuestionList ids={ids} shown={shown} onMore={showMore} within={within} />
+      <QuestionList ids={ids} shown={shown} onMore={showMore} within={within} search={term} />
       {shown >= ids.length && (
         <ListEnd ids={ids} search={term} show={show} from={from} everything={address({ show: "" })} topicId={topicId} />
       )}
@@ -162,352 +109,22 @@ function isNewcomer(): boolean {
   return newcomer
 }
 
-interface SearchState {
-  /** The entry in the browser's history that it belongs to. */
-  entry: string
-  text: string
-  open: boolean
-}
-
-/** Every entry in the history has a search of its own, or none. `asked` is what its address says. */
-function useSearch(entry: string, asked: string) {
-  const [last, setLast] = useState<SearchState>({ entry, text: asked, open: asked !== "" })
-  let search = last
-  if (last.entry !== entry) {
-    // In another order or with another filter it is still the same search, just as you typed it.
-    search = last.text.trim() === asked ? { ...last, entry } : { entry, text: asked, open: asked !== "" }
-    setLast(search)
-  }
-  // The list may lag behind somebody who types, but not behind somebody who is done or goes to another entry.
-  const late = useDeferredValue(search)
-  /** What the list is about. */
-  const term = (late.entry === entry && search.text ? late : search).text.trim()
-
-  // What a search finds begins at the top. Afterwards everything is as it was before.
-  const before = useRef({ term, scroll: 0 })
+/** What is above the list as long as you do not search. It stays where it is, and the list covers and uncovers it. */
+function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  const block = useRef<HTMLDivElement>(null)
+  const height = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: before it comes and before it goes
   useLayoutEffect(() => {
-    if (term === before.current.term) return
-    before.current.term = term
-    stopGlide()
-    scrollTo(0, term ? 0 : before.current.scroll)
-  }, [term])
-  const setSearch = (change: Partial<SearchState>) => {
-    if (!term) before.current.scroll = scrollY
-    setLast((search) => ({ ...search, ...change }))
+    if (block.current) height.current = block.current.offsetHeight
+  }, [open])
+  const FOLDED: Look = {
+    opacity: (out) => 1 - out,
+    clipPath: (out) => `inset(0px 0px ${out * height.current}px 0px)`,
   }
-
-  const searchButton = useRef<HTMLButtonElement>(null)
-  const closeSearch = () => {
-    flushSync(() => setSearch({ text: "", open: false }))
-    const here = cursor.id === null ? null : placeOf(cursor.id)
-    if (lastInput() === "keys" && here) focusOn(here)
-    else searchButton.current?.focus()
-  }
-
-  const latest = useRef({ search, setSearch, closeSearch })
-  latest.current = { search, setSearch, closeSearch }
-  useEffect(() => {
-    const keys = {
-      open() {
-        const field = document.querySelector<HTMLElement>("input[type=search]")
-        if (field) field.focus()
-        else latest.current.setSearch({ open: true })
-      },
-      close() {
-        const { search, closeSearch } = latest.current
-        if (search.open) closeSearch()
-        return search.open
-      },
-    }
-    Object.assign(searchKeys, keys)
-    return () => {
-      if (searchKeys.open === keys.open) Object.assign(searchKeys, { open: null, close: null })
-    }
-  }, [])
-  return { search, term, setSearch, closeSearch, searchButton }
-}
-
-interface Arrangement extends Arranged {
-  signature: string
-  revision: number
-  shown: number
-}
-/** At first there are enough of them for the whole screen, so that they all come up together. */
-const firstBatch = (): number => Math.max(12, Math.ceil(innerHeight / (isWide() ? 44 : 72)) + 1)
-const arrangements = new Map<string, Arrangement>()
-
-/**
- * The list stays exactly as it is while you answer, however the numbers move. It is put
- * together when you arrive or ask for something else, and remembered for when you come back.
- */
-function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
-  const revision = useSubject("catalogue")
-  const [, redraw] = useState(0)
-  const signature = JSON.stringify(wanted)
-
-  // The list you came from is still there while you search.
-  const nameOf = (key: string) => (wanted.search ? `${key} search` : key)
-  let current = arrangements.get(nameOf(key))
-  const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
-  if (!current || outdated) {
-    current = { signature, revision, shown: firstBatch(), ...arrange(store, { ...wanted, seed: Math.random() }) }
-    arrangements.set(nameOf(key), current)
-  }
-  const arrangement = current
-
-  let fresh: string[] = []
-  if (arrangement.revision !== revision && wanted.show !== "answered") {
-    const known = new Set(arrangement.ids)
-    const all = arrange(store, { ...wanted, sort: "new", show: "unanswered", seed: 0 })
-    fresh = all.ids.filter((id) => !known.has(id))
-  }
-  return {
-    ids: arrangement.ids,
-    close: arrangement.close,
-    shown: arrangement.shown,
-    showMore(shown: number) {
-      arrangement.shown = shown
-      redraw((n) => n + 1)
-    },
-    fresh,
-    /** Start again from the top, with the new ones first. By popularity they would come last. */
-    refresh(address: string) {
-      const { ids, close } = arrange(store, { ...wanted, seed: Math.random() })
-      const place = navigate(address)
-      arrangements.set(nameOf(place), {
-        signature,
-        revision,
-        shown: firstBatch(),
-        ids: [...new Set([...fresh, ...ids])],
-        close,
-      })
-    },
-  }
-}
-
-function SearchField({
-  value,
-  onChange,
-  onClose,
-}: {
-  value: string
-  onChange: (value: string) => void
-  onClose: () => void
-}) {
-  const input = useRef<HTMLInputElement>(null)
-  // Not when you come back to a search from before: the keyboard would cover what it found.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it opens
-  useEffect(() => {
-    if (value === "") input.current?.focus()
-  }, [])
+  if (!usePresence(open, block, FOLDED, { coming: "glide", belongs: true })) return null
   return (
-    <search className="absolute inset-0 z-20 flex items-center gap-2.5 bg-background px-5 max-lg:h-14 lg:gap-2 lg:pr-3">
-      <Search className="size-5 shrink-0 text-muted-foreground lg:size-4" strokeWidth={1.75} aria-hidden />
-      <input
-        ref={input}
-        type="search"
-        enterKeyHint="search"
-        autoComplete="off"
-        placeholder="Search questions and topics"
-        aria-label="Search questions and topics"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            used("keys")
-            onClose()
-          } else if (event.key === "Enter" || event.key === "ArrowDown") {
-            event.preventDefault()
-            event.currentTarget.blur()
-            // The first hit is highlighted already. On a phone, this only puts the keyboard away.
-            const here = cursor.id === null ? null : placeOf(cursor.id)
-            if (lastInput() === "touch" || !here) return
-            used("keys")
-            if (event.key === "Enter") focusOn(here)
-            else step(1)
-          }
-        }}
-        className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground lg:text-sm [&::-webkit-search-cancel-button]:hidden"
-      />
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        aria-label="Close search"
-        className="-mr-3 size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground"
-        onClick={onClose}
-      >
-        <X className="size-5 lg:size-4" strokeWidth={1.75} />
-      </Button>
-    </search>
-  )
-}
-
-const DROP: Look = {
-  opacity: (out) => 1 - out,
-  transform: (out) => `translateY(${out * -14}px) scale(${1 - out * 0.05})`,
-}
-
-/**
- * New questions are announced, and not pushed in under your finger. On a wide screen there is room
- * for that in the toolbar itself.
- */
-function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const present = usePresence(count > 0, button, DROP, { coming: "glide", going: "swift" })
-  const last = useRef(count)
-  if (count > 0) last.current = count
-  if (!present) return null
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-full mt-2 flex justify-center text-foreground lg:inset-y-0 lg:mt-0 lg:items-center">
-      <button
-        ref={button}
-        type="button"
-        inert={count === 0}
-        onClick={onClick}
-        className="floating pointer-events-auto flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
-      >
-        <ArrowUp className="size-3.5 text-muted-foreground" strokeWidth={2} aria-hidden />
-        {plural(last.current, "new question")}
-      </button>
-    </div>
-  )
-}
-
-/** Stays at the top while the list goes by below it, and is only set apart from it once there is something below it. */
-function Toolbar({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null)
-  const [stuck, setStuck] = useState(false)
-  useEffect(() => {
-    const top = Number.parseFloat(getComputedStyle(bar.current!).top)
-    const observer = new IntersectionObserver(([entry]) => setStuck(entry!.boundingClientRect.top < top), {
-      rootMargin: `${-top - 1}px 0px 0px`,
-      threshold: [0, 1],
-    })
-    observer.observe(document.querySelector("[data-list]")!)
-    return () => observer.disconnect()
-  }, [])
-  return (
-    <div
-      ref={bar}
-      data-toolbar
-      data-stays="toolbar"
-      data-stuck={stuck || undefined}
-      className="toolbar sticky top-0 z-10 flex h-12 items-center justify-between gap-1 bg-background pr-2 pl-[0.8125rem] text-[0.8125rem] font-medium text-muted-foreground min-[24.375rem]:pr-2.5 min-[24.375rem]:pl-3 min-[24.375rem]:text-sm lg:top-14 lg:h-11 lg:px-2.5 lg:text-[0.8125rem]"
-    >
+    <div ref={block} inert={!open} className={open ? undefined : "absolute inset-x-0"}>
       {children}
-    </div>
-  )
-}
-
-/** What comes after the last question. There is always something, so that even the last one can come to your thumb. */
-function ListEnd({
-  ids,
-  search,
-  show,
-  from,
-  everything,
-  topicId,
-}: {
-  ids: string[]
-  search: string
-  show: Show
-  from: Wanted["from"]
-  /** The address of the same list with every question in it, answered or not. */
-  everything: string
-  topicId: string | null
-}) {
-  const catalogue = useSubject("catalogue")
-  const { online, caughtUp } = useConnection()
-  const topic = topicId === null ? null : store.topics.get(topicId)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the topics live in the store
-  const next = useMemo(() => (topicId === null ? undefined : nextTopic(topicId)), [topicId, catalogue])
-
-  if (store.questions.size === 0 && !caughtUp) {
-    return online ? (
-      <SkeletonRows />
-    ) : (
-      <End title="Can’t reach Cohere">The questions will appear as soon as you are back online.</End>
-    )
-  }
-  if (topicId !== null && !topic && caughtUp) {
-    return (
-      <End title="This topic isn’t here">
-        <Link to="/" className={buttonVariants({ size: "lg" })}>
-          See all questions
-        </Link>
-      </End>
-    )
-  }
-  if (search) {
-    const hidden = ids.length > 0 || show === "all" ? 0 : countAll(search)
-    if (hidden > 0) {
-      const title =
-        show === "answered" ? "You haven’t answered any questions about" : "You’ve answered everything about"
-      return (
-        <End title={`${title} “${search}”`}>
-          <Link
-            to={everything}
-            replace
-            // This link goes away. Whoever uses the keyboard should go on from the top, not from behind the results.
-            onClick={() => document.querySelector("main")?.focus({ preventScroll: true })}
-            className={buttonVariants({ size: "lg" })}
-          >
-            {`See ${plural(hidden, "question")}`}
-          </Link>
-        </End>
-      )
-    }
-    return (
-      <End title={ids.length === 0 ? `Nothing about “${search}” yet` : "Not what you were looking for?"}>
-        <Link to={askPath({ text: search })} className={buttonVariants({ size: "lg" })}>
-          Ask it yourself
-        </Link>
-      </End>
-    )
-  }
-  if (show === "answered") {
-    return ids.length > 0 ? (
-      <div className="h-24" />
-    ) : (
-      <End title="Nothing here yet">Answer a few questions and they will show up here.</End>
-    )
-  }
-  return (
-    <End title={from ? "That’s all of them" : topic ? `That’s all of ${topic.name}` : "That’s every question"}>
-      {next ? (
-        <Link to={`/t/${next.id}`} className={buttonVariants({ size: "lg" })}>
-          {`Next: ${next.name}`}
-        </Link>
-      ) : (
-        <Link to="/topics" className={buttonVariants({ size: "lg" })}>
-          Pick a topic
-        </Link>
-      )}
-      <Link to="/you" className={buttonVariants({ size: "lg", variant: "outline" })}>
-        See how you compare
-      </Link>
-    </End>
-  )
-}
-
-const countAll = (search: string) =>
-  arrange(store, { topicId: null, sort: "popular", show: "all", search, seed: 0 }).ids.length
-
-/** The next one along that you have not finished. */
-function nextTopic(id: string): Topic | undefined {
-  const siblings = childrenOf(store.topics, store.topics.get(id)?.parentId ?? null)
-  const here = siblings.findIndex((topic) => topic.id === id)
-  return [...siblings.slice(here + 1), ...siblings.slice(0, Math.max(0, here))].find((topic) => {
-    const inTopic = withDescendants(store.topics, topic.id)
-    return [...store.questions.values()].some(({ id, topicId }) => inTopic.has(topicId) && !store.votes.has(id))
-  })
-}
-
-function End({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div data-moves className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
-      <p className="mb-4 text-lg font-semibold text-foreground">{title}</p>
-      <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>
   )
 }

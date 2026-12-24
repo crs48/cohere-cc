@@ -17,12 +17,14 @@ export function slideFrom(
   then: Spot,
   now: Spot,
   feel: Feel,
-  options: { delay?: number; speed?: number } = {},
+  {
+    round = getComputedStyle(element).borderRadius,
+    ...options
+  }: { delay?: number; speed?: number; round?: string } = {},
 ): Playing {
   const [x, y] = [then.left - now.left, then.top - now.top]
   const [width, height] = [Math.max(then.width, now.width), Math.max(then.height, now.height)]
   const { style } = element
-  const round = getComputedStyle(element).borderRadius
   style.width = `${width}px`
   style.height = `${height}px`
   const playing = play(

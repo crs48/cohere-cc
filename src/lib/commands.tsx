@@ -159,8 +159,8 @@ function PLACES(): Group {
         ? [
             {
               id: "last",
-              name: "Your last answer",
-              also: "undo back",
+              name: "Back to your last answer",
+              also: "undo",
               icon: drawn(Undo2),
               keys: ["Z"],
               run: () => goTo(placeOf(last)!),
@@ -180,7 +180,7 @@ const SORTINGS: [Sort, string, LucideIcon][] = [
 ]
 const SHOWINGS: [Show, string, LucideIcon][] = [
   ["unanswered", "Only unanswered", CircleDashed],
-  ["all", "Answered or not", ListChecks],
+  ["all", "All, answered or not", ListChecks],
   ["answered", "Only answered", SquareCheck],
 ]
 

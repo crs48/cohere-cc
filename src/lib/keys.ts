@@ -3,6 +3,7 @@ import { answer, goTo, idOf, lastAnswered, onHand, placeOf, questions } from "./
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
+import { giveWay } from "./reveal"
 import { back, navigate } from "./router"
 
 /** What the keys do, as it says in the list of shortcuts. */
@@ -34,7 +35,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["G", "Q"]], does: "Questions" },
       { keys: [["G", "T"]], does: "Topics" },
       { keys: [["G", "Y"]], does: "You" },
-      { keys: [["?"]], does: "All shortcuts" },
+      { keys: [["?"]], does: "Keyboard shortcuts" },
     ],
   },
 ]
@@ -58,6 +59,8 @@ export const walk: { step: ((by: 1 | -1, hurried: boolean) => void) | null } = {
 
 /** Where the keys mean something else. The list of shortcuts is there to try them out, so it lets them through. */
 const BUSY = "input, textarea, select, [role=dialog]:not([data-shortcuts]), [role=alertdialog]"
+/** What has been closed takes no more keys, though you can still see it fade. */
+const isBusy = (target: Element): boolean => target.closest(BUSY) !== null && target.closest("[data-closed]") === null
 
 export function listenToKeys(): void {
   addEventListener("keydown", (event) => {
@@ -69,8 +72,7 @@ export function listenToKeys(): void {
       overlay.set(overlay.get() === "menu" ? null : "menu")
       return
     }
-    const typing = (event.target as Element).closest(BUSY)
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return
+    if (isBusy(event.target as Element) || event.metaKey || event.ctrlKey || event.altKey) return
     if (overlay.get() === "menu" ? typeAhead(event.key) : press(key, event)) event.preventDefault()
   })
 }
@@ -154,7 +156,7 @@ function go(to: string): true {
 function isOnIt(here: HTMLElement): boolean {
   if (idOf(here) === cursor.id) return true
   used("keys")
-  goTo(here)
+  goTo(here, { stays: true })
   return false
 }
 
@@ -168,8 +170,10 @@ export function step(by: 1 | -1, hurried = false): boolean {
   used("keys")
   const here = onHand()
   // If you have scrolled away, you start with what you see.
-  const next = here && idOf(here) === cursor.id ? all[all.indexOf(here) + by] : here
-  if (next) goTo(next, { hurried })
+  const isOn = here !== null && idOf(here) === cursor.id
+  const next = isOn ? all[all.indexOf(here) + by] : here
+  if (next) goTo(next, { hurried, stays: !isOn })
+  else if (here && !hurried) giveWay(here, by)
   return true
 }
 

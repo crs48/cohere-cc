@@ -1,6 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { Check } from "lucide-react"
-import { type KeyboardEvent, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { flushSync } from "react-dom"
 import { Keys } from "@/components/kbd"
 import { useSlidingPill } from "@/components/tabs"
@@ -8,6 +17,7 @@ import { idOf, onHand } from "@/lib/answering"
 import { type Command, findCommands } from "@/lib/commands"
 import { used } from "@/lib/cursor"
 import { early } from "@/lib/keys"
+import { useMatching } from "@/lib/matching"
 import { overlay } from "@/lib/overlay"
 import { type Look, solid, useComing } from "@/lib/presence"
 import { usePlace } from "@/lib/router"
@@ -88,6 +98,13 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
   const current = commands.find(({ id }) => id === pick?.id) ?? commands[0]
   const list = useRef<HTMLDivElement>(null)
   useSlidingPill(list, `${typed} ${current?.id}`, pick?.slides ? "swift" : null)
+  useMatching("in-menu", list, ".name", typed, groups)
+  // As long as there is more below, the last one fades. Or a row that just fits would look like the end of the list.
+  const look = () => {
+    const { scrollHeight, scrollTop, clientHeight } = list.current!
+    list.current!.toggleAttribute("data-more", scrollHeight - scrollTop - clientHeight > 12)
+  }
+  useLayoutEffect(look)
   const pointer = useRef({ x: -1, y: -1 })
   const id = useId()
 
@@ -104,7 +121,8 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     if (first) run(first)
   }
   const press = (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return
+    // Once it is closed, the keys are for the page again.
+    if (event.nativeEvent.isComposing || overlay.get() !== "menu") return
     const key = event.key.toLowerCase()
     const down = key === "arrowdown" || (event.ctrlKey && (key === "n" || key === "j"))
     const up = key === "arrowup" || (event.ctrlKey && (key === "p" || key === "k"))
@@ -150,7 +168,11 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
         id={`${id}-list`}
         role="listbox"
         aria-label="Results"
-        className="relative min-h-0 flex-1 scroll-py-2 overflow-y-auto overscroll-contain p-2"
+        data-search={typed || undefined}
+        onScroll={look}
+        // A click there selects nothing, and leaves the focus where you type.
+        onMouseDown={(event) => event.preventDefault()}
+        className="found relative min-h-0 flex-1 scroll-pt-2 scroll-pb-10 overflow-y-auto overscroll-contain p-2"
       >
         {groups.map(({ name, commands }, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms
@@ -203,7 +225,7 @@ function Option({
     >
       {current && <span className="pill -z-1" aria-hidden />}
       <span className="flex w-4.5 shrink-0 justify-center text-muted-foreground">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="name min-w-0 flex-1 truncate">{name}</span>
       {on && <Check className="text-muted-foreground" aria-label="Current" />}
       {note && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">{note}</span>}
       {keys && <Keys of={keys} />}

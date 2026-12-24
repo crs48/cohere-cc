@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import type { Question, StatsRow, Topic } from "../shared/protocol.ts"
-import { arrange, childrenOf, similar, trail, type Wanted } from "../src/lib/arrange.ts"
+import { arrange, childrenOf, lookingFor, similar, trail, type Wanted } from "../src/lib/arrange.ts"
 import { coherence, formatCount, plural, shares, withMajority } from "../src/lib/numbers.ts"
 import { Store, type Vote } from "../src/sync/store.ts"
 
@@ -173,6 +173,18 @@ describe("lists", () => {
     assert.deepEqual(find("four days w"), ["work"])
     assert.deepEqual(find("e-bikes"), [], "not everything that begins with an e")
   })
+  test("what was found shows why", () => {
+    const marked = (search: string, word: string) => word.slice(0, lookingFor(search)(word))
+    assert.equal(marked("vacc", "Vaccines"), "Vacc")
+    assert.equal(marked("vaccinated", "vaccine"), "vaccine")
+    assert.equal(marked("health care", "healthcare"), "healthcare")
+    assert.equal(marked("kids", "kid"), "kid")
+    assert.equal(marked("neighbor", "neighbor’s"), "neighbor")
+    assert.equal(marked("cafe", "café"), "café")
+    assert.equal(marked("is it ever okay to lie", "is"), "")
+    assert.equal(marked("art", "party"), "")
+    assert.equal(marked("", "party"), "")
+  })
   test("a shuffle is repeatable, complete and different each time", () => {
     const big = new Store()
     big.hydrate({
@@ -216,6 +228,19 @@ describe("lists", () => {
       ["q4"],
     )
     assert.deepEqual(similar(all, "is it"), [])
+  })
+  test("the rarer a word, the more it says about what is similar", () => {
+    const everyday = Array.from({ length: 30 }, (_, i) =>
+      question(`c${i}`, "any", `Cities should spend more on project number${i}.`),
+    )
+    const all = [
+      ...everyday,
+      question("fireworks", "any", "Fireworks are not worth what they cost our cities."),
+      question("doctors", "any", "AI will be a better doctor than people are."),
+    ]
+    const found = (text: string) => similar(all, text).map(({ id }) => id)
+    assert.deepEqual(found("Cities should spend less on fireworks"), ["fireworks"])
+    assert.deepEqual(found("Doctors should use AI"), ["doctors"], "short, but it says a lot")
   })
 })
 

@@ -7,6 +7,15 @@
     position: relative;
     z-index: 1;
   }
+  /* On the page of topics, the names of the areas stay at the top while the others go by below them. */
+  [data-row][data-carried] {
+    z-index: 11;
+  }
+  /* The name of a topic goes past others on its way, and nobody could read one word through another. */
+  [data-carried][data-shared^="t/"] {
+    background: var(--background);
+    box-shadow: 0 0 0 0.25rem var(--background);
+  }
   /* What it looked like on the last page. It goes under the toolbar, as the list does. */
   .ghost {
     position: fixed;
@@ -14,7 +23,17 @@
     transform-origin: 0 0;
     pointer-events: none;
   }
-  .ghost::before {
+  .ghost[data-text]::before {
     content: attr(data-text);
+  }
+  /* What leaves is below everything the new page has, or on a wide screen only below the bar at the top. */
+  .ghost.page {
+    z-index: -1;
+    inset: 0;
+  }
+  @media (min-width: 64rem) {
+    .ghost.page {
+      z-index: 5;
+    }
   }
 }

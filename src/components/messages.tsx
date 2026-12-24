@@ -2,7 +2,7 @@ import { WifiOff, X } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef } from "react"
 import { explain } from "@/lib/asking"
 import { play } from "@/lib/motion"
-import { notice } from "@/lib/notice"
+import { notice, spoken } from "@/lib/notice"
 import { type Look, usePresence } from "@/lib/presence"
 import { usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
@@ -10,7 +10,16 @@ import { cn } from "@/lib/utils"
 import { engine, reword, store, useConnection, useSubject } from "@/sync/client"
 
 const BUTTON =
-  "nav-item flex h-8 shrink-0 items-center rounded-lg px-2.5 font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
+  "nav-item flex h-8 shrink-0 items-center rounded-lg px-2.5 font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
+
+/** For those who listen to the page: what came of their answer. */
+export function Spoken() {
+  return (
+    <p aria-live="polite" className="sr-only">
+      {useSignal(spoken)}
+    </p>
+  )
+}
 
 /** The bottom of the screen says one thing at a time: out of reach of nobody, and in the way of nothing. */
 export function Messages() {

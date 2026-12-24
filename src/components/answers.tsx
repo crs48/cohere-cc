@@ -1,19 +1,23 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react"
 import { Glyph } from "@/components/glyph"
 import { answer } from "@/lib/answering"
-import { shares } from "@/lib/numbers"
+import { formatCount, shares } from "@/lib/numbers"
 import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
 
 const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
 const KEYS = { agree: "A", pass: "S", disagree: "D" }
 
+/** The id of a question's words on the page. They are what its answers are called for those who listen to it. */
+export const titleOf = (id: string): string => `title/${id}`
+
 /**
  * Agree, pass, disagree, and once you have chosen, how everybody else chose. They are the same
  * three buttons all along, so changing your mind is one more tap in a place you know. While you
  * are on another question they cannot be seen, but whoever listens to the page still finds them.
+ * `exact` says how many people each number stands for.
  */
-export function Answers({ id, open }: { id: string; open: boolean }) {
+export function Answers({ id, open, exact = false }: { id: string; open: boolean; exact?: boolean }) {
   const view = useView(id)
   const answered = view.choice !== null
   const share = shares(view)
@@ -25,7 +29,7 @@ export function Answers({ id, open }: { id: string; open: boolean }) {
     <div
       ref={block}
       role="group"
-      aria-label="Your answer"
+      aria-labelledby={titleOf(id)}
       className="answers"
       data-open={(open && !answered) || undefined}
       data-answered={answered || undefined}
@@ -63,6 +67,12 @@ export function Answers({ id, open }: { id: string; open: boolean }) {
               </span>
             )}
             <span className="word">{LABELS[side]}</span>
+            {answered && exact && (
+              <span className="count">
+                {` ${formatCount(view[side])}`}
+                <span className="sr-only">{view[side] === 1 ? " answer" : " answers"}</span>
+              </span>
+            )}
             <kbd aria-hidden data-key={KEYS[side]} />
           </button>
         )

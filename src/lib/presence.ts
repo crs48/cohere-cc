@@ -7,10 +7,17 @@ export type Look = Record<string, (out: number) => string | number>
 /** A sheet with words on it hides what is below it from the second picture on, or you would read both at once. */
 export const solid = (out: number): number => Math.min(1, (1 - out) / 0.35)
 
+interface Options {
+  coming?: Feel
+  going?: Feel
+  /** If it is there when the page opens, it is part of the page, and has not come from anywhere. */
+  belongs?: boolean
+}
 interface Way {
   coming: boolean
-  playing: Playing
+  now: Playing["now"]
 }
+const THERE: Way = { coming: true, now: () => ({ left: 0, speed: 0 }) }
 
 /**
  * Lets something come and go. If it is called back on its way out, or sent away before it has quite
@@ -18,11 +25,11 @@ interface Way {
  */
 export function useComing(
   shown: boolean,
-  element: RefObject<HTMLElement | null>,
+  element: RefObject<Element | null>,
   look: Look,
-  { coming = "swift", going = "vanish" }: { coming?: Feel; going?: Feel } = {},
+  { coming = "swift", going = "vanish", belongs = false }: Options = {},
 ): RefObject<number> {
-  const way = useRef<Way>(null)
+  const way = useRef<Way | null>(shown && belongs ? THERE : null)
   const time = useRef(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the look of a thing does not change
   useLayoutEffect(() => {
@@ -30,13 +37,13 @@ export function useComing(
     const before = way.current
     if (before?.coming === shown) return
     // How far out it is right now.
-    const { left } = before?.playing.now() ?? { left: 1 }
+    const { left } = before?.now() ?? { left: 1 }
     const out = before && !before.coming ? 1 - left : left
     const frames = shown ? look : inverse(look)
     const options = { from: shown ? out : 1 - out, leaves: !shown }
-    const playing = play(element.current, frames, shown ? coming : going, options)
-    way.current = { coming: shown, playing }
-    time.current = playing.lasts
+    const { now, lasts } = play(element.current, frames, shown ? coming : going, options)
+    way.current = { coming: shown, now }
+    time.current = lasts
   }, [shown])
   return time
 }
@@ -49,11 +56,11 @@ export function usePresence(
   wanted: boolean,
   element: RefObject<HTMLElement | null>,
   look: Look,
-  feels?: { coming?: Feel; going?: Feel },
+  options?: Options,
 ): boolean {
   const [present, setPresent] = useState(wanted)
   if (wanted && !present) setPresent(true)
-  const time = useComing(wanted, element, look, feels)
+  const time = useComing(wanted, element, look, options)
   useLayoutEffect(() => {
     if (wanted || !present) return
     const timer = setTimeout(() => setPresent(false), time.current)

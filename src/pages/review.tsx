@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Header, PageTitle, Title } from "@/components/chrome"
+import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { ReviewCard } from "@/components/review-card"
 import { Button } from "@/components/ui/button"
@@ -22,7 +22,9 @@ export function Review() {
     <>
       {/* The list has a heading of its own, and a page has only one. */}
       <Header title={key ? <p className="font-medium">Review</p> : <Title>Review</Title>} />
-      <div className="mx-auto max-w-2xl lg:pt-8">{key ? <Queue /> : <KeyForm />}</div>
+      <Column>
+        <div className="lg:max-w-2xl lg:pt-9">{key ? <Queue /> : <KeyForm />}</div>
+      </Column>
     </>
   )
 }
@@ -62,7 +64,7 @@ function KeyForm() {
         autoComplete="current-password"
         aria-invalid={problem !== null || undefined}
         aria-describedby={`${id}-problem`}
-        className="h-11 w-full rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none focus-visible:ring-3 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:text-sm"
+        className="h-11 w-full rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none focus-visible:ring-2 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:text-sm"
       />
       <p id={`${id}-problem`} role="alert" className="mt-1.5 min-h-5 text-[0.8125rem] text-destructive">
         {!busy && problem}
@@ -126,7 +128,7 @@ function Queue() {
         <h1
           ref={heading}
           tabIndex={-1}
-          className="mb-1 text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] outline-none"
+          className="mb-1 text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] outline-none lg:sr-only"
         >
           Questions to review
         </h1>

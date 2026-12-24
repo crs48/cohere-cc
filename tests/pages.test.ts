@@ -16,7 +16,7 @@ before(async () => {
   await mkdir(join(directory, "assets"))
   await writeFile(
     join(directory, "index.html"),
-    `<!doctype html><html><head><!--meta--><title>Dev</title><!--/meta--></head><body><div id="root"></div><!--snapshot--></body></html>`,
+    `<!doctype html><html><head><!--meta--><title>Dev</title><!--/meta--></head><body><div id="root"><div data-page="home"><h2><!--heading--></h2></div></div><!--snapshot--></body></html>`,
   )
   await writeFile(join(directory, "assets", "app-abc123.js"), "console.log(1)")
   await writeFile(join(directory, "assets", "app-abc123.js.br"), "compressed")
@@ -44,6 +44,22 @@ test("a first visit carries the questions with it", async () => {
   assert.equal(snapshot.reset, true)
   assert.equal(snapshot.key, null)
   assert.ok(snapshot.questions.some((q) => q.id === id))
+})
+
+/** What stands there until the app has started: which shape the page has, and the words at its top. */
+const waitingIn = (html: string) => html.match(/<div data-page="(\w+)"><h2>(.*?)<\/h2>/s)?.slice(1)
+
+test("while the app starts, the page says already where you are", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "wait")) as [string]
+  const ann = person(server.app)
+  await ann.push({ [id]: 1 })
+  const waiting = async (path: string, headers = {}) => waitingIn(await (await app.request(path, { headers })).text())
+  assert.deepEqual(await waiting("/"), ["home", "Questions"], "somebody new is told what this is")
+  assert.deepEqual(await waiting("/", { cookie: `cohere_key=${ann.state.key}` }), ["list", "Questions"])
+  assert.deepEqual(await waiting("/t/topic-a"), ["topic", "Topic A"])
+  assert.deepEqual(await waiting(`/q/${id}`), ["question", "Is this wait-001 a question?"])
+  assert.deepEqual(await waiting("/topics"), ["page", "Topics"])
+  assert.deepEqual(await waiting("/shell"), ["list", "Questions"])
 })
 
 test("the owner's address is only there if there is one", async () => {
@@ -83,7 +99,7 @@ test("somebody we know gets their own answers, and nobody else does", async () =
 })
 
 test("what people write cannot break out of the page", async () => {
-  const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot-->`
+  const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot--><!--heading--> data-page="home"`
   const question = newQuestion(nasty)
   await person(server.app).push([], [question])
   const fresh = server.another({ site: directory })
@@ -92,6 +108,7 @@ test("what people write cannot break out of the page", async () => {
   assert.equal(html.match(/<\/script/g)?.length, 1)
   assert.ok(!html.includes("<script>alert"))
   assert.match(html, /<meta property="og:title" content="&#60;\/script&#62;/)
+  assert.match(waitingIn(html)![1]!, /^&#60;\/script&#62;.*&#60;!--heading--&#62; data-page=&#34;home&#34;$/)
   assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty))
 })
 

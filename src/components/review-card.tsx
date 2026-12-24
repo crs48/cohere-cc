@@ -121,10 +121,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
             </ul>
           </div>
         )}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 border-t p-3 lg:flex lg:flex-row-reverse">
-          <Button type="submit" size="lg" className="h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]">
-            Publish
-          </Button>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 border-t p-3 lg:flex lg:justify-end">
           <Confirm
             trigger={
               <Button variant="outline" size="lg" className="h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]">
@@ -137,6 +134,9 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
           >
             {`Whoever asked “${question.body}” hears that it wasn’t approved, and nobody can ask it again in the same words. This can’t be undone.`}
           </Confirm>
+          <Button type="submit" size="lg" className="h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]">
+            Publish
+          </Button>
         </div>
       </form>
     </li>

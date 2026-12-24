@@ -8,15 +8,16 @@ import {
   useRef,
   useState,
 } from "react"
-import { Header, PageTitle, Title } from "@/components/chrome"
+import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Composer } from "@/components/composer"
 import { Keys } from "@/components/kbd"
+import { QuestionRow } from "@/components/question-row"
 import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
 import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
 import { useMakingRoom } from "@/lib/making-room"
-import { Link, navigate, usePlace } from "@/lib/router"
+import { navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { engine, store, useSubject } from "@/sync/client"
 import { checkBody, tidyBody } from "../../shared/ask.ts"
@@ -32,6 +33,7 @@ export function Ask() {
   // Looked up each time, because the topics can arrive after this page, and one can go while you write.
   const topicId = leafTopic(wanted)
   const [tried, setTried] = useState(false)
+  const [newId] = useState(newQuestionId)
   const id = useId()
 
   const body = tidyBody(text)
@@ -43,78 +45,89 @@ export function Ask() {
   const same = close.find((question) => simplify(question.body) === simplify(body))
   const problem = checkBody(body) ?? (same ? "duplicate" : null)
   const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
-  const list = useRef<HTMLUListElement>(null)
+  const [rest, list] = [useRef<HTMLDivElement>(null), useRef<HTMLOListElement>(null)]
+  useMakingRoom(rest)
   useMakingRoom(list)
 
   const submit = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault()
     setTried(true)
     if (problem || !topicId) return
-    const question = { id: newQuestionId(), topicId, body, createdAt: Date.now() }
-    engine.ask(question)
-    navigate(`/q/${question.id}`, { replace: true })
+    engine.ask({ id: newId, topicId, body, createdAt: Date.now() })
+    navigate(`/q/${newId}`, { replace: true })
   }
 
   return (
     <>
       <Header title={<Title>Ask a question</Title>} />
-      <div className="mx-auto max-w-2xl lg:pt-8">
-        <form onSubmit={submit} data-rise className="px-5 pt-1 pb-5" noValidate>
-          <PageTitle>Ask a question</PageTitle>
-          <p
-            id={`${id}-hint`}
-            className="mt-1 mb-4 text-sm text-pretty text-muted-foreground lg:mt-0 lg:text-[0.8125rem]"
-          >
-            Write something people can agree or disagree with. Keep it short, fair and about one thing.
-          </p>
-          <Composer
-            label="Your question"
-            text={text}
-            onText={setText}
-            topicId={topicId}
-            onTopic={setWanted}
-            onEnter={submit}
-            placeholder="Every city should have a day without cars."
-            autoFocus
-            describedBy={`${id}-hint`}
-            isWrong={tried && problem !== null}
-            isTopicMissing={tried && !topicId}
-            problem={(tried || problem === "duplicate" || problem === "link") && explained}
-          />
-          {store.review && (
-            <p id={`${id}-review`} className="mt-4 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
-              We read every question before others get to see it. We may change its words or join it with one like it,
-              and we can’t promise to use it.
+      <Column>
+        <form onSubmit={submit} data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
+          <div className="px-5 lg:max-w-2xl">
+            <PageTitle>Ask a question</PageTitle>
+            <p
+              id={`${id}-hint`}
+              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground lg:mt-0 lg:text-[0.8125rem]"
+            >
+              Write something people can agree or disagree with. Keep it short, fair and about one thing.
             </p>
-          )}
-          <Button
-            type="submit"
-            size="lg"
-            aria-describedby={store.review ? `${id}-review` : undefined}
-            className="mt-4 h-12 w-full text-base lg:h-8 lg:w-auto lg:gap-2.5 lg:pr-2 lg:pl-3 lg:text-[0.8125rem]"
-          >
-            {store.review ? "Send it in" : "Ask everyone"}
-            <span className="contents max-lg:hidden" aria-hidden>
-              <Keys of={["↵"]} className="on-primary" />
-            </span>
-          </Button>
+            <Composer
+              label="Your question"
+              text={text}
+              onText={setText}
+              topicId={topicId}
+              onTopic={setWanted}
+              onEnter={submit}
+              placeholder="Every city should have a day without cars."
+              autoFocus
+              // What you have written becomes the heading of its page.
+              data-shared={`q/${newId}`}
+              describedBy={`${id}-hint`}
+              isWrong={tried && problem !== null}
+              isTopicMissing={tried && !topicId}
+              problem={(tried || problem === "duplicate" || problem === "link") && explained}
+              enterKeyHint="send"
+            >
+              {/* It lights up as soon as there is something to send. */}
+              <Button
+                type="submit"
+                size="lg"
+                variant={body ? "default" : "secondary"}
+                aria-describedby={store.review ? `${id}-review` : undefined}
+                className="roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]"
+              >
+                {store.review ? "Send it in" : "Ask everyone"}
+                <span className="contents max-lg:hidden" aria-hidden>
+                  <Keys of={["Enter"]} className={body ? "on-primary" : undefined} />
+                </span>
+              </Button>
+            </Composer>
+          </div>
+          <div ref={rest}>
+            {close.length > 0 && (
+              // Whoever wanted to ask one of these can answer it right here.
+              <section key="close" data-key="close" className="pt-3 pb-1">
+                <h2 className="section-title">Already here</h2>
+                <ol ref={list} className="question-list">
+                  {close.map((question) => (
+                    <QuestionRow key={question.id} id={question.id} />
+                  ))}
+                </ol>
+              </section>
+            )}
+            {store.review && (
+              <p
+                key="review"
+                data-key="review"
+                id={`${id}-review`}
+                className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-[0.8125rem]"
+              >
+                We read every question before others get to see it. We may change its words or join it with one like it,
+                and we can’t promise to use it.
+              </p>
+            )}
+          </div>
         </form>
-        <section className="pb-8">
-          {close.length > 0 && <h2 className="section-title">Already here</h2>}
-          <ul ref={list} className="px-2">
-            {close.map((question) => (
-              <li key={question.id} data-key={question.id}>
-                <Link
-                  to={`/q/${question.id}`}
-                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-[0.9375rem] leading-snug outline-none hover:bg-lens focus-visible:ring-3 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg"
-                >
-                  <span data-shared={`q/${question.id}`}>{question.body}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      </Column>
     </>
   )
 }

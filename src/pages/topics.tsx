@@ -1,5 +1,5 @@
 import { type ReactNode, useRef } from "react"
-import { Header, PageTitle, Title } from "@/components/chrome"
+import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Meter, Ring } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
@@ -12,6 +12,8 @@ import { store, useSubject } from "@/sync/client"
 import { askedByVisitor } from "../../shared/ask.ts"
 
 const NOTHING: TopicSummary = { questions: 0, answered: 0, coherence: null, compared: 0, withMajority: 0 }
+const COHERENCE =
+  "How much people agree with each other: 100% when everybody is on the same side, 0% when it is an even split. It counts the questions you have answered."
 
 /** Everything there is to talk about, and how far you have got. */
 export function Topics() {
@@ -30,50 +32,65 @@ export function Topics() {
   return (
     <>
       <Header title={<Title>Topics</Title>} />
-      <div data-rise className="px-5 pt-1 pb-3 lg:pb-1 lg:empty:hidden">
-        <PageTitle>Topics</PageTitle>
-        {comparable && (
-          <p className="mt-1.5 text-sm text-pretty text-muted-foreground lg:mt-0 lg:max-w-2xl lg:pt-4 lg:pb-3 lg:text-[0.8125rem]">
-            Coherence says how much people agree with each other: 100% when everybody is on the same side, 0% when it is
-            an even split. It counts the questions you have answered.
-          </p>
-        )}
-      </div>
-      {areas.length === 0 && <SkeletonRows />}
-      <div ref={list} {...handlers} className="relative pb-8">
-        {visitors.length > 0 && (
-          <div data-rise className="pb-2">
-            <TopicRow
-              {...row("/?from=visitors")}
-              sum={{
-                ...NOTHING,
-                questions: visitors.length,
-                answered: visitors.filter((id) => store.votes.has(id)).length,
-              }}
-            >
-              Asked by visitors
-            </TopicRow>
+      <Column>
+        <div data-rise className="px-5 pt-1 pb-3 lg:hidden">
+          <PageTitle>Topics</PageTitle>
+          {comparable && (
+            <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+              Coherence is how much people agree with each other, on the questions you have answered.
+            </p>
+          )}
+        </div>
+        {areas.length === 0 && <SkeletonRows />}
+        {areas.length > 0 && (
+          <div data-rise className="flex gap-3 px-5 pt-6 pb-1.5 text-xs text-muted-foreground max-lg:hidden">
+            <span className="mr-auto">Topic</span>
+            {comparable && (
+              <span className={COHERENCE_COLUMN}>
+                <span data-tip={COHERENCE} className="explained">
+                  Coherence
+                </span>
+                <span className="sr-only">{COHERENCE}</span>
+              </span>
+            )}
+            <span className={ANSWERED_COLUMN}>Answered</span>
           </div>
         )}
-        {areas.map((area) => (
-          <section key={area.id} data-rise className="pb-3">
-            <div className="sticky top-0 z-10 bg-background px-2 py-1 lg:top-14">
-              <AreaRow id={area.id} {...row(`/t/${area.id}`)} sum={byTopic.get(area.id) ?? NOTHING}>
-                {area.name}
-              </AreaRow>
+        <div ref={list} {...handlers} className="relative pb-8">
+          {visitors.length > 0 && (
+            <div data-rise className="pb-2">
+              <TopicRow
+                {...row("/?from=visitors")}
+                sum={{
+                  ...NOTHING,
+                  questions: visitors.length,
+                  answered: visitors.filter((id) => store.votes.has(id)).length,
+                }}
+              >
+                Asked by visitors
+              </TopicRow>
             </div>
-            <ul>
-              {childrenOf(store.topics, area.id).map((topic) => (
-                <li key={topic.id}>
-                  <TopicRow id={topic.id} {...row(`/t/${topic.id}`)} sum={byTopic.get(topic.id) ?? NOTHING}>
-                    {topic.name}
-                  </TopicRow>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+          )}
+          {areas.map((area) => (
+            <section key={area.id} data-rise className="pb-3">
+              <div className="sticky top-0 z-10 bg-background px-2 py-1 lg:top-14">
+                <AreaRow id={area.id} {...row(`/t/${area.id}`)} sum={byTopic.get(area.id) ?? NOTHING}>
+                  {area.name}
+                </AreaRow>
+              </div>
+              <ul>
+                {childrenOf(store.topics, area.id).map((topic) => (
+                  <li key={topic.id}>
+                    <TopicRow id={topic.id} {...row(`/t/${topic.id}`)} sum={byTopic.get(topic.id) ?? NOTHING}>
+                      {topic.name}
+                    </TopicRow>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Column>
     </>
   )
 }
@@ -89,6 +106,9 @@ interface RowProps {
 
 const ROW =
   "relative isolate flex items-center gap-x-3 rounded-xl px-3 outline-none active:bg-lens lg:rounded-lg scroll-mt-14 scroll-mb-20 lg:scroll-mt-26 lg:scroll-mb-8"
+/** On a wide screen the numbers are below each other, and below what they are about. */
+const COHERENCE_COLUMN = "shrink-0 lg:w-26"
+const ANSWERED_COLUMN = "shrink-0 text-right lg:w-16"
 
 function AreaRow({ id, to, current, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
@@ -124,19 +144,27 @@ function TopicRow({ id, to, current, sum: { answered, questions, coherence }, ch
   )
 }
 
+/** On a phone it says what it is, because there is no room for a word above it. */
 function Coherence({ of: value, says }: { of: number | null; says?: string }) {
   if (value === null) return null
-  const percent = `${Math.round(value * 100)}%`
   return (
-    <span className="flex shrink-0 items-center gap-2 text-[0.8125rem] font-normal text-muted-foreground tabular-nums">
+    <span
+      className={cn(
+        "flex items-center gap-2 text-[0.8125rem] font-normal text-muted-foreground tabular-nums",
+        COHERENCE_COLUMN,
+      )}
+    >
       <Meter part={value} className="w-14 max-lg:hidden" />
-      <span className="lg:w-26">{`${percent}${says ? ` ${says}` : ""}`}</span>
+      <span>
+        {`${Math.round(value * 100)}%`}
+        {says && <span className="lg:sr-only">{` ${says}`}</span>}
+      </span>
     </span>
   )
 }
 
 const Answered = ({ answered, questions }: { answered: number; questions: number }) => (
-  <span className="shrink-0 text-right text-[0.8125rem] font-normal text-muted-foreground tabular-nums lg:w-16">
+  <span className={cn("text-[0.8125rem] font-normal text-muted-foreground tabular-nums", ANSWERED_COLUMN)}>
     {`${answered} of ${questions}`}
   </span>
 )

@@ -2,13 +2,18 @@ import { useLayoutEffect, useRef } from "react"
 import { engine, store } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
 import { cursor, isWide, lastInput } from "./cursor"
-import { rearrange } from "./glide"
+import { isOnItsWay, rearrange } from "./glide"
 import type { Feel } from "./motion"
-import { placeAmong, press, withCue } from "./reveal"
+import { say } from "./notice"
+import { shares } from "./numbers"
+import { again, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
 
-/** You see your answer land before the list moves off with it. */
+/** You see your answer land before the list moves off with it, unless you are in a hurry. */
 const LANDING = 0.07
+/** Whoever answers again this soon is, and the list keeps up with them. In milliseconds. */
+const HURRIED = 650
+let lastAt = Number.NEGATIVE_INFINITY
 
 /** Every question on the page, in order. */
 export const questions = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-question]")]
@@ -31,18 +36,45 @@ export function inSight(): { top: number; bottom: number } {
   return { top: stuck, bottom: tabs?.height ? tabs.top : innerHeight - (isWide() ? 8 : 0) }
 }
 
+/** Where something is on the screen once it has got there. Whoever is quick answers it while it is still on its way. */
+function whereItGoes(place: HTMLElement): { top: number; height: number } {
+  let top = -scrollY
+  for (let at: Element | null = place; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop
+  return { top, height: place.offsetHeight }
+}
+
 /** The question you are on. If it is out of sight, the first one in view, best of all one that is waiting for an answer. */
 export function onHand(): HTMLElement | null {
   const { top, bottom } = inSight()
   // At least half of it, or it is not what you are looking at.
   const isInView = (place: HTMLElement) => {
-    const box = place.getBoundingClientRect()
-    return (Math.min(box.bottom, bottom) - Math.max(box.top, top)) * 2 > Math.min(box.height, bottom - top)
+    const box = whereItGoes(place)
+    const seen = Math.min(box.top + box.height, bottom) - Math.max(box.top, top)
+    return seen * 2 > Math.min(box.height, bottom - top)
   }
   const here = cursor.id === null ? null : placeOf(cursor.id)
   if (here && isInView(here)) return here
   const seen = questions().filter(isInView)
   return seen.find(isOpen) ?? seen[0] ?? null
+}
+
+/**
+ * The button that a finger meant which came down here. It may have come down a little beside it,
+ * or the list was still on its way, and the finger was where the button is going to be.
+ */
+export function meantBy(place: HTMLElement, { clientX: x, clientY: y }: { clientX: number; clientY: number }) {
+  if (!isOpen(place) || idOf(place) !== cursor.id) return null
+  const block = answersOf(place)
+  const [card, answers] = [place.getBoundingClientRect(), block.getBoundingClientRect()]
+  const top = answers.top - Number.parseFloat(getComputedStyle(block).marginTop)
+  const left = answers.left - 12
+  const isAmong = (y: number) => y >= top && y <= card.bottom && x >= left && x <= card.right
+  if (!isAmong(y) && !isAmong(y + card.top - whereItGoes(place).top)) return null
+  const away = [...block.querySelectorAll(".answer")].map((button) => {
+    const box = button.getBoundingClientRect()
+    return Math.max(box.left - x, x - box.right)
+  })
+  return SIDES[away.indexOf(Math.min(...away))] ?? null
 }
 
 /** The questions you have answered on this visit, for going back to one. */
@@ -53,40 +85,63 @@ export const lastAnswered = (): string | undefined => answered.findLast((id) => 
 export function answer(id: string, choice: Choice, { pulled = false } = {}): void {
   const here = placeOf(id)
   if (!here) return
+  const side = placeAmong(choice)
   const first = isOpen(here)
+  if (store.view(id).choice === choice) {
+    again(answersOf(here), side)
+    say(resultOf(id, choice))
+    return
+  }
+  const isHurried = first && performance.now() - lastAt < HURRIED
+  lastAt = performance.now()
   // On a page about one question you stay, to see what came of it.
   const inList = here.matches(".question-row")
-  const next = first && inList ? nextOpen(here) : undefined
+  // Whoever does not want to move on stays to see what came of it here as well.
+  const next = first && inList && autoAdvance.get() ? nextOpen(here) : undefined
   const input = lastInput()
   if (first) navigator.vibrate?.(8)
   answered.splice(0, answered.length, ...answered.filter((each) => each !== id).slice(-50), id)
 
-  const side = placeAmong(choice)
   const change = () => {
     engine.answer(id, choice)
     // With nothing left to answer, a finger is on nothing in particular, but the keys still have to be somewhere.
     if (first) cursor.set(next ? idOf(next) : input === "touch" && inList ? null : id)
   }
   const scroll = () => {
+    const last = document.querySelector("[data-end] > :last-child")
+    if (first && inList && !next && last && autoAdvance.get()) return toEnd(here, last)
     // If something else had changed the page, it has just been drawn afresh, right where you were.
     if (!next?.isConnected) return 0
-    if (!autoAdvance.get()) return input === "keys" ? toEdge(next) : 0
-    return input === "keys" ? toKeys(next) : toThumb(here, next)
+    return input === "keys" ? toKeys(next, true) : toThumb(here, next)
   }
-  // If you have pulled it aside, you have seen where it lands already.
-  const delay = first && !pulled ? LANDING : 0
+  // If you have pulled it aside, you have seen where it lands already. And a list that is on its way does not stop for it.
+  const delay = first && !pulled && !isHurried && !isOnItsWay() ? LANDING : 0
   // Where every question is one line, only the highlight goes on to the next one, and it can be quick.
-  const feel: Feel = isWide() ? "swift" : "glide"
+  const feel: Feel = isWide() || isHurried ? "swift" : "glide"
+  // Whoever changes an answer stays where they are, and so does the highlight.
+  const lens = first ? here.querySelector(".lens") : undefined
   withCue({ delay: delay + 0.06, first: side, feel, pressed: press(answersOf(here), side) }, () =>
     rearrange(change, {
       feel,
       delay,
       scroll,
       guarded: first && input !== "keys" && !pulled,
-      lens: here.querySelector(".lens"),
+      ...(pulled ? { aside: here.querySelector(".lens") } : { lens }),
     }),
   )
   if (first && next && input === "keys") focusOn(next)
+  say(resultOf(id, choice))
+}
+
+const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
+
+/** What everybody else can see, in words. */
+function resultOf(id: string, choice: Choice): string {
+  const view = store.view(id)
+  const said = SAID[SIDES[placeAmong(choice)]!]
+  if (view.total <= 1) return `${said}. You’re the first to answer.`
+  const { agree, pass, disagree } = shares(view)
+  return `${said}. ${agree}% agree, ${pass}% pass, ${disagree}% disagree.`
 }
 
 /** Opens the question under your finger, which then shows its answers. */
@@ -108,11 +163,17 @@ export function open(id: string): void {
   )
 }
 
-/** Goes to a question by keys. The highlight slides there, unless somebody holds the key down and is in a hurry. */
-export function goTo(place: HTMLElement, { hurried = false, focus = true } = {}): void {
+/**
+ * Goes to a question by keys. The highlight slides there, unless somebody holds the key down and is
+ * in a hurry. If they had scrolled away, it only comes up on what they see, and the page `stays`.
+ */
+export function goTo(place: HTMLElement, { hurried = false, focus = true, stays = false } = {}): void {
   const feel: Feel = "swift"
+  const last = cursor.id === null ? null : placeOf(cursor.id)
+  const isBelow = !last || (last.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING) > 0
+  const scroll = () => (stays ? toEdge(place) : toKeys(place, isBelow))
   withCue({ delay: 0, feel, instant: hurried }, () =>
-    rearrange(() => cursor.set(idOf(place)), { feel, hurried, scroll: () => toKeys(place) }),
+    rearrange(() => cursor.set(idOf(place)), { feel, hurried, scroll }),
   )
   if (focus) focusOn(place)
 }
@@ -123,18 +184,28 @@ export function focusOn(place: HTMLElement): void {
 }
 
 /** A page about one question is about that question. It only gives way as far as it has to. */
-const toKeys = (place: HTMLElement): number =>
-  document.querySelector("article[data-question]") ? toEdge(place) : toBand(place)
+const toKeys = (place: HTMLElement, isBelow: boolean): number =>
+  document.querySelector("article[data-question]") ? toEdge(place) : toBand(place, isBelow)
 
-/** By keys, you walk down the page as far as this, and from there on the page comes to you. */
+/**
+ * By keys, you walk down the page as far as this, or up, and from there on the page comes to you.
+ * It never goes the other way, but all of the question has to be in view.
+ */
 const BAND = { from: 0.28, to: 0.68 }
-function toBand(place: HTMLElement): number {
+function toBand(place: HTMLElement, isBelow: boolean): number {
   const { top, bottom } = inSight()
   const box = place.getBoundingClientRect()
   const [high, low] = [top + (bottom - top) * BAND.from, top + (bottom - top) * BAND.to]
-  if (box.top < high) return box.top - high
-  // A long question must not start above the top of the screen.
-  return Math.max(0, Math.min(box.bottom - low, box.top - top))
+  return isBelow
+    ? Math.min(Math.max(0, box.bottom - low), box.top - top)
+    : Math.max(Math.min(0, box.top - high), box.bottom - bottom)
+}
+
+/** After the last question comes what you can do next, and that wants to be seen as well. */
+function toEnd(here: HTMLElement, last: Element): number {
+  const { top, bottom } = inSight()
+  const beyond = last.getBoundingClientRect().bottom + 24 - bottom
+  return Math.max(0, Math.min(beyond, here.getBoundingClientRect().top - top))
 }
 
 /** Only as far as it takes to have all of it in view, and on a wide screen what comes after it as well. */
@@ -150,8 +221,7 @@ let thumb = 0
 
 /**
  * How far to scroll so that the next question's buttons end up where your thumb is already. You
- * can go through dozens of questions without moving it. The first ones may be high up on the
- * page, and out of its reach: then the list stays, and you come down to where it is comfortable.
+ * can go through dozens of questions without moving it, from the very first one on.
  */
 function toThumb(here: HTMLElement, next: HTMLElement): number {
   // A result sits a little closer to its question than the buttons did, so the gap above them counts as well.
@@ -160,13 +230,17 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
     return answers.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(answers).marginTop)
   })
   const { top, bottom } = inSight()
-  const line = lastInput() === "mouse" ? 0 : top + (bottom - top) * 0.56
-  const y = Math.abs(then! - thumb) < 1 ? thumb : then!
-  thumb = Math.max(y, Math.min(now!, line))
-  // A long question must not start above the top of the screen.
-  const furthest = next.getBoundingClientRect().top - top
-  return Math.max(0, Math.min(now! - thumb, furthest))
+  const box = next.getBoundingClientRect()
+  const wanted = now! - (Math.abs(then! - thumb) < 1 ? thumb : then!)
+  // All of the next one has to be in view, but it must not start above the top of the screen. And so
+  // must be what came of the last one, however high up your thumb is.
+  const distance = Math.max(0, Math.min(Math.max(wanted, box.bottom - bottom), box.top - top, then! - top))
+  thumb = now! - distance
+  return distance
 }
+
+/** You have answered the question you left the list for. This is that one, until the list has moved on from it. */
+let done: string | null = null
 
 /**
  * Puts you on the question you were on when you left this list, or on the first that is waiting for
@@ -175,20 +249,34 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
 export function useStart(list: string, ids: string[], { atFirst = false } = {}): void {
   const started = useRef<{ ids: string[]; tell: () => void }>(undefined)
   if (started.current?.ids !== ids) {
-    const before = cursor.left(list)
-    const isBack = typeof before === "string" && ids.includes(before)
-    const first = (atFirst ? ids[0] : ids.find((id) => !store.votes.has(id))) ?? null
-    const tell = cursor.start(list, isBack ? before : first)
+    const { id: before = null, at = 0 } = cursor.left(list) ?? {}
+    const isBack = before !== null && ids.includes(before)
+    const isWaiting = (id: string) => !store.votes.has(id)
+    // Whoever has answered it on its own page goes on from there, as they would have here.
+    const isDone = isBack && autoAdvance.get() && (store.votes.get(before)?.at ?? 0) > at
+    const next = isDone ? (ids.slice(ids.indexOf(before) + 1).find(isWaiting) ?? before) : before
+    const first = (atFirst ? ids[0] : ids.find(isWaiting)) ?? null
+    const tell = cursor.start(list, isBack ? next : first)
     started.current = {
       ids,
       tell() {
-        tell()
+        done = isDone && next !== before ? before : null
+        settledAlready(tell)
         // Whoever goes by keys, or listens to the page, is back there as well.
-        const here = isBack && lastInput() === "keys" && document.activeElement === document.body && placeOf(before)
+        const isFree = document.activeElement?.matches("body, main") ?? true
+        const here = isBack && lastInput() === "keys" && isFree && placeOf(next!)
         if (here) focusOn(here)
       },
     }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for another list
   useLayoutEffect(() => started.current!.tell(), [ids])
+}
+
+/** Once a list is where you left it, it goes on to the next question, if you have answered the last one elsewhere. */
+export function goOn(): void {
+  const [here, next] = [done === null ? null : placeOf(done), cursor.id === null ? null : placeOf(cursor.id)]
+  done = null
+  if (!here || !next) return
+  scrollBy(0, lastInput() === "keys" || isWide() ? toEdge(next) : toThumb(here, next))
 }

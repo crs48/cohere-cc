@@ -1,15 +1,18 @@
 import { ChevronRight } from "lucide-react"
-import { Fragment, type ReactNode, useLayoutEffect, useRef } from "react"
+import { type ReactNode, useLayoutEffect, useRef } from "react"
 import { Title } from "@/components/chrome"
 import { childrenOf, trail, withDescendants } from "@/lib/arrange"
 import { Link } from "@/lib/router"
 import { store, useSubject, useSubjectLater } from "@/sync/client"
+import type { Topic } from "../../shared/protocol.ts"
 
+/** The address of the same kind of list on another page. */
+type Address = (change: Record<string, string>, base: string) => string
 interface Props {
   topicId: string | null
-  /** The address of the same kind of list on another page. */
-  address: (change: Record<string, string>, base: string) => string
+  address: Address
 }
+const plainly: Address = (_, base) => base
 
 /** On a wide screen: where you are, with a way up, and how far you have got. */
 export function Where({ topicId, address }: Props) {
@@ -18,22 +21,57 @@ export function Where({ topicId, address }: Props) {
   if (path.length === 0) return <Title>Questions</Title>
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-        {path.slice(0, -1).map(({ id, name }) => (
-          <Fragment key={id}>
-            <Link to={address({}, `/t/${id}`)} className="rounded hover:text-foreground">
-              {name}
-            </Link>
-            <ChevronRight className="size-3.5 opacity-60" aria-hidden />
-          </Fragment>
-        ))}
-      </nav>
+      {path.length > 1 && (
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Crumbs path={path.slice(0, -1)} address={address} />
+        </nav>
+      )}
       <Title>{path.at(-1)!.name}</Title>
       <span className="ml-1.5 shrink-0">
         <Progress topicId={topicId!} />
       </span>
     </>
   )
+}
+
+/** The topic a question belongs to, and what is above that. */
+export function TopicPath({ topicId }: { topicId: string }) {
+  const path = trail(store.topics, topicId)
+  const topic = path.at(-1)
+  if (!topic) return null
+  return (
+    <nav aria-label="Breadcrumb" className="crumbs">
+      <Crumbs path={path.slice(0, -1)} />
+      <Link to={`/t/${topic.id}`} className="lg:truncate lg:font-medium lg:text-foreground">
+        <span data-shared={`t/${topic.id}`} className="max-lg:inline-block">
+          {topic.name}
+        </span>
+      </Link>
+    </nav>
+  )
+}
+
+/** What is above something, from the outside in, each with a way to get there. */
+function Crumbs({
+  path,
+  address = plainly,
+  stay = false,
+}: {
+  path: (Pick<Topic, "id" | "name"> | { id: null; name: string })[]
+  address?: Address
+  /** For a page that is one of a few that have them all in the same place. */
+  stay?: boolean
+}) {
+  return path.map(({ id, name }) => (
+    <span key={id} data-stays={stay ? `crumb/${id}` : undefined} className="crumb">
+      <Link to={address({}, id ? `/t/${id}` : "/")}>
+        <span data-shared={id ? `t/${id}` : undefined} className="inline-block">
+          {name}
+        </span>
+      </Link>
+      <ChevronRight strokeWidth={2} aria-hidden />
+    </span>
+  ))
 }
 
 /**
@@ -52,28 +90,11 @@ export function TopicPicker({ topicId, address }: Props) {
     <div className="pb-1 lg:hidden">
       {topic ? (
         <div className="px-5 pb-2.5">
-          <nav aria-label="Breadcrumb" className="text-[0.8125rem] text-muted-foreground">
-            {[{ id: null, name: "All topics" }, ...path.slice(0, -1)].map(({ id, name }) => (
-              <span key={id} data-stays={`crumb/${id}`} className="inline-block">
-                <Link
-                  to={address({}, id ? `/t/${id}` : "/")}
-                  className="-mx-1 rounded px-1 py-1.5 hover:text-foreground hover:underline"
-                >
-                  <span data-shared={id && `t/${id}`} className="inline-block">
-                    {name}
-                  </span>
-                </Link>
-                <span className="mx-1" aria-hidden>
-                  ›
-                </span>
-              </span>
-            ))}
+          <nav aria-label="Breadcrumb" className="crumbs">
+            <Crumbs path={[{ id: null, name: "All topics" }, ...path.slice(0, -1)]} address={address} stay />
           </nav>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h1
-              data-shared={`t/${topic.id}`}
-              className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]"
-            >
+            <h1 data-shared={`t/${topic.id}`} className="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em]">
               {topic.name}
             </h1>
             <Progress topicId={topic.id} />
@@ -89,7 +110,7 @@ export function TopicPicker({ topicId, address }: Props) {
             // Another tap on the topic you are in leads out of it again.
             to={address({}, id === topicId ? (topic?.parentId ? `/t/${topic.parentId}` : "/") : `/t/${id}`)}
             aria-current={id === topicId ? "page" : undefined}
-            className="chip"
+            className="chip roomy"
           >
             <span data-shared={`t/${id}`}>{name}</span>
           </Link>
@@ -112,7 +133,7 @@ function Chips({ name, count, children }: { name: string; count: number; childre
       ref={row}
       aria-label="Topics"
       data-stays={name}
-      className="no-scrollbar min-h-8 overflow-x-auto overscroll-x-contain"
+      className="no-scrollbar -my-1.75 min-h-11.5 overflow-x-auto overscroll-x-contain py-1.75"
     >
       <div className="chips">{children}</div>
     </nav>

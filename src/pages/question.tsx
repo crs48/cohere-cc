@@ -1,16 +1,15 @@
 import { Share } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef } from "react"
-import { Answers } from "@/components/answers"
-import { Header } from "@/components/chrome"
+import { useMemo } from "react"
+import { Answers, titleOf } from "@/components/answers"
+import { Column, Header } from "@/components/chrome"
+import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
-import { Count, QuestionRow, Trail } from "@/components/question-row"
+import { Count, QuestionRow } from "@/components/question-row"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Waiting } from "@/components/waiting"
+import { TopicPath } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
-import { play } from "@/lib/motion"
-import { formatCount, shares } from "@/lib/numbers"
-import { SIDES } from "@/lib/reveal"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
@@ -29,113 +28,84 @@ export function QuestionPage({ id }: { id: string }) {
   // The keys are about this question, answered or not, until you go on to another one.
   useStart(key, all, { atFirst: true })
 
+  if (!question && (caughtUp || !online)) {
+    return (
+      <Nowhere title="This question isn’t here">
+        {caughtUp ? "It may have been taken down." : "It will load when you are back online."}
+      </Nowhere>
+    )
+  }
+  if (!question) {
+    return (
+      <>
+        <Header back />
+        <SkeletonRows />
+      </>
+    )
+  }
+  const waiting = store.isWaiting(id)
   return (
     <>
-      <Header back title={question && <Trail topicId={question.topicId} within={null} />} />
-      {question ? (
-        <>
-          <article
-            data-question={id}
-            data-answered={answered || undefined}
-            className="mx-auto max-w-2xl px-5 pt-1 pb-7 lg:pt-12 lg:pb-12"
-          >
-            <div data-moves>
-              <div
-                data-rise
-                className="mb-2.5 flex items-baseline justify-between gap-3 text-[0.8125rem] text-muted-foreground lg:mb-3"
-              >
-                <span className="min-w-0 lg:hidden">
-                  <Trail topicId={question.topicId} within={null} />
-                </span>
-                <Count id={id} />
-              </div>
-              <h1
-                tabIndex={-1}
-                data-shared={`q/${id}`}
-                className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
-              >
-                {question.body}
-              </h1>
-              <Answers id={id} open />
-              {store.isWaiting(id) ? <Waiting id={id} /> : <Breakdown id={id} />}
+      <Header back title={<TopicPath topicId={question.topicId} />}>
+        {!waiting && <ShareButton id={id} text={question.body} />}
+      </Header>
+      <Column>
+        <article
+          data-question={id}
+          data-answered={answered || undefined}
+          className="px-5 pt-1 pb-8 lg:max-w-2xl lg:pt-9 lg:pb-10"
+        >
+          <div data-moves>
+            <div
+              data-rise
+              className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-[0.8125rem] text-muted-foreground"
+            >
+              <span className="lg:hidden">
+                <TopicPath topicId={question.topicId} />
+              </span>
+              <Count id={id} />
             </div>
-            {!store.isWaiting(id) && (
-              <div data-moves data-rise>
-                <ShareButton id={id} text={question.body} />
-                {store.contact && <Report id={id} text={question.body} to={store.contact} />}
-              </div>
+            <h1
+              id={titleOf(id)}
+              tabIndex={-1}
+              data-shared={`q/${id}`}
+              className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
+            >
+              {question.body}
+            </h1>
+            <Answers id={id} open exact={!waiting} />
+            {waiting ? (
+              <Waiting id={id} />
+            ) : (
+              !answered && (
+                <p data-rise className="mt-4 text-[0.8125rem] text-muted-foreground">
+                  Answer to see where everyone else stands.
+                </p>
+              )
             )}
-          </article>
-          {more.length > 0 && <More ids={more} />}
-        </>
-      ) : caughtUp || !online ? (
-        <div className="px-6 py-16 text-center">
-          <h1 className="mb-1 text-lg font-semibold">This question isn’t here</h1>
-          <p className="mb-5 text-muted-foreground">
-            {caughtUp ? "It may have been taken down." : "It will load when you are back online."}
-          </p>
-          <Link to="/" className={buttonVariants({ size: "lg" })}>
-            See all questions
-          </Link>
-        </div>
-      ) : (
-        <SkeletonRows />
-      )}
+          </div>
+          {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
+        </article>
+        {more.length > 0 && <More ids={more} />}
+      </Column>
     </>
   )
 }
 
-/** The exact numbers behind the bar. */
-function Breakdown({ id }: { id: string }) {
-  const view = useView(id)
-  const answered = view.choice !== null
-  const block = useRef<HTMLDivElement>(null)
-  const was = useRef(answered)
-  // They come in one after the other, but only when you have just answered.
-  useLayoutEffect(() => {
-    if (answered && !was.current)
-      block.current!.querySelectorAll("tr").forEach((row, i) => {
-        const frames = { opacity: (left: number) => 1 - left, transform: (left: number) => `translateY(${left * 8}px)` }
-        play(row, frames, "glide", { delay: 0.12 + i * 0.04 })
-      })
-    was.current = answered
-  }, [answered])
-
-  const share = shares(view)
-  return (
-    <div ref={block} data-rise>
-      {answered ? (
-        <table className="mt-6 w-full text-sm tabular-nums">
-          <caption className="sr-only">All answers</caption>
-          <tbody>
-            {SIDES.map((name) => (
-              <tr key={name} className="border-t">
-                <th scope="row" className="py-2.5 text-left font-normal capitalize">
-                  <span className="mr-2 inline-block size-2 rounded-full" style={{ background: `var(--${name})` }} />
-                  {name}
-                </th>
-                <td className="py-2.5 text-right text-muted-foreground">{formatCount(view[name])}</td>
-                <td className="w-16 py-2.5 text-right font-medium">{`${share[name]}%`}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="mt-4 text-[0.8125rem] text-muted-foreground">Answer to see where everyone else stands.</p>
-      )}
-    </div>
-  )
-}
-
+/** Up in the bar, where a list has its search. */
 function ShareButton({ id, text }: { id: string; text: string }) {
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="lg"
-      className="mt-5 h-11 w-full text-[0.9375rem] lg:h-9 lg:text-sm"
+      aria-label="Share this question"
+      data-rise="fade"
+      data-same="share"
+      className="size-11 px-0 lg:h-8 lg:w-auto lg:px-2.5 lg:text-[0.8125rem] lg:text-muted-foreground"
       onClick={() => shareQuestion(id, text)}
     >
-      <Share /> Share this question
+      <Share className="size-5 lg:size-4" strokeWidth={1.75} />
+      <span className="max-lg:hidden">Share</span>
     </Button>
   )
 }
@@ -144,7 +114,7 @@ function Report({ id, text, to }: { id: string; text: string; to: string }) {
   const body = `${location.origin}/q/${id}\n“${text}”\n\n`
   const mail = `mailto:${to}?subject=${encodeURIComponent("A question on Cohere")}&body=${encodeURIComponent(body)}`
   return (
-    <p className="mt-4 text-center text-sm text-balance text-muted-foreground">
+    <p data-moves data-rise className="mt-6 text-[0.8125rem] text-pretty text-muted-foreground">
       Is something wrong with this question? Write to{" "}
       <a href={mail} className="wrap-anywhere underline">
         {to}

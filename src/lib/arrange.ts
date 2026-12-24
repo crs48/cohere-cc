@@ -82,10 +82,8 @@ interface Found {
  * most, then the names of their topics, then what their topic is about.
  */
 function find(search: string, questions: Question[], topics: Map<string, Topic>): Found {
-  const typed = wordsOf(search)
-  if (typed.length === 0) return { matches: null, close: false }
-  const telling = typed.filter(({ word }) => !COMMON.has(word))
-  const wanted = withNeighbours(telling.length > 0 ? telling : typed)
+  const wanted = wishesIn(search)
+  if (wanted.length === 0) return { matches: null, close: false }
 
   const about = new Map<string, Word[][]>()
   const aboutTopic = (id: string) => {
@@ -170,21 +168,47 @@ interface Wish extends Word {
   /** Written as one with the word before it, or the one after it: "health care" is also "healthcare". */
   joined: Word[]
 }
+/** What somebody is looking for, without the words that say nothing about it, unless there are no others. */
+function wishesIn(search: string): Wish[] {
+  const typed = wordsOf(search)
+  const telling = typed.filter(({ word }) => !COMMON.has(word))
+  return withNeighbours(telling.length > 0 ? telling : typed)
+}
 function withNeighbours(words: Word[]): Wish[] {
   const pairs = words.slice(1).map(({ word }, i) => rootOf(words[i]!.word + word))
   return words.map((each, i) => ({ ...each, joined: [pairs[i - 1], pairs[i]].filter((pair) => pair !== undefined) }))
+}
+
+const isWish = (wish: Wish, each: Word): boolean => isSame(wish, each) || wish.joined.some((both) => isSame(both, each))
+/** "loneliness" and "lonely". */
+function isRelative(wish: Wish, each: Word): boolean {
+  const [short, long] = wish.start.length < each.start.length ? [wish.start, each.start] : [each.start, wish.start]
+  return short.length > 4 && long.startsWith(short)
 }
 
 /** 2 if the word is there, in whatever form. 1 if there is one that begins with it, or the other way round. */
 function closest(wish: Wish, words: Word[]): number {
   let best = 0
   for (const each of words) {
-    if (isSame(wish, each) || wish.joined.some((both) => isSame(both, each))) return 2
-    // "art" finds "artist" but not "party", and "loneliness" finds "lonely".
-    const [short, long] = wish.start.length < each.start.length ? [wish.start, each.start] : [each.start, wish.start]
-    if (each.word.startsWith(wish.word) || (short.length > 4 && long.startsWith(short))) best = 1
+    if (isWish(wish, each)) return 2
+    // "art" finds "artist" but not "party".
+    if (each.word.startsWith(wish.word) || isRelative(wish, each)) best = 1
   }
   return best
+}
+
+/** Says of any word how many of its first letters are what somebody is looking for. */
+export function lookingFor(search: string): (word: string) => number {
+  const wanted = wishesIn(search)
+  return (text) => {
+    const each = wordsOf(text)[0]
+    if (!each) return 0
+    const letters = wanted.map((wish) => {
+      if (each.word.startsWith(wish.word)) return wish.word.length
+      return isWish(wish, each) || isRelative(wish, each) ? text.length : 0
+    })
+    return Math.max(0, ...letters)
+  }
 }
 
 /** From the area down to the topic itself. */
@@ -229,31 +253,42 @@ function hash(text: string): number {
 const COMMON = new Set(
   [
     "a b c d e f g h i j k l m n o p q r s t u v w x y z about all am an and any are as at be been but by can could",
-    "did do does ever for from had has have he her him his how if in into is it its just me more most my no not of ok",
+    "did do does ever every for from had has have he her him his how if in into is it its just me more most my no not of ok",
     "okay on or our own really she should so some than that the their them there they this to too us was we were what",
     "when where which who why will with would you your arent cant couldnt didnt doesnt dont hasnt havent im isnt ive",
     "shouldnt wasnt werent wont wouldnt",
   ].flatMap((line) => line.split(" ")),
 )
-const keywords = (words: Word[]): Set<string> =>
-  new Set(words.filter(({ word }) => word.length > 2 && !COMMON.has(word)).map(({ root }) => root))
+/** Short, but they say a lot. */
+const SHORT = new Set(["ai", "eu", "tv", "un"])
+const saysSomething = ({ word }: Word): boolean => (word.length > 2 || SHORT.has(word)) && !COMMON.has(word)
+const keywords = (words: Word[]): Set<string> => new Set(words.filter(saysSomething).map(({ root }) => root))
 
-/** Questions that may already say what somebody is typing, the closest first. */
+/** Questions that may already say what somebody is typing, the closest first. The rarer a word, the more it counts. */
 export function similar(questions: Iterable<Question>, text: string, limit = 3): Question[] {
   const typed = keywords(wordsOf(text))
   if (typed.size === 0) return []
+  const all = [...questions]
+  const often = new Map<string, number>()
+  for (const question of all) for (const word of keywordsIn(question)) often.set(word, (often.get(word) ?? 0) + 1)
+  const weigh = (words: Iterable<string>): number => {
+    let sum = 0
+    for (const word of words) sum += Math.log(1 + all.length / (often.get(word) ?? 1))
+    return sum
+  }
   const same = simplify(text)
+  const sought = weigh(typed)
   const matches: { question: Question; score: number }[] = []
-  for (const question of questions) {
+  for (const question of all) {
     if (simplified(question) === same) {
       matches.push({ question, score: 2 })
       continue
     }
     const words = keywordsIn(question)
-    let shared = 0
-    for (const word of typed) if (words.has(word)) shared++
-    const score = shared / Math.min(typed.size, words.size || 1)
-    if (shared >= 2 && score >= 0.5) matches.push({ question, score })
+    const shared = [...typed].filter((word) => words.has(word))
+    if (shared.length < 2) continue
+    const score = weigh(shared) / Math.min(sought, weigh(words))
+    if (score >= 0.4) matches.push({ question, score })
   }
   return matches
     .sort((a, b) => b.score - a.score)

@@ -93,7 +93,7 @@ const areas = JSON.parse(readFileSync(new URL("../seed/questions.json", import.m
 export const countOf = (topicId: string): number =>
   areas.flatMap(({ topics }) => topics).find(({ id }) => id === topicId)!.questions.length
 
-export const rows = (page: Page): Locator => page.locator(".question-row")
+export const rows = (page: Page): Locator => page.locator("main .question-row")
 export const row = (page: Page, text: string | RegExp): Locator => rows(page).filter({ hasText: text })
 export const question = (page: Page, id: string): Locator =>
   rows(page).filter({ has: page.locator(`h3 a[href="/q/${id}"]`) })
