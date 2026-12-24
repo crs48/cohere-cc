@@ -307,16 +307,26 @@ export class Engine {
     return response
   }
 
-  /** Asks for something that is not kept in step here, such as who somebody is. Throws if that does not work. */
-  async read<T>(path: string): Promise<T> {
+  /**
+   * Asks for something that is not kept in step here, such as who somebody is. If it `dependsOnYou`, the server first
+   * gets to hear what you have just said, unless there is no way to tell it now. Throws if there is no answer.
+   */
+  async read<T>(path: string, { dependsOnYou = false } = {}): Promise<T> {
     // The server would say the same.
     if (this.#stopped || !this.store.who) throw new HttpError(401, 0)
+    const listens = this.store.connection.online && Date.now() >= this.#notBefore
+    if (dependsOnYou && listens && this.store.pending > 0) await this.flush()
     try {
       const response = await this.request(path)
       return (await response.json()) as T
     } catch (error) {
+      const status = error instanceof HttpError ? error.status : 0
       // This page is not theirs any more, or too old. What to do about that is decided in one place.
-      if (error instanceof HttpError && [401, 403, 409, 410].includes(error.status)) this.sync()
+      const isOver = [401, 403, 409, 410].includes(status)
+      // So is whether there is a connection at all. Whoever has to do without this asks again once it is back, and
+      // would wait for that in vain if the page had never noticed that it was gone.
+      const isCutOff = (status === 0 || status >= 500) && this.store.connection.online
+      if (isOver || isCutOff) this.sync()
       throw error
     }
   }

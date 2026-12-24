@@ -42,11 +42,11 @@ export function WithYou({ id }: { id: string }) {
   if (companion && said) {
     const side = said === 1 ? "agree" : "disagree"
     return (
-      <p ref={line} data-result className="with">
+      <p ref={line} data-result className="with flex-nowrap">
         <span className="with-sign">
           <Glyph side={side} />
         </span>
-        <span>{`${companion.name} ${side}s`}</span>
+        <span className="min-w-0 wrap-anywhere">{`${companion.name} ${side}s`}</span>
       </p>
     )
   }

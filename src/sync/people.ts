@@ -32,13 +32,13 @@ export class People {
   }
 
   /**
-   * Asks who is around you, unless what is known is newer than `freshMs`. It stays on the screen until the reply
-   * is here.
+   * Asks who is around you and how much you agree, unless what is known is newer than `freshMs`. It stays on the
+   * screen until the reply is here.
    */
   async refresh(freshMs = 0): Promise<void> {
     if (this.around.get().state === "ready" && this.#now() - this.#heardAt < freshMs) return
     const mine = ++this.#latest
-    const next = await this.#engine.read<PeopleResponse>("/api/people").then(
+    const next = await this.#engine.read<PeopleResponse>("/api/people", { dependsOnYou: true }).then(
       ({ ready, people }): Neighbors => ({ state: ready ? "ready" : "loading", people }),
       (): Neighbors => ({ state: "offline", people: this.around.get().people }),
     )
