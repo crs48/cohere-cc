@@ -1003,6 +1003,26 @@ test.describe("with a keyboard", () => {
     await expect(rows(page).nth(5).getByRole("heading").getByRole("link")).toBeFocused()
   })
 
+  test("Enter goes to the first hit, even if that is not there yet", async ({ page }) => {
+    await page.goto("/t/faith")
+    await rows(page).first().waitFor()
+    await page.keyboard.press("/")
+    const field = page.getByRole("searchbox")
+    await expect(field).toBeFocused()
+    // Both in the same moment. Nobody types that fast, but some computers are that slow.
+    await field.evaluate((field) => {
+      document.execCommand("insertText", false, "school")
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    })
+    const first = rows(page).first()
+    await expect(first).toContainText(/school/i)
+    await expect(first).toHaveAttribute("data-current")
+    await expect(first.getByRole("heading").getByRole("link")).toBeFocused()
+    await expect(field).toHaveValue("school")
+    await page.keyboard.press("a")
+    await expect(first).toHaveAttribute("data-answered")
+  })
+
   test("Z goes back to your last answer, and there you can change it", async ({ page }) => {
     await page.goto("/t/faith")
     await rows(page).first().waitFor()
