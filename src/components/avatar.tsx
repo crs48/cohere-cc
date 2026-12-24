@@ -29,7 +29,7 @@ export function Avatar({ person, className }: { person: Person; className?: stri
         className,
       )}
     >
-      {initials(person)}
+      <span>{initials(person)}</span>
       {avatar && broken !== avatar && (
         <img
           src={avatar}
