@@ -13,7 +13,7 @@ const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "hover:bg-muted hover:text-foreground active:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 dark:active:bg-muted",
         destructive:
           "bg-destructive-soft text-destructive hover:bg-destructive-softer focus-visible:ring-destructive",
         link: "text-primary underline-offset-4 hover:underline",
@@ -25,7 +25,7 @@ const buttonVariants = cva(
         sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         // What to do next, on a page that has nothing else to do. On a phone it is as high as an answer.
-        main: "h-11 gap-2 rounded-[0.625rem] px-4 text-[0.9375rem] lg:h-9 lg:rounded-lg lg:px-3 lg:text-sm",
+        main: "h-11 gap-2 rounded-[0.625rem] px-4 text-md lg:h-9 lg:rounded-lg lg:px-3 lg:text-sm",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",

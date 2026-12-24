@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom"
-import { cursor, isWide } from "./cursor"
+import { cursor, isWide, lastInput } from "./cursor"
 import { slideFrom } from "./highlight"
 import { between, type Feel, isCalm, lasts, type Playing, play } from "./motion"
 import { depthOf, listTop, placeOf, toolbar } from "./parts"
@@ -28,7 +28,7 @@ interface Options {
   /** Where the highlight comes from, if not from the question you are on. */
   lens?: Element | null
   /** The highlight below a question that was pulled aside. It goes back with that one, and the next one gets its own. */
-  aside?: Element | null
+  aside?: HTMLElement | null
   /** Somebody holds a key down. Then the highlight does not slide, but is on its question all the time. */
   hurried?: boolean
 }
@@ -90,7 +90,7 @@ export function rearrange(change: () => void, options: Options): void {
     const face = element.querySelector(".face")
     if (face && Math.abs(grown) > 1) {
       const enough = AROUND / Math.abs(grown)
-      const clipPath = (left: number) => `inset(-1rem -1rem ${grown * left}px)`
+      const clipPath = (left: number) => `inset(-100vmax -100vmax ${grown * left}px)`
       steps.push(() => run(face, { clipPath }, feel, { delay, enough }))
     }
   }
@@ -103,10 +103,14 @@ export function rearrange(change: () => void, options: Options): void {
   const highlight = goesOn ? moveLens(goesOn, lensWas!, before, feel, delay) : undefined
   for (const step of [...steps, bar, highlight]) step?.()
   if (aside && current && current !== left) run(current, comingUp(current, before), feel, { delay })
-  // What has nowhere to go fades where it is.
-  for (const each of new Set([left, aside]))
-    if (each && each !== current && each !== goesOn && !hurried)
-      run(each, { opacity: (left) => left }, "swift", { delay })
+  // What has nowhere to go fades where it is, and as large as it was.
+  for (const each of new Set([left, aside])) {
+    if (!each || each === current || each === goesOn || hurried) continue
+    const then = before.get(each.closest<HTMLElement>(".question-row")!)
+    const grown = then ? Math.max(0, each.offsetHeight - then.height) : 0
+    const clipPath = () => `inset(0px 0px ${grown}px round ${getComputedStyle(each).borderTopLeftRadius})`
+    run(each, { opacity: (left) => left, ...(grown > 0 && { clipPath }) }, "swift", { delay })
+  }
   clearTimeout(rest)
   const time = steps.length > 0 || highlight ? delay * 1000 + lasts(feel) : 0
   rest = window.setTimeout(() => delete dataset.gliding, time)
@@ -137,11 +141,21 @@ export function stop(): void {
 /** Whether something came too soon after the last answer to be meant for what is there now. */
 export const isGuarded = (at = performance.now()): boolean => at < guardedUntil
 
+type How = [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]?]
+
 /** Shows something on its way, until something else happens here. */
-export function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]?]): void {
+export function run(element: Element, ...how: How): void {
+  moving.set(element, runWithin(element, ...how))
+}
+
+/**
+ * The same for a part of something that moves here, such as the title of a question. Its way is measured from where
+ * the whole is, so whatever happens to that, the part goes on.
+ */
+export function runWithin(element: Element, ...how: How): Playing {
   const playing = play(element, ...how)
-  moving.set(element, playing)
   busyUntil = Math.max(busyUntil, performance.now() + playing.lasts)
+  return playing
 }
 
 /** The highlight, where there is one. */
@@ -297,7 +311,9 @@ function moveLens(
   // While the list comes along below it, the highlight stands still: the two of them cancel each other out.
   const speed = Math.abs(by) < 1 ? 0 : (then.speed - (rowThen?.speed ?? 0)) / by
   // The buttons lie on the highlight. As long as it is not there yet, only what it has reached of them can be seen.
-  const answers = isWide() ? null : row.querySelector(".answers[data-open]")
+  // A mouse may be about to click on one of them, and what cannot be seen cannot be clicked either.
+  const isClickable = isWide() && lastInput() !== "keys"
+  const answers = isClickable ? null : row.querySelector(".answers[data-open]")
   const box = answers?.getBoundingClientRect()
   const [above, below] = box ? [box.top - now.top, box.bottom - now.top] : [0, 0]
   const clipPath = (left: number) => {

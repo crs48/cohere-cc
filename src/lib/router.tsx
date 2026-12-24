@@ -33,6 +33,8 @@ const depth = (): number => entry().depth ?? 0
 /** The pages that can be reached from everywhere. All others belong to the one you have come from. */
 const HOMES = new Set(["/", "/topics", "/you"])
 const isTopic = (path: string): boolean => path.startsWith("/t/")
+/** Whether it is one of those or belongs to one. Where you ask a question, for one, is nowhere in particular. */
+export const isPart = (path: string): boolean => HOMES.has(path) || isTopic(path) || path.startsWith("/q/")
 
 history.scrollRestoration = "manual"
 let place = read()

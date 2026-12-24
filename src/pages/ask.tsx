@@ -70,7 +70,7 @@ export function Ask() {
             <PageTitle>Ask a question</PageTitle>
             <p
               id={`${id}-hint`}
-              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground max-lg:min-h-10 lg:mt-0 lg:text-[0.8125rem]"
+              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground max-sm:min-h-10 lg:mt-0 lg:text-2sm"
             >
               {closest ? (
                 <Link to={`/q/${closest.id}`} className="animate-in fade-in line-clamp-2">
@@ -105,7 +105,7 @@ export function Ask() {
                 variant={body ? "default" : "outline"}
                 aria-describedby={store.review ? `${id}-review` : undefined}
                 className={cn(
-                  "roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]",
+                  "roomy relative px-3.5 text-md lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-2sm",
                   !body && "text-muted-foreground",
                 )}
               >
@@ -133,7 +133,7 @@ export function Ask() {
                 key="review"
                 data-key="review"
                 id={`${id}-review`}
-                className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-[0.8125rem]"
+                className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-2sm"
               >
                 We read every question before others get to see it. We may change its words or join it with one like it,
                 and we can’t promise to use it.

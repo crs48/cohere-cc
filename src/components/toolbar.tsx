@@ -38,7 +38,12 @@ export function Toolbar({
       <Tabs
         label="Sort"
         current={sort}
-        choices={SORTS.map((each) => ({ value: each, name: SORT_NAMES[each], to: address({ sort: each }) }))}
+        choices={SORTS.map((each) => ({
+          value: each,
+          name: SORT_NAMES[each],
+          to: address({ sort: each }),
+          news: each === "new" && fresh > 0 ? plural(fresh, "new question") : undefined,
+        }))}
         className="tabs-scroll no-scrollbar"
       />
       <Tabs
@@ -124,8 +129,8 @@ const DROP: Look = {
 }
 
 /**
- * New questions are announced, and not pushed in under your finger. On a wide screen there is room
- * for that in the toolbar itself.
+ * New questions are announced, and not pushed in under your finger. On a wide screen there is room to say so in the
+ * toolbar itself. On a phone there is none that does not cover any words, so there it is a dot on the way to them.
  */
 function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
   const button = useRef<HTMLButtonElement>(null)
@@ -134,13 +139,13 @@ function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
   if (count > 0) last.current = count
   if (!present) return null
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-full mt-2 flex justify-center text-foreground lg:inset-y-0 lg:mt-0 lg:items-center">
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-foreground max-lg:hidden">
       <button
         ref={button}
         type="button"
         inert={count === 0}
         onClick={onClick}
-        className="floating pointer-events-auto flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
+        className="floating pointer-events-auto flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-2sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
       >
         <ArrowUp className="size-3.5 text-muted-foreground" strokeWidth={2} aria-hidden />
         <span>{plural(last.current, "new question")}</span>

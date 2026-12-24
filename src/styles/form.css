@@ -2,7 +2,7 @@
 @layer components {
   .composer {
     border-radius: 0.75rem;
-    background: var(--raised);
+    background: var(--field);
     box-shadow: var(--raised-edge);
     transition: box-shadow 150ms;
   }
@@ -44,6 +44,7 @@
     margin-top: 0.5rem;
     font-size: 0.8125rem;
     line-height: 1.25rem;
+    letter-spacing: -0.006em;
     color: var(--destructive);
   }
   .composer-problem:empty {
@@ -104,6 +105,7 @@
     /* Any smaller, and iPhones zoom in on it. */
     font-size: 1rem;
     font-weight: 500;
+    letter-spacing: -0.011em;
     text-overflow: ellipsis;
     outline: none;
     transition: background-color 150ms;
@@ -147,6 +149,7 @@
       padding-left: 0.625rem;
       padding-right: 1.75rem;
       font-size: 0.8125rem;
+      letter-spacing: -0.006em;
     }
     .topic-select > svg {
       right: 0.5rem;

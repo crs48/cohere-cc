@@ -37,7 +37,9 @@ export function SearchField({ search: { text, open, type, begin, close, button }
     transform: (out) => `rotate(${out * 45}deg)`,
     opacity: (out) => (isWide() ? 1 - out : 1),
   }
-  const how = { coming: "swift", going: "swift", belongs: true } as const
+  // On a wide screen it is a long way, and whoever types at once wants to see it.
+  const feel = isWide() ? "vanish" : "swift"
+  const how = { coming: feel, going: feel, belongs: true } as const
   const present = usePresence(open, field, FIELD, how)
   useComing(open, glass, GLASS, how)
   useComing(open, input, WORDS, how)

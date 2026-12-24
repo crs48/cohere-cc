@@ -2,12 +2,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
-  Command,
   Keyboard,
   LayoutGrid,
   ListChecks,
   type LucideIcon,
   Plus,
+  Search,
   SquarePen,
 } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -22,7 +22,7 @@ import { isCalm, lasts, play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
 import { type Look, usePresence } from "@/lib/presence"
-import { back, canGoBack, Link, usePlace } from "@/lib/router"
+import { back, canGoBack, isPart, Link, usePlace } from "@/lib/router"
 import { countTopics } from "@/lib/summary"
 import { cn } from "@/lib/utils"
 import { store, useSubject, useSubjectLater } from "@/sync/client"
@@ -49,7 +49,7 @@ export function Header({
     <header
       data-moves
       className={cn(
-        "relative z-20 flex h-14 items-center gap-1 bg-background px-5 lg:sticky lg:top-2 lg:h-12 lg:border-b lg:pr-3",
+        "relative z-20 flex h-14 items-center gap-1 bg-background px-list lg:sticky lg:top-2 lg:h-12 lg:border-b lg:pr-[calc(0.75rem+var(--aside))]",
         stays && "sticky top-0",
       )}
     >
@@ -72,7 +72,7 @@ export function Header({
       >
         <Logo />
       </Link>
-      <div data-rise="fade" data-apart className="mr-auto hidden min-w-0 items-center gap-1 text-[0.8125rem] lg:flex">
+      <div data-rise="fade" data-apart className="mr-auto hidden min-w-0 items-center gap-1 text-2sm lg:flex">
         {title}
       </div>
       {children}
@@ -89,12 +89,13 @@ export const Title = ({ children }: { children: string }) => (
 )
 /** The same on a phone, where it is at the top of the page. */
 export const PageTitle = ({ children }: { children: ReactNode }) => (
-  <h1 className="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] lg:hidden">{children}</h1>
+  <h1 className={cn(PAGE_TITLE, "lg:hidden")}>{children}</h1>
 )
+export const PAGE_TITLE = "text-2xl leading-8 font-semibold"
 
-/** A list takes all the room there is. Everything else is in a column in the middle, where it is easier to read. */
+/** Every page begins and ends where the list does, so that nothing jumps when you go from one to another. */
 export const Column = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <div className={cn("mx-auto max-w-4xl", className)}>{children}</div>
+  <div className={cn("mx-(--aside)", className)}>{children}</div>
 )
 
 /** Whether the plus was a cross when it was drawn last, on whichever page that was. */
@@ -137,7 +138,7 @@ const PAGES: { to: string; name: string; icon: LucideIcon; size: string }[] = [
 
 /** On a phone: tabs along the bottom, in reach of your thumb. */
 export function TabBar() {
-  const { home } = usePlace()
+  const { path, home } = usePlace()
   return (
     <nav
       id="tabs"
@@ -145,7 +146,7 @@ export function TabBar() {
       className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {PAGES.map(({ to, name, icon, size }) => (
-        <Tab key={to} to={to} icon={icon} size={size} current={to === home}>
+        <Tab key={to} to={to} icon={icon} size={size} current={to === home && isPart(path)}>
           {name}
           {to === "/you" && <Answered />}
         </Tab>
@@ -182,7 +183,7 @@ function Tab({
         if (current && scrollY <= listStart())
           setTimeout(() => scrollTo({ top: 0, behavior: isCalm() ? "instant" : "smooth" }))
       }}
-      className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted low:h-9 low:flex-row low:gap-2 low:text-xs"
+      className="tab flex h-13 flex-col items-center rounded-lg justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft focus-visible:ring-inset low:h-9 low:flex-row low:gap-2 low:text-xs"
     >
       <span ref={icon} className="flex h-5 items-center">
         <Icon className={size} strokeWidth={current ? 2.1 : 1.75} />
@@ -196,7 +197,7 @@ function Tab({
 const currentIf = (isHere: boolean, isPage: boolean) => (isHere ? (isPage ? "page" : "true") : undefined)
 
 const ITEM =
-  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft pointer-coarse:h-11"
+  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-2sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft pointer-coarse:h-11"
 
 /** On a wide screen: the same down the side, and every topic. Only one of them all is where you are. */
 export function Sidebar() {
@@ -208,10 +209,12 @@ export function Sidebar() {
           to="/"
           className="mr-auto -ml-1.5 rounded-md px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
         >
-          <Logo className="text-[0.9375rem]" />
+          {/* Its name begins where all the others do. */}
+          <Logo className="gap-[calc(1.625rem-1.24em)] text-md" />
         </Link>
         <Link
           to={askPath({ topic: topicOf(path) })}
+          aria-current={path === "/ask" ? "page" : undefined}
           aria-label="Ask a question"
           data-tip="Ask a question"
           data-keys="C"
@@ -225,7 +228,7 @@ export function Sidebar() {
           <Link
             key={page.to}
             to={page.to}
-            aria-current={currentIf(page.to === list, page.to === path)}
+            aria-current={currentIf(page.to === list && isPart(path), page.to === path)}
             className={ITEM}
           >
             <page.icon className="size-4" strokeWidth={1.75} />
@@ -238,7 +241,7 @@ export function Sidebar() {
       </nav>
       <Areas />
       <div className="mt-2 flex flex-col gap-px">
-        <Tool icon={Command} keys={["⌘", "K"]} onClick={() => overlay.set("menu")}>
+        <Tool icon={Search} keys={["⌘", "K"]} onClick={() => overlay.set("menu")}>
           Find anything
         </Tool>
         <Tool icon={Keyboard} keys={["?"]} onClick={() => overlay.set("keys")}>
@@ -304,7 +307,11 @@ function Areas() {
     return questions > 0 ? answered / questions : 0
   }
   const item = ({ id, name }: Topic, className?: string) => (
-    <Link to={`/t/${id}`} aria-current={currentIf(here.at(-1) === id, path === list)} className={cn(ITEM, className)}>
+    <Link
+      to={`/t/${id}`}
+      aria-current={currentIf(here.at(-1) === id && isPart(path), path === list)}
+      className={cn(ITEM, className)}
+    >
       <Ring part={part(id)} className="mx-px size-3.5 shrink-0" />
       <span className="truncate">{name}</span>
     </Link>
@@ -388,5 +395,35 @@ function Answered() {
   useSubjectLater("answers")
   useSubject("catalogue")
   const count = store.answered
-  return count > 0 ? <Tally text={` · ${formatCount(count)}`} className="font-normal" /> : null
+  const place = useRef<HTMLSpanElement>(null)
+  const had = useRef(count > 0)
+  // The first one makes the word before it give way.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as soon as there is one
+  useLayoutEffect(() => {
+    const tally = place.current?.firstElementChild
+    if (tally && !had.current) makeRoomFor(tally)
+    had.current = count > 0
+  }, [count])
+  return (
+    <span ref={place} className="contents">
+      {count > 0 && <Tally text={` · ${formatCount(count)}`} className="font-normal" />}
+    </span>
+  )
+}
+
+/** Something new comes up at the end of a line that may be in the middle of its place. The line goes to where it is now. */
+function makeRoomFor(end: Element): void {
+  const line = end.parentElement!.parentElement!
+  const left = () => (line.firstChild instanceof Text ? leftOf(line.firstChild) : 0)
+  const now = left()
+  end.toggleAttribute("hidden", true)
+  const by = left() - now
+  end.toggleAttribute("hidden", false)
+  if (Math.abs(by) > 0.5) play(line, { transform: (way) => `translateX(${by * way}px)` }, "swift")
+  play(end, { opacity: (way) => 1 - way }, "glide")
+}
+function leftOf(text: Text): number {
+  const range = document.createRange()
+  range.selectNode(text)
+  return range.getBoundingClientRect().left
 }

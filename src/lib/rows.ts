@@ -14,7 +14,7 @@ export function useRows(list: RefObject<HTMLElement | null>, place: string) {
     const id = lastInput() === "keys" && left.get(place)
     return id ? { id, feel: null } : null
   })
-  useSlidingPill(list, current?.id ?? "", current?.feel ?? null, { scrolls: false })
+  useSlidingPill(list, current?.id ?? "", current?.feel ?? null, { scrolls: false, passes: true })
   /** Known at once, and not only when it has been drawn: the focus that goes along asks for it before that. */
   const latest = useRef(current)
   const goTo = useCallback((next: typeof latest.current) => {

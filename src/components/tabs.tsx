@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
 import { type Spot, slideFrom } from "@/lib/highlight"
 import { between, type Feel, isMoving } from "@/lib/motion"
+import { type Look, usePresence } from "@/lib/presence"
 import { Link } from "@/lib/router"
 import { cn } from "@/lib/utils"
 
@@ -12,15 +13,16 @@ export function Tabs({
   className,
 }: {
   label: string
-  choices: { value: string; name: ReactNode; to: string }[]
+  /** If there is `news` behind one of them, it has a dot. */
+  choices: { value: string; name: ReactNode; to: string; news?: string | undefined }[]
   current: string
   className?: string
 }) {
   const nav = useRef<HTMLElement>(null)
-  useSlidingPill(nav, current)
+  useSlidingPill(nav, current, "swift")
   return (
     <nav ref={nav} aria-label={label} className={cn("relative flex items-center sm:gap-0.5", className)}>
-      {choices.map(({ value, name, to }) => (
+      {choices.map(({ value, name, to, news }) => (
         <Link
           key={value}
           to={to}
@@ -30,21 +32,37 @@ export function Tabs({
         >
           {value === current && <span className="pill" aria-hidden />}
           {name}
+          <News text={news} />
         </Link>
       ))}
     </nav>
   )
 }
 
+const DOT: Look = { opacity: (out) => 1 - out, transform: (out) => `scale(${1 - out * 0.7})` }
+
+function News({ text }: { text: string | undefined }) {
+  const dot = useRef<HTMLSpanElement>(null)
+  const last = useRef(text)
+  if (text) last.current = text
+  if (!usePresence(text !== undefined, dot, DOT, { coming: "pop" })) return null
+  return (
+    <span ref={dot} className="news lg:hidden">
+      <span className="sr-only">{`, ${last.current}`}</span>
+    </span>
+  )
+}
+
 /**
  * Slides the pill in a container from where you last saw it to the one it is in now, and scrolls
- * the container so far that all of it is in view. Without a feel, it is just there.
+ * the container so far that all of it is in view. Without a feel, it is just there. If it `passes`
+ * something that stays in its place while the others go by below it, it does so above that.
  */
 export function useSlidingPill(
   container: RefObject<HTMLElement | null>,
   current: string,
   feel: Feel | null = "glide",
-  { scrolls = true } = {},
+  { scrolls = true, passes = false } = {},
 ): void {
   const last = useRef<{ current: string; seen: () => Spot }>(undefined)
   useLayoutEffect(() => {
@@ -62,11 +80,23 @@ export function useSlidingPill(
     if (moved && from && feel) {
       // What you have seen last, before the container was scrolled.
       const start = { ...from, left: from.left + x, top: from.top + y }
-      const { now } = slideFrom(pill, start, spot, feel)
+      const { now, lasts } = slideFrom(pill, start, spot, feel)
+      if (passes) passOver(pill.parentElement!, lasts)
       seen = () => mix(start, spot, now().left)
     }
     last.current = { current, seen }
   })
+}
+
+/** Lifts what holds the pill above everything else for so long, in milliseconds. */
+const lifted = new WeakMap<HTMLElement, number>()
+function passOver(holder: HTMLElement, time: number): void {
+  clearTimeout(lifted.get(holder))
+  holder.style.zIndex = "11"
+  lifted.set(
+    holder,
+    window.setTimeout(() => holder.style.removeProperty("z-index"), time),
+  )
 }
 
 function spotOf(element: HTMLElement, container: HTMLElement): Spot {

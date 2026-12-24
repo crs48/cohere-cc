@@ -15,7 +15,7 @@ export function Logo({ className }: { className?: string }) {
     <span
       className={cn(
         // With very large text it stops growing, because the buttons next to it need the room.
-        "flex items-center gap-[0.38em] text-[min(1.3125rem,7vw)] font-semibold tracking-[-0.03em]",
+        "flex items-center gap-[0.38em] text-[min(1.125rem,6vw)] font-semibold tracking-[-0.03em]",
         className,
       )}
     >

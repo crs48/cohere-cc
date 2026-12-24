@@ -43,7 +43,7 @@
 :root {
   color-scheme: light dark;
   --disagree: #ea6420;
-  --pass: #8b919b;
+  --pass: #878d97;
   --agree: #257de0;
   /* Below white words they have to be darker. */
   --disagree-deep: #c84e12;
@@ -74,7 +74,7 @@
   --muted-foreground: #676b74;
   --accent: #f5f5f6;
   --accent-foreground: #17181b;
-  --destructive: #b92d17;
+  --destructive: #b22b16;
   --destructive-soft: #f8eae8;
   --destructive-softer: #f1d5d1;
   --border: #ebebee;
@@ -92,6 +92,7 @@
   /* Between what is said and what is only added to it. */
   --stronger: #50545d;
   --raised: #ffffff;
+  --field: #ffffff;
   --raised-hover: #f8f8f9;
   --raised-edge: inset 0 0 0 1px rgb(20 24 34 / 0.12), 0 1px 2px rgb(20 24 34 / 0.06);
   --faint: #a3a7b0;
@@ -124,7 +125,7 @@
     --muted-foreground: #9096a0;
     --accent: #1d1e20;
     --accent-foreground: #eeeff2;
-    --destructive: #ff8068;
+    --destructive: #ff8a73;
     --destructive-soft: #412926;
     --destructive-softer: #59342f;
     --border: #202226;
@@ -139,6 +140,7 @@
     --found: rgb(255 255 255 / 0.15);
     --stronger: #b4b8c0;
     --raised: #2a2c31;
+    --field: #17181b;
     --raised-hover: #303238;
     --raised-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.35);
     --faint: #626771;
@@ -189,6 +191,16 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-soft: var(--ring-soft);
+  /* Two sizes in between the usual ones, and how close the letters are in each: the larger they are, the closer. */
+  --text-2sm: 0.8125rem;
+  --text-2sm--letter-spacing: -0.006em;
+  --text-sm--letter-spacing: -0.008em;
+  --text-md: 0.9375rem;
+  --text-md--letter-spacing: -0.011em;
+  --text-base--letter-spacing: -0.011em;
+  --text-lg--letter-spacing: -0.014em;
+  --text-xl--letter-spacing: -0.018em;
+  --text-2xl--letter-spacing: -0.021em;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -258,7 +270,7 @@
   }
   /* It is a little narrower, as the highlight is, and everything on it has its place all the same. */
   .skeleton-row[data-open] {
-    height: 9.3125rem;
+    height: 9.1875rem;
     margin-inline: 0.5rem;
     padding: 5.6875rem 0.75rem 0;
     border-radius: 0.75rem;

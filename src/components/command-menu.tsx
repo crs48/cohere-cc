@@ -158,7 +158,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
           aria-activedescendant={current && `${id}-${current.id}`}
           aria-autocomplete="list"
           aria-label="Search questions, topics and commands"
-          placeholder="Search questions, topics and commands"
+          placeholder="Questions, topics, commands…"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -167,7 +167,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
           onChange={(event) => setText(event.target.value)}
           onFocus={takeOver}
           onKeyDown={press}
-          className="block w-full bg-transparent pt-0.5 pb-3.5 text-lg leading-6 tracking-[-0.012em] outline-none placeholder:text-muted-foreground"
+          className="block w-full bg-transparent pt-0.5 pb-3.5 text-lg leading-6 text-ellipsis outline-none placeholder:text-muted-foreground"
         />
       </div>
       <div
@@ -225,7 +225,7 @@ function Option({
       role="option"
       aria-selected={current}
       className={cn(
-        "relative isolate flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-[0.8125rem] select-none [&_svg]:size-4 [&_svg]:shrink-0",
+        "relative isolate flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-2sm select-none [&_svg]:size-4 [&_svg]:shrink-0",
         current ? "text-foreground" : "text-foreground/90",
       )}
       {...props}

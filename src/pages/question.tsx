@@ -62,7 +62,7 @@ export function QuestionPage({ id }: { id: string }) {
           <div data-moves>
             <div
               data-rise
-              className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-[0.8125rem] text-muted-foreground"
+              className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-2sm text-muted-foreground"
             >
               <span className="lg:hidden">
                 <TopicPath topicId={question.topicId} />
@@ -73,7 +73,7 @@ export function QuestionPage({ id }: { id: string }) {
               id={titleOf(id)}
               tabIndex={-1}
               data-shared={`q/${id}`}
-              className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
+              className="mb-6 text-2xl leading-[1.25] font-semibold text-balance outline-none lg:text-[1.75rem]"
             >
               {question.body}
             </h1>
@@ -107,7 +107,7 @@ function Invitation({ shown }: { shown: boolean }) {
       ref={line}
       data-rise
       aria-hidden={!shown || undefined}
-      className={cn("text-[0.8125rem] text-muted-foreground", shown ? "mt-4" : "absolute")}
+      className={cn("text-2sm text-muted-foreground", shown ? "mt-4" : "absolute")}
       style={shown ? undefined : { top: was.current }}
     >
       Answer to see where everyone else stands.
@@ -124,7 +124,7 @@ function ShareButton({ id, text }: { id: string; text: string }) {
       aria-label="Share this question"
       data-rise="fade"
       data-same="share"
-      className="size-11 px-0 lg:h-8 lg:w-auto lg:px-2.5 lg:text-[0.8125rem] lg:text-muted-foreground"
+      className="size-11 px-0 lg:h-8 lg:w-auto lg:px-2.5 lg:text-2sm lg:text-muted-foreground"
       onClick={() => shareQuestion(id, text)}
     >
       <Share className="size-5 lg:size-4" strokeWidth={1.75} />
@@ -137,7 +137,7 @@ function Report({ id, text, to }: { id: string; text: string; to: string }) {
   const body = `${location.origin}/q/${id}\n“${text}”\n\n`
   const mail = `mailto:${to}?subject=${encodeURIComponent("A question on Cohere")}&body=${encodeURIComponent(body)}`
   return (
-    <p data-moves data-rise className="mt-6 text-[0.8125rem] text-pretty text-muted-foreground">
+    <p data-moves data-rise className="mt-6 text-2sm text-pretty text-muted-foreground">
       Is something wrong with this question? Write to{" "}
       <a href={mail} className="wrap-anywhere underline">
         {to}

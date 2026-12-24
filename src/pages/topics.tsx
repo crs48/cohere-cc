@@ -3,6 +3,7 @@ import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Meter, Ring } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
+import { percent, shareOf } from "@/lib/numbers"
 import { Link, usePlace } from "@/lib/router"
 import { useRows } from "@/lib/rows"
 import { summarize, type TopicSummary } from "@/lib/summary"
@@ -116,7 +117,7 @@ const ANSWERED_COLUMN = "shrink-0 text-right lg:w-16"
 
 function AreaRow({ id, to, current, isColumn, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
-    <Link to={to} data-row={to} className={cn(ROW, "min-h-10 flex-wrap bg-lens-soft py-2 text-[0.8125rem] lg:min-h-9")}>
+    <Link to={to} data-row={to} className={cn(ROW, "min-h-10 flex-wrap bg-lens-soft py-2 text-2sm lg:min-h-9")}>
       {current && <span className="pill -z-1" aria-hidden />}
       <h2 data-shared={`t/${id}`} className="mr-auto min-w-0 truncate font-semibold">
         {children}
@@ -130,11 +131,7 @@ function AreaRow({ id, to, current, isColumn, sum: { answered, questions, cohere
 /** Some questions, and how many of them you have answered. */
 function TopicRow({ id, to, current, isColumn, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
-    <Link
-      to={to}
-      data-row={to}
-      className={cn(ROW, "mx-2 min-h-12 text-[0.9375rem] font-medium lg:min-h-9 lg:text-[0.8125rem]")}
-    >
+    <Link to={to} data-row={to} className={cn(ROW, "mx-2 min-h-12 text-md font-medium lg:min-h-9 lg:text-2sm")}>
       {current && <span className="pill -z-1" aria-hidden />}
       <Ring part={questions > 0 ? answered / questions : 0} className="size-4.5 shrink-0 lg:size-4" />
       <span data-shared={id && `t/${id}`} className="mr-auto min-w-0 truncate">
@@ -151,19 +148,17 @@ function TopicRow({ id, to, current, isColumn, sum: { answered, questions, coher
 /** On a phone it says what it is, because there is no room for a word above it. */
 function Coherence({ of: value, says, isColumn }: { of: number | null; says?: string; isColumn: boolean }) {
   // Not yet: you have not answered anything here, or nobody else has.
-  if (value === null) {
-    return isColumn && <span className={cn("hidden text-faint lg:block", COHERENCE_COLUMN)}>–</span>
-  }
+  if (value === null) return isColumn && <span className={cn("max-lg:hidden", COHERENCE_COLUMN)} />
   return (
     <span
       className={cn(
-        "flex items-center gap-2 text-[0.8125rem] font-normal text-muted-foreground tabular-nums",
+        "flex items-center gap-2 text-2sm font-normal text-muted-foreground tabular-nums",
         COHERENCE_COLUMN,
       )}
     >
       <Meter part={value} className="w-14 max-lg:hidden" />
       <span>
-        {`${Math.round(value * 100)}%`}
+        {percent(shareOf(value))}
         {says && <span className="lg:sr-only">{` ${says}`}</span>}
       </span>
     </span>
@@ -171,7 +166,7 @@ function Coherence({ of: value, says, isColumn }: { of: number | null; says?: st
 }
 
 const Answered = ({ answered, questions }: { answered: number; questions: number }) => (
-  <span className={cn("text-[0.8125rem] font-normal text-muted-foreground tabular-nums", ANSWERED_COLUMN)}>
+  <span className={cn("text-2sm font-normal text-muted-foreground tabular-nums", ANSWERED_COLUMN)}>
     {`${answered} of ${questions}`}
   </span>
 )

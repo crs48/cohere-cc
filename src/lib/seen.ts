@@ -6,6 +6,8 @@ export interface Seen {
   size: number
   line: number
   lines: Line[]
+  weight: number
+  color: string
   style: string
   /** What it was a part of, if that may stay. */
   within: string | undefined
@@ -36,6 +38,8 @@ export function lookAt(element: HTMLElement): Seen {
     size: Number.parseFloat(fontSize) * scale,
     line: Number.parseFloat(lineHeight) * scale,
     lines: linesOf(element),
+    weight: Number(fontWeight),
+    color,
     rest: rest ? Number(getComputedStyle(rest).opacity) : 1,
     within: element.closest<HTMLElement>("[data-stays]")?.dataset.stays,
     style: `font: ${fontWeight} ${fontSize} / ${lineHeight} var(--font-sans); letter-spacing: ${letterSpacing}; color: ${color}`,

@@ -68,7 +68,7 @@ export function Composer({
           <div className="ml-auto flex flex-none items-center gap-3">
             {left <= FEW && (
               <p
-                className="animate-in fade-in text-[0.8125rem] text-muted-foreground data-wrong:text-destructive"
+                className="animate-in fade-in text-2sm text-muted-foreground data-wrong:text-destructive"
                 data-wrong={left < 0 || undefined}
               >
                 <span className="tabular-nums">{Math.abs(left)}</span> <span className="sr-only">characters </span>

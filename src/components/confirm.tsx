@@ -61,7 +61,7 @@ function Card({
       setState("failed")
     }
   }
-  const size = "h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]"
+  const size = "h-11 text-md lg:h-8 lg:px-3 lg:text-2sm"
   return (
     <>
       <AlertDialog.Backdrop ref={veil} className="veil" />
@@ -69,12 +69,12 @@ function Card({
         ref={card}
         className="floating fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl p-5 outline-none"
       >
-        <AlertDialog.Title className="font-semibold tracking-[-0.012em] lg:text-[0.9375rem]">{title}</AlertDialog.Title>
-        <AlertDialog.Description className="mt-1.5 text-sm text-pretty wrap-anywhere text-muted-foreground lg:text-[0.8125rem]">
+        <AlertDialog.Title className="text-base font-semibold lg:text-md">{title}</AlertDialog.Title>
+        <AlertDialog.Description className="mt-1.5 text-sm text-pretty wrap-anywhere text-muted-foreground lg:text-2sm">
           {children}
         </AlertDialog.Description>
         {state === "failed" && (
-          <p role="alert" className="mt-3 text-sm text-destructive lg:text-[0.8125rem]">
+          <p role="alert" className="mt-3 text-sm text-destructive lg:text-2sm">
             That didn’t work. Check your connection and try again.
           </p>
         )}
