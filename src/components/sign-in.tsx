@@ -1,12 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { SquarePen, X } from "lucide-react"
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react"
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { Status } from "@/components/glyph"
 import { Button } from "@/components/ui/button"
 import { isWide } from "@/lib/cursor"
 import { type Look, useComing } from "@/lib/presence"
 import { usePullDown } from "@/lib/pull-down"
-import { Link } from "@/lib/router"
+import { cover, Link } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { type Asking, asking, lastHandle, type Obstacle, signIn } from "@/lib/signin"
 import { cn } from "@/lib/utils"
@@ -26,8 +26,10 @@ const close = () => asking.set(null)
 /** Asks somebody to sign in who has just done something that takes an account. An answer waits until they are back. */
 export function SignIn() {
   const asked = useSignal(asking)
+  const shown = asked !== null
+  useEffect(() => (shown ? cover(close) : undefined), [shown])
   return (
-    <Dialog.Root open={asked !== null} onOpenChange={(open) => !open && close()}>
+    <Dialog.Root open={shown} onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <Sheet asked={asked} />
       </Dialog.Portal>
