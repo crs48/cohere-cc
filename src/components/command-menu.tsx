@@ -1,13 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { Check } from "lucide-react"
-import { type KeyboardEvent, useDeferredValue, useId, useMemo, useRef, useState } from "react"
+import { type KeyboardEvent, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Keys } from "@/components/kbd"
 import { useSlidingPill } from "@/components/tabs"
 import { idOf, onHand } from "@/lib/answering"
 import { type Command, findCommands } from "@/lib/commands"
 import { used } from "@/lib/cursor"
+import { early } from "@/lib/keys"
 import { overlay } from "@/lib/overlay"
-import { type Look, useComing } from "@/lib/presence"
+import { type Look, solid, useComing } from "@/lib/presence"
 import { usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { cn } from "@/lib/utils"
@@ -15,7 +17,7 @@ import { store } from "@/sync/client"
 
 const VEIL: Look = { opacity: (out) => 1 - out }
 const SHEET: Look = {
-  opacity: (out) => 1 - out,
+  opacity: solid,
   transform: (out) => `translateY(${out * -8}px) scale(${1 - out * 0.025})`,
 }
 
@@ -34,19 +36,19 @@ export function CommandMenu() {
 function Sheet({ shown }: { shown: boolean }) {
   const [veil, sheet] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
   const input = useRef<HTMLInputElement>(null)
-  // What a command does is worth seeing, so the menu gets out of the way first.
-  const chosen = useRef<Command>(undefined)
-  const time = useComing(shown, sheet, SHEET)
+  const isDone = useRef(false)
+  if (shown) isDone.current = false
+  useComing(shown, sheet, SHEET)
   useComing(shown, veil, VEIL)
 
   const run = (command: Command) => {
-    if (chosen.current) return
-    chosen.current = command
+    if (isDone.current) return
+    isDone.current = true
     // The way it is chosen says nothing about how somebody goes on, but the keys are at hand now.
     used("keys")
-    const next = overlay.get()
-    overlay.set(null)
-    setTimeout(command.run, next === "menu" ? time.current * 0.6 : 0)
+    // It happens at once, while the menu is still fading away over it.
+    flushSync(() => overlay.set(null))
+    command.run()
   }
   return (
     <>
@@ -55,6 +57,8 @@ function Sheet({ shown }: { shown: boolean }) {
         ref={sheet}
         aria-label="Find anything"
         initialFocus={input}
+        // What a command does may have put the focus somewhere already.
+        finalFocus={() => !isDone.current}
         className="floating fixed top-[max(0.75rem,13dvh)] left-1/2 z-50 flex max-h-[min(30rem,calc(100dvh-1.5rem))] w-[min(40rem,calc(100vw-1.5rem))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl outline-none"
       >
         <Search input={input} run={run} />
@@ -70,25 +74,34 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     const row = onHand()
     return row && idOf(row)
   })
-  const [text, setText] = useState("")
+  const [text, setText] = useState(early.text)
+  useEffect(() => {
+    early.text = ""
+  }, [])
   const typed = useDeferredValue(text.trim())
   const groups = useMemo(() => findCommands({ typed, place, onHand: here }), [typed, place, here])
   const commands = useMemo(() => groups.flatMap(({ commands }) => commands), [groups])
 
   // The first one is what you most likely want, until you go to another.
-  const [picked, setPicked] = useState<{ from: typeof groups; id: string; byMouse: boolean } | null>(null)
+  const [picked, setPicked] = useState<{ from: typeof groups; id: string; slides: boolean } | null>(null)
   const pick = picked?.from === groups ? picked : null
   const current = commands.find(({ id }) => id === pick?.id) ?? commands[0]
   const list = useRef<HTMLDivElement>(null)
-  useSlidingPill(list, `${typed} ${current?.id}`, pick && !pick.byMouse ? "swift" : null)
+  useSlidingPill(list, `${typed} ${current?.id}`, pick?.slides ? "swift" : null)
   const pointer = useRef({ x: -1, y: -1 })
   const id = useId()
 
-  const step = (by: number) => {
+  const step = (by: number, hurried: boolean) => {
     const at = commands.indexOf(current!) + by
     // Past the last one comes the first, but not for somebody who holds the key down.
     const next = commands[(at + commands.length) % commands.length]
-    if (next) setPicked({ from: groups, id: next.id, byMouse: false })
+    if (next) setPicked({ from: groups, id: next.id, slides: !hurried })
+  }
+  const choose = () => {
+    // Whoever types fast is ahead of the list, and must not get what it said before.
+    const isAhead = text.trim() !== typed
+    const first = isAhead ? findCommands({ typed: text.trim(), place, onHand: here })[0]?.commands[0] : current
+    if (first) run(first)
   }
   const press = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
@@ -96,8 +109,8 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     const down = key === "arrowdown" || (event.ctrlKey && (key === "n" || key === "j"))
     const up = key === "arrowup" || (event.ctrlKey && (key === "p" || key === "k"))
     if ((down || up) && !(event.repeat && (down ? current === commands.at(-1) : current === commands[0]))) {
-      step(down ? 1 : -1)
-    } else if (key === "enter" && current) run(current)
+      step(down ? 1 : -1, event.repeat)
+    } else if (key === "enter") choose()
     else if (!down && !up) return
     event.preventDefault()
     event.stopPropagation()
@@ -156,7 +169,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
                   // It is the list that moves under the mouse when you go through it by keys.
                   if (x === pointer.current.x && y === pointer.current.y) return
                   pointer.current = { x, y }
-                  if (command !== current) setPicked({ from: groups, id: command.id, byMouse: true })
+                  if (command !== current) setPicked({ from: groups, id: command.id, slides: false })
                 }}
               />
             ))}

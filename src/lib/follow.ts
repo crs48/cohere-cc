@@ -11,7 +11,7 @@ export function follow(): void {
   const passive = { passive: true, capture: true }
   addEventListener("pointerdown", (event) => used(event.pointerType === "mouse" ? "mouse" : "touch"), passive)
   addEventListener("pointermove", move, passive)
-  addEventListener("wheel", () => (wheeled = performance.now()), passive)
+  addEventListener("wheel", wheel, passive)
   addEventListener("scroll", scrolled, passive)
   for (const type of ["touchstart", "touchend", "touchcancel"] as const) {
     addEventListener(
@@ -29,10 +29,15 @@ export function follow(): void {
     if (row) spent = (row as HTMLElement).dataset.answered === undefined ? null : idOf(row as HTMLElement)
   })
   addEventListener("focusin", focused)
+  for (const type of ["keydown", "pointermove", "pointerup", "scroll"]) addEventListener(type, noteLater, passive)
+  addEventListener("resize", keepInPlace)
 }
 
 const { dataset } = document.documentElement
+/** Where the mouse was when you used it last. */
 let pointer = { x: -1, y: -1 }
+/** A hand that types may brush against the mouse. That does not count until it has gone this far, in pixels. */
+const BRUSH = 6
 /** The question you have just answered with the mouse. You are on the next one, even if the mouse is still here. */
 let spent: string | null = null
 let wheeled = Number.NEGATIVE_INFINITY
@@ -41,10 +46,18 @@ let fingers = 0
 function move({ pointerType, clientX: x, clientY: y, target }: PointerEvent): void {
   if (pointerType !== "mouse") return
   // Sometimes it is the page that has moved, and not the mouse.
-  if (x === pointer.x && y === pointer.y) return
+  const far = Math.hypot(x - pointer.x, y - pointer.y)
+  if (far === 0 || (far < BRUSH && lastInput() === "keys")) return
   pointer = { x, y }
   used("mouse")
   hover(target as Element | null)
+}
+
+/** Whoever turns the wheel is looking around with the mouse. But a page may still roll on after a key was pressed. */
+function wheel(): void {
+  const now = performance.now()
+  if (now - wheeled > SETTLED_MS) used("mouse")
+  wheeled = now
 }
 
 /** Where every question is one line, the one under the mouse is the one you are on. */
@@ -92,6 +105,32 @@ function settle(): void {
     .filter((place) => place.matches(".question-row") && isOpen(place) && isInView(place))
     .sort((a, b) => distance(a) - distance(b))
   if (nearest) open(idOf(nearest))
+}
+
+/** Where the question you are on was a moment ago, and how wide the window was. */
+let spot: { id: string; top: number } | null = null
+let isNoting = false
+let width = innerWidth
+
+function noteLater(): void {
+  if (isNoting) return
+  isNoting = true
+  setTimeout(() => {
+    isNoting = false
+    const here = cursor.id === null ? null : placeOf(cursor.id)
+    spot = here && { id: idOf(here), top: here.getBoundingClientRect().top }
+  }, 250)
+}
+
+/** In a wider or narrower window every question has another height. The one you are on stays where it is. */
+function keepInPlace(): void {
+  if (innerWidth === width) return
+  width = innerWidth
+  const here = spot && placeOf(spot.id)
+  const { top, bottom } = inSight()
+  if (!here || spot!.top < top || spot!.top > bottom) return
+  const box = here.getBoundingClientRect()
+  scrollBy(0, box.top - Math.max(top, Math.min(spot!.top, bottom - box.height)))
 }
 
 function focused({ target }: FocusEvent): void {

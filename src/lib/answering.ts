@@ -34,9 +34,10 @@ export function inSight(): { top: number; bottom: number } {
 /** The question you are on. If it is out of sight, the first one in view, best of all one that is waiting for an answer. */
 export function onHand(): HTMLElement | null {
   const { top, bottom } = inSight()
+  // At least half of it, or it is not what you are looking at.
   const isInView = (place: HTMLElement) => {
     const box = place.getBoundingClientRect()
-    return box.bottom > top + 8 && box.top < bottom - 8
+    return (Math.min(box.bottom, bottom) - Math.max(box.top, top)) * 2 > Math.min(box.height, bottom - top)
   }
   const here = cursor.id === null ? null : placeOf(cursor.id)
   if (here && isInView(here)) return here
@@ -70,7 +71,7 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): voi
     // If something else had changed the page, it has just been drawn afresh, right where you were.
     if (!next?.isConnected) return 0
     if (!autoAdvance.get()) return input === "keys" ? toEdge(next) : 0
-    return input === "keys" ? toBand(next) : toThumb(here, next)
+    return input === "keys" ? toKeys(next) : toThumb(here, next)
   }
   // If you have pulled it aside, you have seen where it lands already.
   const delay = first && !pulled ? LANDING : 0
@@ -111,15 +112,19 @@ export function open(id: string): void {
 export function goTo(place: HTMLElement, { hurried = false, focus = true } = {}): void {
   const feel: Feel = "swift"
   withCue({ delay: 0, feel, instant: hurried }, () =>
-    rearrange(() => cursor.set(idOf(place)), { feel, scroll: () => toBand(place) }),
+    rearrange(() => cursor.set(idOf(place)), { feel, hurried, scroll: () => toKeys(place) }),
   )
   if (focus) focusOn(place)
 }
 
 /** Whoever goes by keys, or listens to the page, is where the highlight is. */
-function focusOn(place: HTMLElement): void {
+export function focusOn(place: HTMLElement): void {
   place.querySelector<HTMLElement>("h1, h3 a")?.focus({ preventScroll: true })
 }
+
+/** A page about one question is about that question. It only gives way as far as it has to. */
+const toKeys = (place: HTMLElement): number =>
+  document.querySelector("article[data-question]") ? toEdge(place) : toBand(place)
 
 /** By keys, you walk down the page as far as this, and from there on the page comes to you. */
 const BAND = { from: 0.28, to: 0.68 }
@@ -132,11 +137,12 @@ function toBand(place: HTMLElement): number {
   return Math.max(0, Math.min(box.bottom - low, box.top - top))
 }
 
-/** Only as far as it takes to have all of it in view. */
+/** Only as far as it takes to have all of it in view, and on a wide screen what comes after it as well. */
 function toEdge(place: HTMLElement): number {
   const { top, bottom } = inSight()
   const box = place.getBoundingClientRect()
-  return Math.min(Math.max(0, box.bottom - bottom), box.top - top)
+  const after = isWide() && place.matches(".question-row") ? box.height : 0
+  return Math.min(Math.max(0, box.bottom + after - bottom), box.top - top)
 }
 
 /** Safari scrolls by whole pixels only. Without this, the small errors would add up. */
@@ -162,20 +168,27 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
   return Math.max(0, Math.min(now! - thumb, furthest))
 }
 
-/** Which question you were on, for every place in the browser's history. */
-const left = new Map<string, string | null>()
-
-/** Puts you on the question you were on when you left this list, or on the first that is waiting for you. */
-export function useStart(place: string, ids: string[]): void {
+/**
+ * Puts you on the question you were on when you left this list, or on the first that is waiting for
+ * you. Where the first one is what the list is about, that is the one, answered or not.
+ */
+export function useStart(list: string, ids: string[], { atFirst = false } = {}): void {
   const started = useRef<{ ids: string[]; tell: () => void }>(undefined)
   if (started.current?.ids !== ids) {
-    const before = left.get(place)
-    const first = before && ids.includes(before) ? before : ids.find((id) => !store.votes.has(id))
-    started.current = { ids, tell: cursor.start(first ?? null) }
+    const before = cursor.left(list)
+    const isBack = typeof before === "string" && ids.includes(before)
+    const first = (atFirst ? ids[0] : ids.find((id) => !store.votes.has(id))) ?? null
+    const tell = cursor.start(list, isBack ? before : first)
+    started.current = {
+      ids,
+      tell() {
+        tell()
+        // Whoever goes by keys, or listens to the page, is back there as well.
+        const here = isBack && lastInput() === "keys" && document.activeElement === document.body && placeOf(before)
+        if (here) focusOn(here)
+      },
+    }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for another list
-  useLayoutEffect(() => {
-    started.current!.tell()
-    return () => void left.set(place, cursor.id)
-  }, [place, ids])
+  useLayoutEffect(() => started.current!.tell(), [ids])
 }

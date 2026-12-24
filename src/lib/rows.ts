@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react"
 import { useSlidingPill } from "@/components/tabs"
-import { used } from "./cursor"
+import { lastInput, used } from "./cursor"
 import { walk } from "./keys"
 import { type Feel, isCalm } from "./motion"
 
@@ -9,16 +9,24 @@ import { type Feel, isCalm } from "./motion"
  * One at most is highlighted: the one under the mouse, or the one you have gone to. The keys go
  * on from wherever the mouse was, and the other way round.
  */
-export function useRows(list: RefObject<HTMLElement | null>) {
-  const [current, setCurrent] = useState<{ id: string; feel: Feel | null } | null>(null)
+export function useRows(list: RefObject<HTMLElement | null>, place: string) {
+  const [current, setCurrent] = useState<{ id: string; feel: Feel | null } | null>(() => {
+    const id = lastInput() === "keys" && left.get(place)
+    return id ? { id, feel: null } : null
+  })
   useSlidingPill(list, current?.id ?? "", current?.feel ?? null, { scrolls: false })
   const latest = useRef(current)
   latest.current = current
+  if (current) left.set(place, current.id)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when you come back
+  useEffect(() => {
+    if (current) rowOf(list.current!, current.id)?.focus({ preventScroll: true })
+  }, [])
 
   useEffect(() => {
     const step = (by: 1 | -1, hurried: boolean) => {
       const rows = [...list.current!.querySelectorAll<HTMLElement>("[data-row]")]
-      const here = rows.find((row) => row.dataset.row === latest.current?.id)
+      const here = latest.current && rowOf(list.current!, latest.current.id)
       // Whoever has scrolled away starts with what there is to see.
       const next = here && isInView(here) ? rows[rows.indexOf(here) + by] : rows.find(isInView)
       if (!next) return
@@ -53,6 +61,11 @@ export function useRows(list: RefObject<HTMLElement | null>) {
     },
   }
 }
+
+/** Which one you were on, for every place in the browser's history. */
+const left = new Map<string, string>()
+
+const rowOf = (list: HTMLElement, id: string) => list.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
 
 function isInView(row: HTMLElement): boolean {
   const { top, bottom } = row.getBoundingClientRect()

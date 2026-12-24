@@ -103,8 +103,10 @@ function enter(block: HTMLElement): void {
   if (cue.instant) return
   const beside = isWide() && block.closest(".question-row")
   // It is gone at once, unless there is a moment to wait for the buttons.
-  if (label && cue.delay > 0)
-    play(label, { opacity: (left) => left }, "vanish", { delay: Math.max(0, cue.delay - 0.05) })
+  if (label && cue.delay > 0) {
+    const frames = { opacity: (left: number) => left, visibility: () => "visible" }
+    play(label, frames, "vanish", { delay: Math.max(0, cue.delay - 0.05) })
+  }
   block.querySelectorAll<HTMLElement>(".answer").forEach((button, i) => {
     const delay = cue.delay + Math.abs(i - cue.first) * (cue.hover ? 0 : 0.03)
     // They unfold from the question as it makes room for them, or slide in where there is room already.
@@ -121,11 +123,11 @@ function leave(block: HTMLElement): void {
   }
   play(block, { opacity: (left) => left }, isWide() ? "vanish" : "swift")
   const meta = instead(block)
-  if (meta) play(meta, { opacity: (left) => 1 - left }, "swift", { delay: 0.05 })
+  if (meta) play(meta, { opacity: (left) => 1 - left }, "swift", { delay: 0.08 })
 }
 
-/** The numbers come in between mark and word as soon as there is room. */
-const COUNTING = 0.1
+/** The numbers count while they come into view. */
+const COUNTING = 0.06
 
 function reveal(block: HTMLElement, view: View): void {
   if (isCalm()) {
@@ -184,8 +186,13 @@ function reveal(block: HTMLElement, view: View): void {
   buttons.forEach(({ button, word, mark, share }, i) => {
     if (boxes) {
       const [x, y] = slide(word, pressed!.words[i]!, words[i]!, larger)
-      play(share, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, "glide")
-      play(share, { opacity: (left) => 1 - left }, "swift", { delay: COUNTING })
+      // The number follows right behind the sign, and the word uncovers it as it makes room.
+      const along = pressed!.marks[i]!.right - marks[i]!.right
+      const uncovered = {
+        transform: (left: number) => `translate(${along * left}px, ${y * left}px)`,
+        clipPath: (left: number) => `inset(0px ${Math.max(0, along - x) * left}px 0px 0px)`,
+      }
+      play(share, uncovered, "glide")
       slide(mark, pressed!.marks[i]!, marks[i]!, 1)
       const [glyph, dot] = mark.children as unknown as [HTMLElement, HTMLElement]
       play(glyph, { opacity: (left) => left, transform: (left) => `scale(${0.4 + 0.6 * left})` }, "swift")
@@ -298,8 +305,8 @@ function slide(element: HTMLElement, then: Box, now: Box, larger: number): [numb
   return [x, y]
 }
 
-/** The last few numbers it counts through on its way. More of them would only be a blur. */
-const TURNS = 3
+/** How far each wheel turns: the last ones so fast that nobody takes what they say on the way for the result. */
+const TURNS = [3, 7, 9]
 
 /**
  * Counts up to a number, or from one to another, like the wheels of an old counter. The number
@@ -314,7 +321,9 @@ export function roll(share: HTMLElement, from: number | null, to: number, delay:
   wheels.replaceChildren(
     ...digits.map((each, i) => {
       const digit = Number(each)
-      const way = [before ? Number(before[i]) : Math.max(0, digit - TURNS)]
+      const way = [
+        before ? Number(before[i]) : i === 0 ? Math.max(0, digit - TURNS[0]!) : (digit + 10 - TURNS[i]!) % 10,
+      ]
       while (way.at(-1) !== digit) way.push((way.at(-1)! + (up ? 1 : 9)) % 10)
       const wheel = document.createElement("span")
       wheel.textContent = way.join("\n")
@@ -324,6 +333,8 @@ export function roll(share: HTMLElement, from: number | null, to: number, delay:
     }),
   )
   share.dataset.rolling = ""
+  const maskSize = (left: number) => `100% ${200 - 100 * Math.min(1, left * 5)}%`
+  play(wheels, { maskSize, webkitMaskSize: maskSize }, "glide", { delay })
   const token = wheels.firstChild
   setTimeout(
     () => {

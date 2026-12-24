@@ -3,7 +3,7 @@ import { Answers } from "@/components/answers"
 import { Status } from "@/components/glyph"
 import { open } from "@/lib/answering"
 import { trail } from "@/lib/arrange"
-import { useIsCurrent } from "@/lib/cursor"
+import { cursor, isWide, useIsCurrent } from "@/lib/cursor"
 import { plural } from "@/lib/numbers"
 import { Link, navigate } from "@/lib/router"
 import { store, useQuestion, useView } from "@/sync/client"
@@ -24,7 +24,11 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
     if (byHand && waiting && !current) {
       event.preventDefault()
       open(id)
-    } else if (!target.closest("a") && getSelection()?.isCollapsed) navigate(`/q/${id}`)
+      return
+    }
+    // The one you open is the one you are on when you come back.
+    if (byHand && isWide()) cursor.set(id)
+    if (!target.closest("a") && getSelection()?.isCollapsed) navigate(`/q/${id}`)
   }
 
   return (

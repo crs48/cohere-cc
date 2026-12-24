@@ -3,7 +3,7 @@ import { Header, PageTitle, Title } from "@/components/chrome"
 import { Meter, Ring } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
-import { Link } from "@/lib/router"
+import { Link, usePlace } from "@/lib/router"
 import { useRows } from "@/lib/rows"
 import { summarize, type TopicSummary } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
@@ -24,7 +24,7 @@ export function Topics() {
   const comparable = areas.some((area) => byTopic.get(area.id)?.coherence != null)
   const visitors = [...store.questions.keys()].filter(askedByVisitor)
   const list = useRef<HTMLDivElement>(null)
-  const { current, handlers } = useRows(list)
+  const { current, handlers } = useRows(list, usePlace().key)
   const row = (to: string) => ({ to, current: current === to })
 
   return (

@@ -4,6 +4,9 @@ import { type Feel, type Playing, play } from "./motion"
 /** What something looks like on its way out: 0 is in its place, 1 is gone. */
 export type Look = Record<string, (out: number) => string | number>
 
+/** A sheet with words on it hides what is below it from the second picture on, or you would read both at once. */
+export const solid = (out: number): number => Math.min(1, (1 - out) / 0.35)
+
 interface Way {
   coming: boolean
   playing: Playing

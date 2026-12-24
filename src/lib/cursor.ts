@@ -7,6 +7,9 @@ import { useCallback, useSyncExternalStore } from "react"
  */
 class Cursor {
   #id: string | null = null
+  /** The list you are in, and which question you were on in every list, for when you come back to it. */
+  #list = ""
+  readonly #left = new Map<string, string | null>()
   readonly #watchers = new Map<string, Set<() => void>>()
 
   get id(): string | null {
@@ -17,16 +20,24 @@ class Cursor {
     const before = this.#id
     if (id === before) return
     this.#id = id
+    this.#left.set(this.#list, id)
     this.#tell(before, id)
+  }
+
+  /** The question you were on when you left a list, if you have been there. */
+  left(list: string): string | null | undefined {
+    return this.#left.get(list)
   }
 
   /**
    * For a list that is about to be drawn, so that its first question is open from the very first
    * moment. Questions that are on the page already have to be told, once it has been drawn.
    */
-  start(id: string | null): () => void {
+  start(list: string, id: string | null): () => void {
     const before = this.#id
+    this.#list = list
     this.#id = id
+    this.#left.set(list, id)
     return () => this.#tell(before, id)
   }
 

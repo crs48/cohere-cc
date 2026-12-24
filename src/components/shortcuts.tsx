@@ -4,11 +4,11 @@ import { Keys } from "@/components/kbd"
 import { SHORTCUTS } from "@/lib/keys"
 import { play } from "@/lib/motion"
 import { overlay } from "@/lib/overlay"
-import { type Look, usePresence } from "@/lib/presence"
+import { type Look, solid, usePresence } from "@/lib/presence"
 import { useSignal } from "@/lib/signal"
 
 const CARD: Look = {
-  opacity: (out) => 1 - out,
+  opacity: solid,
   transform: (out) => `translateY(${out * 10}px) scale(${1 - out * 0.04})`,
 }
 

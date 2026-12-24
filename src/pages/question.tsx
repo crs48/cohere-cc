@@ -25,10 +25,9 @@ export function QuestionPage({ id }: { id: string }) {
   useSubject("catalogue")
   useTitle(question?.body)
   const more = useMore(id, question?.topicId)
-  useStart(
-    key,
-    useMemo(() => [id, ...more], [id, more]),
-  )
+  const all = useMemo(() => [id, ...more], [id, more])
+  // The keys are about this question, answered or not, until you go on to another one.
+  useStart(key, all, { atFirst: true })
 
   return (
     <>
@@ -40,33 +39,31 @@ export function QuestionPage({ id }: { id: string }) {
             data-answered={answered || undefined}
             className="mx-auto max-w-2xl px-5 pt-1 pb-7 lg:pt-12 lg:pb-12"
           >
-            <div
-              data-rise="fade"
-              className="mb-2.5 flex items-baseline justify-between gap-3 text-[0.8125rem] text-muted-foreground lg:mb-3"
-            >
-              <span className="min-w-0 lg:hidden">
-                <Trail topicId={question.topicId} within={null} />
-              </span>
-              <Count id={id} />
+            <div data-moves>
+              <div
+                data-rise
+                className="mb-2.5 flex items-baseline justify-between gap-3 text-[0.8125rem] text-muted-foreground lg:mb-3"
+              >
+                <span className="min-w-0 lg:hidden">
+                  <Trail topicId={question.topicId} within={null} />
+                </span>
+                <Count id={id} />
+              </div>
+              <h1
+                tabIndex={-1}
+                data-shared={`q/${id}`}
+                className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
+              >
+                {question.body}
+              </h1>
+              <Answers id={id} open />
+              {store.isWaiting(id) ? <Waiting id={id} /> : <Breakdown id={id} />}
             </div>
-            <h1
-              tabIndex={-1}
-              data-shared={`q/${id}`}
-              className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
-            >
-              {question.body}
-            </h1>
-            <Answers id={id} open />
-            {store.isWaiting(id) ? (
-              <Waiting id={id} />
-            ) : (
-              <>
-                <Breakdown id={id} />
-                <div data-moves data-rise>
-                  <ShareButton id={id} text={question.body} />
-                  {store.contact && <Report id={id} text={question.body} to={store.contact} />}
-                </div>
-              </>
+            {!store.isWaiting(id) && (
+              <div data-moves data-rise>
+                <ShareButton id={id} text={question.body} />
+                {store.contact && <Report id={id} text={question.body} to={store.contact} />}
+              </div>
             )}
           </article>
           {more.length > 0 && <More ids={more} />}

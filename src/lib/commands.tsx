@@ -60,35 +60,48 @@ interface Situation {
   onHand: string | null
 }
 
-/** Everything there is to do, or whatever fits what somebody has typed. */
+/** Everything there is to do, or whatever fits what somebody has typed. The first one is what Enter does. */
 export function findCommands({ typed, place, onHand }: Situation): Group[] {
-  const commands = [...(onHand ? [forQuestion(onHand, place)] : []), PLACES(), ...forList(place), SETTINGS()]
-  if (!typed) return [...commands, { name: "Topics", commands: childrenOf(store.topics, null).map(goToTopic()) }]
+  const own = onHand ? [forQuestion(onHand, place)] : []
+  const others = [PLACES(), ...forList(place), SETTINGS()]
+  if (!typed) return [...own, ...others, { name: "Topics", commands: childrenOf(store.topics, null).map(goToTopic()) }]
 
-  const fits = fitting(typed)
-  const groups = commands.map(({ name, commands }) => ({
-    name,
-    commands: commands.filter((command) => fits(`${name} ${command.name} ${command.also ?? ""}`)),
-  }))
-  const topics = [...store.topics.values()].filter((topic) => fits(topic.name)).map(goToTopic())
+  const fit = fitting(typed)
+  const topics = { name: "Topics", commands: [...store.topics.values()].map(goToTopic()) }
+  // Your question comes last among equals: whoever looks for something else must not answer it by accident.
+  const groups = [...others, topics, ...own]
+    .map(({ name, commands }) => {
+      const found = commands.map((command) => ({ command, fits: fit(command) })).filter(({ fits }) => fits < NOT)
+      found.sort((a, b) => a.fits - b.fits)
+      return { name, commands: found.slice(0, AT_MOST).map(({ command }) => command), fits: found[0]?.fits ?? NOT }
+    })
+    .sort((a, b) => a.fits - b.fits)
   const { ids, close } = arrange(store, { topicId: null, sort: "popular", show: "all", search: typed, seed: 0 })
-  const questions = ids.slice(0, AT_MOST).map(goToQuestion)
   return [
     ...groups,
-    { name: "Topics", commands: topics.slice(0, AT_MOST) },
-    { name: close ? "Questions that come close" : "Questions", commands: questions },
+    { name: close ? "Questions that come close" : "Questions", commands: ids.slice(0, AT_MOST).map(goToQuestion) },
     { name: "Not what you were looking for?", commands: [ask(typed)] },
   ].filter(({ commands }) => commands.length > 0)
 }
 
 const AT_MOST = 24
+/** How well something fits what somebody has typed. */
+const [EXACTLY, BEGINS, HAS, ALSO, NOT] = [0, 1, 2, 3, 4]
 
 /** Every word somebody types has to be the beginning of one that is there. */
-function fitting(typed: string): (text: string) => boolean {
-  const wanted = simplify(typed).split(" ")
-  return (text) => {
-    const words = simplify(text).split(" ")
-    return wanted.every((start) => words.some((word) => word.startsWith(start)))
+function fitting(typed: string): (command: Command) => number {
+  const wanted = simplify(typed)
+  const starts = wanted.split(" ")
+  const hasAll = (text: string) => {
+    const words = text.split(" ")
+    return starts.every((start) => words.some((word) => word.startsWith(start)))
+  }
+  return ({ name, also = "" }) => {
+    const text = simplify(name)
+    if (text === wanted) return EXACTLY
+    if (text.startsWith(wanted)) return BEGINS
+    if (hasAll(text)) return HAS
+    return hasAll(`${text} ${simplify(also)}`) ? ALSO : NOT
   }
 }
 
@@ -100,18 +113,15 @@ function forQuestion(id: string, place: Place): Group {
   const say = (value: Choice, name: string, key: string): Command => ({
     id: `answer-${value}`,
     name,
-    also: "vote",
     icon: <Glyph side={SIDES[placeAmong(value)]!} />,
     keys: [key],
     on: choice === value,
     run: () => answer(id, value),
   })
   return {
-    name: choice === null ? "Your answer" : "Change your answer",
+    name: "This question",
+    // Enter does the first one, so that is something that does no harm.
     commands: [
-      say(1, "Agree", "A"),
-      say(0, "Pass", "S"),
-      say(-1, "Disagree", "D"),
       ...(place.path.startsWith("/q/")
         ? []
         : [{ id: "open", name: "Open this question", icon: drawn(Maximize2), keys: ["Enter"], run: go(`/q/${id}`) }]),
@@ -122,6 +132,9 @@ function forQuestion(id: string, place: Place): Group {
         icon: drawn(Link2),
         run: () => shareQuestion(id, store.question(id)?.body ?? ""),
       },
+      say(1, "Agree", "A"),
+      say(0, "Pass", "S"),
+      say(-1, "Disagree", "D"),
     ],
   }
 }

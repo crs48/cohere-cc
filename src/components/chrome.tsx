@@ -1,5 +1,6 @@
 import {
   ChevronLeft,
+  ChevronRight,
   CircleUserRound,
   Command,
   Keyboard,
@@ -9,16 +10,17 @@ import {
   Plus,
   SquarePen,
 } from "lucide-react"
-import { type ReactNode, useLayoutEffect, useRef } from "react"
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Keys } from "@/components/kbd"
 import { Logo } from "@/components/logo"
 import { Ring } from "@/components/progress"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { childrenOf, trail } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
-import { play } from "@/lib/motion"
+import { isCalm, lasts, play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
+import { type Look, usePresence } from "@/lib/presence"
 import { back, canGoBack, Link, usePlace } from "@/lib/router"
 import { countTopics } from "@/lib/summary"
 import { cn } from "@/lib/utils"
@@ -220,13 +222,34 @@ function Tool({
   )
 }
 
-/** All the areas and how far you have got with each, and the topics in the one you are in. */
+/** All the areas and how far you have got with each, and the topics in those you have been to. */
 function Areas() {
   const { path } = usePlace()
+  const list = useRef<HTMLElement>(null)
   useSubject("catalogue")
   useSubjectLater("answers")
   const { byTopic } = countTopics(store)
   const here = path.startsWith("/t/") ? trail(store.topics, path.slice(3)).map(({ id }) => id) : []
+  // The one you go to opens, and stays open when you go on. If it closed, the list would move away under your mouse.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const [area] = here
+  const [last, setLast] = useState<string>()
+  if (area !== last) {
+    setLast(area)
+    if (area) setOpened(new Set([...opened, area]))
+  }
+  const toggle = (id: string) =>
+    setOpened(new Set(opened.has(id) ? [...opened].filter((each) => each !== id) : [...opened, id]))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whenever you are somewhere else
+  useEffect(() => {
+    const show = () => {
+      const current = list.current?.querySelector("[aria-current]")
+      current?.scrollIntoView({ block: "nearest", behavior: isCalm() ? "instant" : "smooth" })
+    }
+    const timer = setTimeout(show, lasts("swift"))
+    return () => clearTimeout(timer)
+  }, [path])
+
   const part = (id: string) => {
     const { questions = 0, answered = 0 } = byTopic.get(id) ?? {}
     return questions > 0 ? answered / questions : 0
@@ -238,23 +261,56 @@ function Areas() {
     </Link>
   )
   return (
-    <nav aria-label="Topics" className="no-scrollbar -mx-3 mt-5 min-h-0 flex-1 overflow-y-auto px-3">
+    <nav
+      ref={list}
+      aria-label="Topics"
+      className="no-scrollbar -mx-3 mt-5 min-h-0 flex-1 scroll-py-1 overflow-y-auto px-3"
+    >
       <h2 className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">Topics</h2>
       <ul className="flex flex-col gap-px">
-        {childrenOf(store.topics, null).map((area) => (
-          <li key={area.id}>
-            {item(area)}
-            {here[0] === area.id && (
-              <ul className="my-px flex flex-col gap-px">
+        {childrenOf(store.topics, null).map((area) => {
+          const isOpen = opened.has(area.id)
+          return (
+            <li key={area.id}>
+              <div className="group relative">
+                {item(area, "pr-8")}
+                <button
+                  type="button"
+                  aria-label={`Topics in ${area.name}`}
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(area.id)}
+                  className="nav-item absolute top-1.25 right-1 flex size-5 items-center justify-center rounded-sm opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring-soft aria-expanded:opacity-100"
+                >
+                  <ChevronRight
+                    className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+              <Branch open={isOpen}>
                 {childrenOf(store.topics, area.id).map((topic) => (
                   <li key={topic.id}>{item(topic, "pl-6.5")}</li>
                 ))}
-              </ul>
-            )}
-          </li>
-        ))}
+              </Branch>
+            </li>
+          )
+        })}
       </ul>
     </nav>
+  )
+}
+
+/** A fraction of a row is a fraction of its height, so nobody has to measure it. */
+const UNFOLDED: Look = { gridTemplateRows: (out) => `${1 - out}fr`, opacity: (out) => 1 - out }
+
+/** Part of a tree. What is below it makes room as it opens. */
+function Branch({ open, children }: { open: boolean; children: ReactNode }) {
+  const branch = useRef<HTMLDivElement>(null)
+  if (!usePresence(open, branch, UNFOLDED, { going: "swift" })) return null
+  return (
+    <div ref={branch} inert={!open} className="grid grid-rows-[1fr]">
+      <ul className="flex min-h-0 flex-col gap-px overflow-hidden pt-px">{children}</ul>
+    </div>
   )
 }
 

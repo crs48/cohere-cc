@@ -27,7 +27,11 @@ interface Options {
   guarded?: boolean
   /** Where the highlight comes from, if not from the question you are on. */
   lens?: Element | null
+  /** Somebody holds a key down. Then the highlight does not slide, but is on its question all the time. */
+  hurried?: boolean
 }
+/** Whatever is this close to the screen, in pixels, moves along, because it may come into view on the way. */
+const BEYOND = 200
 
 const { dataset } = document.documentElement
 const moving = new Map<Element, Playing>()
@@ -35,12 +39,13 @@ let rest = 0
 let guard = 0
 
 /** Changes the page, and shows the way from how it was to how it is now. */
-export function rearrange(change: () => void, { feel, scroll, delay = 0, guarded = false, lens }: Options): void {
+export function rearrange(change: () => void, options: Options): void {
+  const { feel, scroll, delay = 0, guarded = false, lens, hurried = false } = options
   const calm = isCalm()
   const before = calm ? new Map<HTMLElement, Place>() : places()
   const left = document.querySelector(LENS)
   const lensBefore = lens ?? left
-  const lensWas = lensBefore?.getBoundingClientRect()
+  const lensWas = lensBefore && whereIs(lensBefore, before)
   const toolbarBefore = document.querySelector("[data-list]")?.getBoundingClientRect()
 
   if (!calm) dataset.gliding = ""
@@ -53,30 +58,30 @@ export function rearrange(change: () => void, { feel, scroll, delay = 0, guarded
 
   // First everything is measured, and only then does anything move: one look at the page is enough.
   const steps: (() => void)[] = []
-  const options = { delay }
   for (const [element, then] of before) {
     if (!element.isConnected) continue
     const { top, height } = element.getBoundingClientRect()
     const by = then.top - top
-    if (Math.max(then.top + then.height, top + height) < 0 || Math.min(then.top, top) > innerHeight) continue
+    if (Math.max(then.top + then.height, top + height) < -BEYOND) continue
+    if (Math.min(then.top, top) > innerHeight + BEYOND) continue
     if (Math.abs(by) > 0.4 || Math.abs(then.speed) > 20) {
-      const start = { ...options, from: by, speed: then.speed }
+      const start = { delay, from: by, speed: then.speed }
       steps.push(() => run(element, { transform: (left) => `translateY(${left}px)` }, feel, start))
     }
     // A question that opens is uncovered by the ones below it as they make room, and covered as they come back.
     const grown = height - then.height
     const face = element.querySelector(".face")
     if (face && Math.abs(grown) > 1) {
-      steps.push(() => run(face, { clipPath: (left) => `inset(-1rem -1rem ${grown * left}px)` }, feel, options))
+      steps.push(() => run(face, { clipPath: (left) => `inset(-1rem -1rem ${grown * left}px)` }, feel, { delay }))
     }
   }
   const list = document.querySelector<HTMLElement>("[data-list]")
   const by = list && toolbarBefore ? toolbarBefore.top - list.getBoundingClientRect().top : 0
   const speed = list ? before.get(list.closest<HTMLElement>("[data-moves]")!)?.speed : 0
   const toolbar = moveToolbar(by, feel, { delay, speed })
-  const highlight = moveLens(lensBefore, lensWas, before, feel, delay)
+  const highlight = hurried || !lensWas ? undefined : moveLens(lensBefore!, lensWas, before, feel, delay)
   for (const step of [...steps, toolbar, highlight]) step?.()
-  if (left && left !== lensBefore) run(left, { opacity: (left) => left }, "swift", options)
+  if (left && left !== lensBefore) run(left, { opacity: (left) => left }, "swift", { delay })
   clearTimeout(rest)
   const time = steps.length > 0 || highlight ? delay * 1000 + lasts(feel) : 0
   rest = window.setTimeout(() => delete dataset.gliding, time)
@@ -155,20 +160,28 @@ export function listStart(): number {
   return Math.min(scrollY, scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top))
 }
 
+const rowOf = (lens: Element): HTMLElement => lens.closest<HTMLElement>(".question-row")!
+
+/** Where the highlight is on the screen, and how fast it moves there. It goes with its question, and has a way of its own. */
+function whereIs(lens: Element, before: Map<HTMLElement, Place>) {
+  const { left, top, width, height } = lens.getBoundingClientRect()
+  const speed = (moving.get(lens)?.now().speed ?? 0) + (before.get(rowOf(lens))?.speed ?? 0)
+  return { left, top, width, height, speed }
+}
+
 /** The highlight goes from the question you were on to the one you are on now. */
 function moveLens(
-  last: Element | null,
-  then: DOMRect | undefined,
+  last: Element,
+  then: ReturnType<typeof whereIs>,
   before: Map<HTMLElement, Place>,
   feel: Feel,
   delay: number,
 ) {
-  if (!last || !then) return
   const lens = document.querySelector<HTMLElement>(LENS)
   // With nowhere to go, it fades.
   if (!lens) return () => run(last, { opacity: (left) => left }, "swift", { delay })
   const now = lens.getBoundingClientRect()
-  const row = lens.closest<HTMLElement>(".question-row")!
+  const row = rowOf(lens)
   const rowThen = before.get(row)
   // It sits in its row, which takes it along on a way of its own.
   const along = rowThen ? rowThen.top - row.getBoundingClientRect().top : 0
@@ -179,5 +192,14 @@ function moveLens(
     { left: then.left, width: then.width, top: by, height: then.height },
     { left: now.left, width: now.width, top: 0, height: now.height },
   ] as const
-  return () => moving.set(lens, slideFrom(lens, ...spots, feel, delay))
+  // While the list comes along below it, the highlight stands still: the two of them cancel each other out.
+  const speed = Math.abs(by) < 1 ? 0 : (then.speed - (rowThen?.speed ?? 0)) / by
+  return () => {
+    const playing = slideFrom(lens, ...spots, feel, { delay, speed })
+    const now = () => {
+      const { left, speed } = playing.now()
+      return { left: left * by, speed: speed * by }
+    }
+    moving.set(lens, { ...playing, now })
+  }
 }

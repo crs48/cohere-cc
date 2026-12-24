@@ -1,5 +1,5 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, idOf, isOpen, lastAnswered, onHand, placeOf, questions } from "./answering"
+import { answer, goTo, idOf, lastAnswered, onHand, placeOf, questions } from "./answering"
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
@@ -47,8 +47,11 @@ let going = Number.NEGATIVE_INFINITY
 const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
 const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
-/** What "/" does here. Pages that have a search of their own say so. */
-export const search: { open: (() => void) | null } = { open: null }
+/** What "/" does here. Pages that have a search of their own say so. Closing it returns whether there was one. */
+export const search: { open: (() => void) | null; close: (() => boolean) | null } = { open: null, close: null }
+
+/** What somebody types while the command menu is still on its way. */
+export const early = { text: "" }
 
 /** Goes through whatever a page has instead of questions. */
 export const walk: { step: ((by: 1 | -1, hurried: boolean) => void) | null } = { step: null }
@@ -62,13 +65,23 @@ export function listenToKeys(): void {
     const key = event.key.toLowerCase()
     if (key === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       event.preventDefault()
+      early.text = ""
       overlay.set(overlay.get() === "menu" ? null : "menu")
       return
     }
     const typing = (event.target as Element).closest(BUSY)
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return
-    if (press(key, event)) event.preventDefault()
+    if (overlay.get() === "menu" ? typeAhead(event.key) : press(key, event)) event.preventDefault()
   })
+}
+
+/** From the moment you have asked for the command menu, what you type is meant for it, and not for the page. */
+function typeAhead(key: string): boolean {
+  if (key === "Escape") overlay.set(null)
+  else if (key === "Backspace") early.text = early.text.slice(0, -1)
+  else if (key.length === 1) early.text += key
+  else return key === "Enter"
+  return true
 }
 
 /** Returns whether the key did something. */
@@ -87,10 +100,12 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
       return true
     case "o":
     case "enter": {
-      // On a link or a button, Enter does what it always does.
       const here = onHand()
-      if ((key === "enter" && (target as Element).closest("a, button")) || !here?.matches(".question-row")) return false
-      return go(`/q/${idOf(here)}`)
+      const row = (target as Element).closest(".question-row")
+      // On a link or a button, Enter does what it always does, unless you have scrolled away from it.
+      if (key === "enter" && (target as Element).closest("a, button") && (!row || row === here)) return false
+      if (!here?.matches(".question-row")) return false
+      return isOnIt(here) ? go(`/q/${idOf(here)}`) : true
     }
     case "z": {
       const last = lastAnswered()
@@ -115,7 +130,10 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
         overlay.set(null)
         return true
       }
-      if (!location.pathname.startsWith("/q/")) return false
+      if (search.close?.()) return true
+      // Everything begins with the list of all questions, so there is no way back from there.
+      if (location.pathname === "/") return false
+      used("keys")
       back("/")
       return true
     default:
@@ -129,7 +147,18 @@ function go(to: string): true {
   return true
 }
 
-function step(by: 1 | -1, hurried: boolean): boolean {
+/**
+ * No key does anything to a question you have not pointed at. After you have scrolled away, the
+ * first one only puts you on what you see.
+ */
+function isOnIt(here: HTMLElement): boolean {
+  if (idOf(here) === cursor.id) return true
+  used("keys")
+  goTo(here)
+  return false
+}
+
+export function step(by: 1 | -1, hurried = false): boolean {
   if (walk.step) {
     walk.step(by, hurried)
     return true
@@ -147,8 +176,7 @@ function step(by: 1 | -1, hurried: boolean): boolean {
 function choose(choice: Choice): boolean {
   const here = onHand()
   if (!here) return false
-  // To change an answer you have to be on it. Nobody should do that by accident.
-  if (!isOpen(here) && idOf(here) !== cursor.id) return true
+  if (!isOnIt(here)) return true
   used("keys")
   answer(idOf(here), choice)
   return true

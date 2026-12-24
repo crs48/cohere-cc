@@ -326,8 +326,9 @@
     display: flex;
     align-items: flex-end;
     overflow: hidden;
-    -webkit-mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
-    mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
+    /* Its edges are faded while it turns. At rest the mask is twice as high, and the faded part of it is outside. */
+    -webkit-mask: linear-gradient(transparent, #000 25% 75%, transparent) center / 100% 200%;
+    mask: linear-gradient(transparent, #000 25% 75%, transparent) center / 100% 200%;
   }
   .share[data-rolling] .roll::after {
     content: "%";
@@ -401,7 +402,7 @@
     .question-row[data-current] .meta,
     .question-row[data-answered] .meta {
       opacity: 0;
-      pointer-events: none;
+      visibility: hidden;
     }
     .question-row .answers:not([data-open], [data-answered]) {
       position: relative;
@@ -433,23 +434,26 @@
   }
   /* The key that does the same. */
   @media (min-width: 64rem) and (pointer: fine) {
-    .question-row .answers:not([data-answered]) kbd {
+    .answers:not([data-answered]) kbd {
       display: block;
       margin-left: 0.125rem;
       font: inherit;
-      font-size: 0.6875rem;
+      font-size: 0.75rem;
       color: var(--muted-foreground);
     }
-    .question-row .answers:not([data-answered]) kbd::before {
+    .question-row .answers:not([data-answered]) kbd {
+      font-size: 0.6875rem;
+    }
+    .answers:not([data-answered]) kbd::before {
       content: attr(data-key);
     }
-    .question-row .answers:not([data-answered]) .answer:hover {
+    .answers:not([data-answered]) .answer:hover {
       background: var(--raised-hover);
     }
-    .question-row .answers:not([data-answered]) .answer:active {
+    .answers:not([data-answered]) .answer:active {
       background: var(--tint);
     }
-    .question-row .answers:not([data-answered]) .answer:active kbd {
+    .answers:not([data-answered]) .answer:active kbd {
       color: inherit;
     }
   }
@@ -473,7 +477,7 @@
     .question-row[data-current] .meta,
     .question-row[data-answered] .meta {
       opacity: 1;
-      pointer-events: auto;
+      visibility: visible;
     }
     .question-row .answers {
       grid-area: 1 / 4;

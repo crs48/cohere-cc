@@ -1,12 +1,12 @@
 import { ArrowUp, ChevronDown, Search, X } from "lucide-react"
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Header } from "@/components/chrome"
 import { QuestionList, SkeletonRows } from "@/components/question-list"
 import { Tabs } from "@/components/tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { TopicPicker, Where } from "@/components/where"
-import { useStart } from "@/lib/answering"
+import { focusOn, placeOf, useStart } from "@/lib/answering"
 import {
   type Arranged,
   arrange,
@@ -20,8 +20,9 @@ import {
   withDescendants,
 } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
-import { isWide } from "@/lib/cursor"
-import { search as searchKey } from "@/lib/keys"
+import { cursor, isWide, lastInput, used } from "@/lib/cursor"
+import { stop as stopGlide } from "@/lib/glide"
+import { search as searchKeys, step } from "@/lib/keys"
 import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
 import { describe, Link, navigate, usePlace } from "@/lib/router"
@@ -35,8 +36,7 @@ const SHOW_NAMES = { unanswered: "Unanswered", all: "All", answered: "Answered" 
 /** The heart of it: a list of questions, sorted and filtered, to go through as fast as you like. */
 export function Questions({ topicId }: { topicId: string | null }) {
   const { key, path, query } = usePlace()
-  const { search, term, setSearch } = useSearch(key, query.get("q") ?? "")
-  const searchButton = useRef<HTMLButtonElement>(null)
+  const { search, term, setSearch, closeSearch, searchButton } = useSearch(key, query.get("q") ?? "")
 
   const sort = SORTS.find((each) => each === query.get("sort")) ?? "popular"
   const chosen = SHOWS.find((each) => each === query.get("show"))
@@ -53,26 +53,14 @@ export function Questions({ topicId }: { topicId: string | null }) {
     return added ? `${base}?${added}` : base
   }
 
-  const [newcomer] = useState(() => store.votes.size === 0)
   // A search looks everywhere, wherever you start it.
   const within = term ? null : topicId
   const wanted = { topicId: within, from: term ? undefined : from, sort, show, search: term }
   const { ids, close, shown, showMore, fresh, refresh } = useArrangement(key, wanted)
-  useStart(key, ids)
+  // Whoever searches gets the best hit first, and is back where they were afterwards.
+  useStart(term ? `${key} ${term}` : key, ids, { atFirst: term !== "" })
   const topic = topicId === null ? null : store.topics.get(topicId)
   useTitle(topic?.name)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it always opens the search of the latest place
-  useEffect(() => {
-    const open = () => {
-      const field = document.querySelector<HTMLElement>("input[type=search]")
-      if (field) field.focus()
-      else setSearch({ open: true })
-    }
-    searchKey.open = open
-    return () => {
-      if (searchKey.open === open) searchKey.open = null
-    }
-  }, [])
 
   // Keep the address right for sharing, reloading and coming back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the search changes by itself
@@ -82,14 +70,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
     <>
       <Header title={<Where topicId={topic?.id ?? null} address={address} />}>
         {search.open ? (
-          <SearchField
-            value={search.text}
-            onChange={(text) => setSearch({ text })}
-            onClose={() => {
-              flushSync(() => setSearch({ text: "", open: false }))
-              searchButton.current?.focus()
-            }}
-          />
+          <SearchField value={search.text} onChange={(text) => setSearch({ text })} onClose={closeSearch} />
         ) : (
           <Button
             ref={searchButton}
@@ -106,7 +87,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
         )}
       </Header>
       <div data-moves data-rise>
-        {newcomer && !term && topicId === null && (
+        {isNewcomer() && !term && topicId === null && (
           <p className="px-5 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:pt-6 lg:pb-5">
             Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>
           </p>
@@ -174,6 +155,13 @@ export function Questions({ topicId }: { topicId: string | null }) {
   )
 }
 
+/** Decided once, or the list would not be where you left it when you come back with your first answers. */
+let newcomer: boolean | undefined
+function isNewcomer(): boolean {
+  newcomer ??= store.votes.size === 0
+  return newcomer
+}
+
 interface SearchState {
   /** The entry in the browser's history that it belongs to. */
   entry: string
@@ -190,14 +178,53 @@ function useSearch(entry: string, asked: string) {
     search = last.text.trim() === asked ? { ...last, entry } : { entry, text: asked, open: asked !== "" }
     setLast(search)
   }
-  // The list may lag behind somebody who types, but not behind somebody who goes to another entry.
+  // The list may lag behind somebody who types, but not behind somebody who is done or goes to another entry.
   const late = useDeferredValue(search)
-  return {
-    search,
-    /** What the list is about. */
-    term: (late.entry === entry ? late : search).text.trim(),
-    setSearch: (change: Partial<SearchState>) => setLast((search) => ({ ...search, ...change })),
+  /** What the list is about. */
+  const term = (late.entry === entry && search.text ? late : search).text.trim()
+
+  // What a search finds begins at the top. Afterwards everything is as it was before.
+  const before = useRef({ term, scroll: 0 })
+  useLayoutEffect(() => {
+    if (term === before.current.term) return
+    before.current.term = term
+    stopGlide()
+    scrollTo(0, term ? 0 : before.current.scroll)
+  }, [term])
+  const setSearch = (change: Partial<SearchState>) => {
+    if (!term) before.current.scroll = scrollY
+    setLast((search) => ({ ...search, ...change }))
   }
+
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const closeSearch = () => {
+    flushSync(() => setSearch({ text: "", open: false }))
+    const here = cursor.id === null ? null : placeOf(cursor.id)
+    if (lastInput() === "keys" && here) focusOn(here)
+    else searchButton.current?.focus()
+  }
+
+  const latest = useRef({ search, setSearch, closeSearch })
+  latest.current = { search, setSearch, closeSearch }
+  useEffect(() => {
+    const keys = {
+      open() {
+        const field = document.querySelector<HTMLElement>("input[type=search]")
+        if (field) field.focus()
+        else latest.current.setSearch({ open: true })
+      },
+      close() {
+        const { search, closeSearch } = latest.current
+        if (search.open) closeSearch()
+        return search.open
+      },
+    }
+    Object.assign(searchKeys, keys)
+    return () => {
+      if (searchKeys.open === keys.open) Object.assign(searchKeys, { open: null, close: null })
+    }
+  }, [])
+  return { search, term, setSearch, closeSearch, searchButton }
 }
 
 interface Arrangement extends Arranged {
@@ -218,11 +245,13 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   const [, redraw] = useState(0)
   const signature = JSON.stringify(wanted)
 
-  let current = arrangements.get(key)
+  // The list you came from is still there while you search.
+  const nameOf = (key: string) => (wanted.search ? `${key} search` : key)
+  let current = arrangements.get(nameOf(key))
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
     current = { signature, revision, shown: firstBatch(), ...arrange(store, { ...wanted, seed: Math.random() }) }
-    arrangements.set(key, current)
+    arrangements.set(nameOf(key), current)
   }
   const arrangement = current
 
@@ -245,7 +274,7 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
     refresh(address: string) {
       const { ids, close } = arrange(store, { ...wanted, seed: Math.random() })
       const place = navigate(address)
-      arrangements.set(place, {
+      arrangements.set(nameOf(place), {
         signature,
         revision,
         shown: firstBatch(),
@@ -284,8 +313,19 @@ function SearchField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose()
-          if (event.key === "Enter") event.currentTarget.blur()
+          if (event.key === "Escape") {
+            used("keys")
+            onClose()
+          } else if (event.key === "Enter" || event.key === "ArrowDown") {
+            event.preventDefault()
+            event.currentTarget.blur()
+            // The first hit is highlighted already. On a phone, this only puts the keyboard away.
+            const here = cursor.id === null ? null : placeOf(cursor.id)
+            if (lastInput() === "touch" || !here) return
+            used("keys")
+            if (event.key === "Enter") focusOn(here)
+            else step(1)
+          }
         }}
         className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground lg:text-sm [&::-webkit-search-cancel-button]:hidden"
       />

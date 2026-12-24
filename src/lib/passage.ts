@@ -1,6 +1,6 @@
 import { isWide } from "./cursor"
 import { moveToolbar, places, run, type Place as Spot } from "./glide"
-import { between, isCalm, lasts, play } from "./motion"
+import { between, isCalm, lasts, play, until } from "./motion"
 import { leaving, type Place } from "./router"
 
 /**
@@ -31,9 +31,12 @@ interface Stay {
 interface Seen {
   box: DOMRect
   text: string
-  /** How large its letters are and how high its lines, in pixels. */
+  /** How large its letters are, how high its lines and how long the first one, in pixels on the screen. */
   size: number
   line: number
+  first: number
+  /** It may still be on its way itself. Then it is not yet as large as its style says. */
+  scale: number
   style: string
   /** What it was a part of, if that may stay. */
   within: string | undefined
@@ -105,11 +108,17 @@ function whatStays(): Map<string, Stay> {
 
 function lookAt(element: HTMLElement): Seen {
   const { fontSize, lineHeight, fontWeight, letterSpacing, color, textWrap } = getComputedStyle(element)
+  const box = element.getBoundingClientRect()
+  const scale = element.offsetWidth > 0 ? box.width / element.offsetWidth : 1
+  const words = document.createRange()
+  words.selectNodeContents(element)
   return {
-    box: element.getBoundingClientRect(),
+    box,
     text: element.textContent ?? "",
-    size: Number.parseFloat(fontSize),
-    line: Number.parseFloat(lineHeight),
+    size: Number.parseFloat(fontSize) * scale,
+    line: Number.parseFloat(lineHeight) * scale,
+    first: words.getClientRects()[0]?.width ?? 0,
+    scale,
     within: element.closest<HTMLElement>("[data-stays]")?.dataset.stays,
     style: `font: ${fontWeight} ${fontSize} / ${lineHeight} var(--font-sans); letter-spacing: ${letterSpacing}; color: ${color}; text-wrap: ${textWrap}`,
   }
@@ -125,6 +134,8 @@ interface Carried {
   element: HTMLElement
   boxes: DOMRect[]
   below: Offset
+  /** Where its first line ends, with so much of the way left. */
+  end?: (left: number) => number
 }
 
 /** Shows how the new page came about. By now it is there, and as far down as it should be. */
@@ -157,8 +168,10 @@ export function arrive(): void {
     steps.push(() => carry(element, then, now, by, isAmongLists))
     if (isLogo) continue
     above ??= by
-    const below = { x: by.x, y: by.y + now.box.height * (then.size / now.size - 1) }
-    carried.push({ element, boxes: [then.box, now.box], below })
+    const larger = then.size / now.size
+    const below = { x: by.x, y: by.y + now.box.height * (larger - 1) }
+    const end = (left: number) => now.box.left + by.x * left + now.first * between(larger, 1, left)
+    carried.push({ element, boxes: [then.box, now.box], below, end })
 
     const answers = element.closest("[data-question]")?.querySelector<HTMLElement>(SHOWN)
     const before = last.seen.get(`${name} answers`)
@@ -263,14 +276,17 @@ function around(carried: Carried[], above: Offset): (() => void)[] {
     // Beside it, only what is close by keeps to its side, such as the mark in front of it.
     const isBeside = article?.contains(element) || element.matches(isWide() ? "svg" : "svg, .meta")
     const by = { x: isBeside ? along.x : 0, y: along.y }
-    // The old words are still there for a moment, and the new ones are still large at the end of the line.
+    // The old words are still there for a moment.
     const isUnder = ({ boxes: [then] }: Carried) =>
       then && top + along.y < then.bottom && bottom + along.y > then.top && left < then.right && right > then.left
-    const waits = !element.matches(".lens") && (carried.some(isUnder) || (row !== null && element.matches(".answers")))
+    let delay = !element.matches(".lens") && carried.some(isUnder) ? PASSED : 0
+    // And at the end of the line, the new ones have to become small enough first.
+    if (row && element.matches(".answers"))
+      delay = isWide() ? until("glide", (way) => first!.end!(way) < left - 12) : PASSED
     steps.push(() => {
       if (element.dataset.rise !== "fade") run(element, { transform: moved(by) }, "glide")
-      const opacity = (left: number) => 1 - left * (waits ? 1 : 1 - FAINT)
-      play(element, { opacity }, "swift", { delay: waits ? PASSED : 0 })
+      const opacity = (left: number) => 1 - left * (delay > 0 ? 1 : 1 - FAINT)
+      play(element, { opacity }, "swift", { delay })
     })
   }
   return steps
@@ -348,7 +364,8 @@ function offset(then: Seen, now: Seen): Offset {
 
 /**
  * Shows something on its way from where it was on the last page, and from how large it was there.
- * Its words may be broken into lines differently now, so the old ones go along and fade.
+ * Its words may be broken into lines differently now. Where they were in another place, the old
+ * ones go along for a moment and fade. Where they are the same, there is only one of them to read.
  */
 function carry(element: HTMLElement, then: Seen, now: Seen, { x, y }: Offset, upFirst: boolean): void {
   const larger = then.size / now.size
@@ -362,22 +379,23 @@ function carry(element: HTMLElement, then: Seen, now: Seen, { x, y }: Offset, up
 
   const holder = element.closest<HTMLElement>(".question-row") ?? element
   holder.dataset.carried = ""
+  setTimeout(() => delete holder.dataset.carried, lasts("glide"))
+  // How far the first lines are the same, on the old one. A word fits or it does not, and the rest is only its weight.
+  const same = now.first * larger < then.first * 0.94 ? (now.first * larger) / then.scale : then.box.width / then.scale
+  const line = then.line / then.scale
   const ghost = document.createElement("div")
   ghost.className = "ghost"
   ghost.dataset.text = then.text
   ghost.setAttribute("aria-hidden", "true")
-  ghost.style.cssText = `${then.style}; left: ${then.box.left}px; top: ${then.box.top}px; width: ${then.box.width}px`
+  ghost.style.cssText = `${then.style}; left: ${then.box.left}px; top: ${then.box.top}px; width: ${then.box.width / then.scale}px`
+  ghost.style.clipPath = `polygon(${same}px 0, 100% 0, 100% 100%, 0 100%, 0 ${line}px, ${same}px ${line}px)`
   document.body.append(ghost)
   const follow = (left: number) => {
     const own = scale(left) / larger
     const down = now.box.top + yet(left) + (now.line / 2) * scale(left) - (then.line / 2) * own - then.box.top
-    return `translate(${x * (left - 1)}px, ${down}px) scale(${own})`
+    return `translate(${x * (left - 1)}px, ${down}px) scale(${own * then.scale})`
   }
   play(ghost, { transform: follow }, "glide")
-  play(ghost, { opacity: (left) => left }, "vanish", { leaves: true })
-  play(element, { opacity: (left) => 1 - left }, "vanish")
-  setTimeout(() => {
-    ghost.remove()
-    delete holder.dataset.carried
-  }, lasts("glide"))
+  const { lasts: time } = play(ghost, { opacity: (left) => left }, "vanish", { leaves: true })
+  setTimeout(() => ghost.remove(), time)
 }

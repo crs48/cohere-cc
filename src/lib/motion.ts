@@ -114,6 +114,13 @@ export function play(element: Element, frames: Frames, feel: Feel, options: Opti
 /** How long a movement takes from start to finish, in milliseconds. */
 export const lasts = (feel: Feel): number => (isCalm() ? CALM_MS : (way(1, 0, feel).length - 1) * STEP_MS)
 
+/** When a movement has come so far that something is true, in seconds from its start. */
+export function until(feel: Feel, isTrue: (left: number) => boolean): number {
+  const lefts = way(1, 0, feel)
+  const at = lefts.findIndex(isTrue)
+  return ((at < 0 ? lefts.length - 1 : at) * STEP_MS) / 1000
+}
+
 const known = new Map<string, number[]>()
 
 /** What is left to go, every 10 milliseconds, on a spring from `from` to nothing. */
