@@ -32,7 +32,8 @@ export function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   let current = arrangements.get(nameOf(key))
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
-    const arranged = arrange(store, { ...wanted, seed: Math.random() })
+    // Whoever has tapped an answer before they signed in may find that they had answered it long ago, elsewhere.
+    const arranged = arrange(store, { ...wanted, seed: Math.random(), also: broughtBack() })
     current = { signature, revision, shown: firstBatch(arranged.ids), ...arranged }
     arrangements.set(nameOf(key), current)
   }

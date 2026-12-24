@@ -19,6 +19,8 @@ export interface Wanted {
   search: string
   /** Shuffles with the same seed come out the same. */
   seed: number
+  /** A question that belongs in the list whether or not it has been answered. */
+  also?: string | null
 }
 
 export interface Arranged {
@@ -28,7 +30,7 @@ export interface Arranged {
   close: boolean
 }
 
-export function arrange(store: Store, { topicId, from, sort, show, search, seed }: Wanted): Arranged {
+export function arrange(store: Store, { topicId, from, sort, show, search, seed, also }: Wanted): Arranged {
   const all = [...store.questions.values()]
   // Your own that nobody else can see yet.
   for (const { question, status } of store.asked.values())
@@ -43,7 +45,7 @@ export function arrange(store: Store, { topicId, from, sort, show, search, seed 
   const chosen = here.filter(
     (question) =>
       (!matches || matches.has(question)) &&
-      (show === "all" || store.isAnswered(question.id) === (show === "answered")),
+      (show === "all" || question.id === also || store.isAnswered(question.id) === (show === "answered")),
   )
 
   const rank: Record<Sort, (question: Question) => number> = {

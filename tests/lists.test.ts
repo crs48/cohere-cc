@@ -69,6 +69,10 @@ describe("lists", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
   })
+  test("the question somebody comes back to is in its place, though they answered it long ago", () => {
+    assert.deepEqual(list({ show: "unanswered", also: "q3" }), ["q2", "q3", "q1", "q4"])
+    assert.deepEqual(list({ show: "unanswered", topicId: "chips", also: "q3" }), ["q2"])
+  })
   test("an answer that you have taken back is none, wherever they are counted", () => {
     const own = fixture()
     own.answer("q2", -1, 2)
