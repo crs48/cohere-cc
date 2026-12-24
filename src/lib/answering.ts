@@ -108,7 +108,7 @@ interface Given {
   /** What came up beside it then, if that is to become a part of the result. */
   label?: HTMLElement | undefined
   /** What goes along with the answer right away. */
-  marks?: Partial<Marks>
+  marks?: Partial<Marks> | undefined
 }
 
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
@@ -117,7 +117,7 @@ export function answer(id: string, choice: Choice, { pulled = false, label, mark
   if (!here) return "glide"
   // An answer needs somebody whose answer it is.
   if (!store.who) {
-    asking.set({ answer: { id, choice } })
+    asking.set({ answer: { id, choice, marks } })
     return "glide"
   }
   const side = placeAmong(choice)
@@ -195,11 +195,14 @@ function setLatest(place: HTMLElement): void {
 
 const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
 
+/** What came with an answer, in words that go on from there. */
+export const alongWith = (marks: Partial<Marks> = {}): string =>
+  marks.care ? ", and you care a lot" : marks.revisit ? ", to revisit later" : ""
+
 /** What everybody else can see, in words. */
 function resultOf(id: string, choice: Choice, marks: Partial<Marks>): string {
   const view = store.view(id)
-  const more = marks.care ? ", and you care a lot" : marks.revisit ? ", to revisit later" : ""
-  const said = `${SAID[SIDES[placeAmong(choice)]!]}${more}`
+  const said = `${SAID[SIDES[placeAmong(choice)]!]}${alongWith(marks)}`
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
   return `${said}. ${percent(agree)} agree, ${percent(pass)} pass, ${percent(disagree)} disagree.`
@@ -395,10 +398,14 @@ export const broughtBack = (): string | null => kept?.id ?? null
 
 function land(): void {
   if (!kept) return
-  const { id, choice } = kept
+  const { id, choice, marks = {} } = kept
   kept = null
-  if (placeOf(id)) answer(id, choice)
-  else engine.answer(id, choice)
+  if (placeOf(id)) {
+    answer(id, choice, { marks })
+    return
+  }
+  engine.answer(id, choice)
+  engine.mark(id, marks)
 }
 
 /** Not at the edge of the screen, so that there is something to see before it and after it. */

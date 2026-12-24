@@ -8,6 +8,7 @@ import {
   type SignInRequest,
 } from "../../shared/protocol.ts"
 import { after, type Engine } from "../sync/engine.ts"
+import type { Marks } from "../sync/store.ts"
 import { Signal } from "./signal.ts"
 import { updateNow } from "./updates.ts"
 
@@ -28,6 +29,8 @@ export type Obstacle = "handle" | "unreachable" | "offline" | "limit"
 export interface Waiting {
   id: string
   choice: Choice
+  /** What they have said along with it, as with Shift. */
+  marks?: Partial<Marks> | undefined
 }
 
 /** What somebody wanted to do when it turned out that they have to sign in first. It is done once they are back. */

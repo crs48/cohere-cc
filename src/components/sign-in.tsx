@@ -3,6 +3,7 @@ import { SquarePen, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react"
 import { Status } from "@/components/glyph"
 import { Button } from "@/components/ui/button"
+import { alongWith } from "@/lib/answering"
 import { isWide } from "@/lib/cursor"
 import { type Look, useComing } from "@/lib/presence"
 import { usePullDown } from "@/lib/pull-down"
@@ -189,7 +190,7 @@ function Held({ answer, question }: Asking) {
       <p className="min-w-0 text-md leading-5.5 font-medium text-pretty wrap-anywhere lg:text-sm lg:leading-5">
         <span>{body}</span>
         <span className="mt-0.5 block text-2sm font-normal text-muted-foreground lg:text-xs lg:leading-5">
-          {answer ? SAID[answer.choice] : "Your question"}
+          {answer ? `${SAID[answer.choice]}${alongWith(answer.marks)}` : "Your question"}
         </span>
       </p>
     </div>
