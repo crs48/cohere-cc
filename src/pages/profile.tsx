@@ -15,7 +15,7 @@ import { firstNameOf, nameOf, relationOf } from "@/lib/people"
 import { Link, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
-import { store, useMe, useProfile, useSubject } from "@/sync/client"
+import { store, useConnection, useMe, useProfile, useSubject } from "@/sync/client"
 import { ENOUGH, type Profile as Known } from "../../shared/people.ts"
 import type { Person } from "../../shared/protocol.ts"
 
@@ -37,6 +37,10 @@ export function Profile({ did }: { did: string }) {
 
 function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
   const { state, profile } = useProfile(did)
+  const { caughtUp } = useConnection()
+  // On a first visit, what somebody thinks can be here before the questions are, and before your own answers. The page
+  // is put together only once, so it has to wait for them.
+  const isComplete = caughtUp || store.questions.size > 0
   useTitle(profile && nameOf(profile.person))
   if (state === "missing") {
     return (
@@ -52,7 +56,7 @@ function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
       </Nowhere>
     )
   }
-  if (!profile) {
+  if (!profile || !isComplete) {
     return (
       <>
         <Header back />
