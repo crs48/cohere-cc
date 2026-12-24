@@ -40,13 +40,12 @@ function Sheet({ shown }: { shown: boolean }) {
   const isDone = useRef(false)
   if (shown) isDone.current = false
   // The focus goes back at once, and not only when the menu is gone: whoever types on is on the page already.
+  // Not when this effect is cleaned up, because after that React puts the focus back into the menu.
+  const before = useRef<Element | null>(null)
   useLayoutEffect(() => {
-    if (!shown) return
-    const before = document.activeElement
-    return () => {
-      // What a command does may put the focus somewhere itself.
-      if (!isDone.current && before instanceof HTMLElement) before.focus({ preventScroll: true })
-    }
+    if (shown) before.current = document.activeElement
+    // What a command does may put the focus somewhere itself.
+    else if (!isDone.current && before.current instanceof HTMLElement) before.current.focus({ preventScroll: true })
   }, [shown])
   useComing(shown, sheet, SHEET)
   useComing(shown, veil, VEIL)
