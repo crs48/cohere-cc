@@ -176,10 +176,16 @@ export const look = (page: Page): Promise<void> => page.waitForTimeout(450)
 
 /** Goes to a question in a list, which then shows its three answers. */
 export async function reach(row: Locator): Promise<void> {
-  if (await row.evaluate((it) => it.matches("[data-current], [data-answered]"))) return
+  const isOpen = () => row.evaluate((it) => it.matches("[data-current], [data-answered]"))
+  if (await isOpen()) return
   // Where every question is one line, the mouse is enough.
   if (await row.evaluate(() => matchMedia("(min-width: 64rem)").matches)) await row.hover()
-  else await press(row.getByRole("heading").getByRole("link"))
+  else {
+    // It can open by itself once it has been scrolled to, and then a tap on its title would go to its own page.
+    await row.scrollIntoViewIfNeeded()
+    await still(row.page())
+    if (!(await isOpen())) await press(row.getByRole("heading").getByRole("link"))
+  }
   await expect(row).toHaveAttribute("data-current")
   await still(row.page())
 }

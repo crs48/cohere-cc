@@ -623,6 +623,8 @@ test("whatever is in the way to Bluesky, the sheet says so, and nothing is lost 
 })
 
 test("whoever is back without being signed in hears why, and can try again", async ({ page, browser, bluesky }) => {
+  // It goes to Bluesky and back five times.
+  test.slow()
   const ann = newcomer()
   bluesky.people.push(ann)
   const text = "Anybody should be able to begin again"
