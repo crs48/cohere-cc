@@ -5,7 +5,7 @@ import { after, before, test } from "node:test"
 import { connect } from "../server/db.ts"
 import { PROTOCOL, PROTOCOL_HEADER, WHO_HEADER } from "../shared/protocol.ts"
 import { REVIEW_HEADER } from "../shared/review.ts"
-import { newDatabase, newQuestion, root, signIn } from "./helpers.ts"
+import { NOWHERE, newDatabase, newQuestion, root, signIn } from "./helpers.ts"
 
 /** The server the way it is started in production, with nothing but settings. */
 
@@ -19,10 +19,11 @@ after(() => database.drop())
 
 /** Starts it, does something with it, and returns what it has written meanwhile. */
 async function run(settings: Record<string, string>, visit: (site: string) => Promise<void>): Promise<string> {
-  const { NEW_QUESTIONS: _, REVIEW_KEY: __, ...env } = process.env
+  const { NEW_QUESTIONS: _, REVIEW_KEY: __, PUBLIC_URL: ___, RAILWAY_PUBLIC_DOMAIN: ____, ...env } = process.env
+  const given = { DATABASE_URL: database.url, NODE_ENV: "production", PORT: "0", BLUESKY_API: NOWHERE }
   const server = spawn(process.execPath, ["--no-warnings", "server/main.ts"], {
     cwd: root,
-    env: { ...env, DATABASE_URL: database.url, NODE_ENV: "production", PORT: "0", ...settings },
+    env: { ...env, ...given, ...settings },
   })
   let said = ""
   const port = new Promise<string>((done, fail) => {
@@ -83,4 +84,33 @@ test("new questions wait unless the settings clearly say otherwise", async () =>
     assert.equal(await ask(site, "Is this one there at once?"), "live")
   })
   assert.doesNotMatch(live, /REVIEW_KEY/)
+})
+
+test("Bluesky is told where the site is", async () => {
+  /** What the site says about itself, if there is anything that Bluesky could look at. */
+  const describe = async (site: string) => {
+    const response = await fetch(`${site}/oauth-client-metadata.json`)
+    return response.ok ? ((await response.json()) as { client_id: string; redirect_uris: string[] }) : response.status
+  }
+  const at = async (settings: Record<string, string>, origin: string) => {
+    await run(settings, async (site) => {
+      const { client_id, redirect_uris } = (await describe(site)) as Exclude<
+        Awaited<ReturnType<typeof describe>>,
+        number
+      >
+      assert.deepEqual(
+        [client_id, ...redirect_uris],
+        [`${origin}/oauth-client-metadata.json`, `${origin}/api/signin/callback`],
+      )
+    })
+  }
+  await at({ RAILWAY_PUBLIC_DOMAIN: "polls.up.railway.app" }, "https://polls.up.railway.app")
+  await at({ RAILWAY_PUBLIC_DOMAIN: "polls.up.railway.app", PUBLIC_URL: " https://polls.test/ " }, "https://polls.test")
+  for (const settings of [{}, { PUBLIC_URL: "http://127.0.0.1:5173" }] as Record<string, string>[])
+    await run(settings, async (site) => assert.equal(await describe(site), 404))
+  for (const PUBLIC_URL of ["http://polls.test", "polls.test", "http://localhost:3000"])
+    await assert.rejects(
+      run({ PUBLIC_URL }, async () => {}),
+      /PUBLIC_URL has to be the address of the site/,
+    )
 })

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { join } from "node:path"
 import type { Hono } from "hono"
 import { type AppOptions, createApp } from "../server/app.ts"
+import { createBluesky } from "../server/bluesky.ts"
 import { connect, type Sql, type Transaction } from "../server/db.ts"
 import { type Live, startLive } from "../server/live.ts"
 import { migrate } from "../server/migrate.ts"
@@ -20,6 +21,10 @@ import {
 import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 
 export const root = join(import.meta.dirname, "..")
+/** Nobody answers there. No test ever asks the real Bluesky, and most have no need for the fake one. */
+export const NOWHERE = "http://127.0.0.1:1"
+/** Where the site is, as far as Bluesky knows. */
+export const ORIGIN = "http://127.0.0.1:3000"
 const SERVER = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 
 /** An empty database of its own. */
@@ -63,7 +68,8 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   await sql`create or replace view sync_meta as select epoch from test_epoch`
   await sql`insert into topics (id, parent_id, name) values ('area', null, 'Area'), ('topic-a', 'area', 'Topic A'), ('topic-b', 'area', 'Topic B')`
   const live = await startLive(sql, { gatherMs: 20 })
-  const base = { sql, live, reviewQuestions: false, ...options }
+  const bluesky = createBluesky(NOWHERE, { retryMs: 1 })
+  const base = { sql, live, bluesky, origin: () => ORIGIN, reviewQuestions: false, ...options }
   const another = (more: Partial<AppOptions> = {}) => {
     const app = createApp({ ...base, ...more })
     databases.set(app, sql)

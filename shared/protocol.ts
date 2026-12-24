@@ -4,6 +4,7 @@
  *   GET    /api/sync     everything that changed since the cursors the browser holds
  *   POST   /api/push     your answers and new questions, then the same as sync
  *   GET    /api/live     a stream of changes, as other people make them
+ *   POST   /api/signin   where to go to sign in with Bluesky
  *   POST   /api/signout  this browser is nobody's any more
  *   DELETE /api/me       forget you and everything you answered
  *   GET    /api/before   how much this browser answered when nobody had to sign in
@@ -66,6 +67,23 @@ export interface Me extends Person {
 }
 
 export const whoIs = ({ did, id }: Pick<Me, "did" | "id">): string => `${did}#${id}`
+
+export interface SignInRequest {
+  /** Whatever they have typed. Without it, Bluesky asks them who they are. */
+  handle?: string
+  /** They have no account yet, and want to make one there. */
+  create?: boolean
+  /** Which page to come back to, as a path on this site. */
+  back: string
+  /** Which version of the words about answering in public they have said yes to. */
+  agreed: string
+}
+
+/** The address to go to now. Otherwise nobody has that handle, or Bluesky does not answer. */
+export type SignInReply = { url: string } | { problem: "handle" | "unreachable" }
+
+/** If nobody is signed in after all, the page they come back to finds the reason in its address, as ?signin= */
+export type SignInProblem = "cancelled" | "failed" | "other-browser"
 
 /**
  * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.

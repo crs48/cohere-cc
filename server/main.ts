@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs"
+import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { serve } from "@hono/node-server"
 import { MIN_REVIEW_KEY } from "../shared/review.ts"
 import { createApp } from "./app.ts"
+import { createBluesky } from "./bluesky.ts"
 import { connect, type Sql } from "./db.ts"
 import { startLive } from "./live.ts"
 import { migrate, seed } from "./migrate.ts"
@@ -24,6 +26,16 @@ if (reviewKey && !canReview) console.log(`REVIEW_KEY is too short to be safe. It
 if (reviewQuestions && !canReview)
   console.log("New questions will wait, and nobody can approve them without REVIEW_KEY.")
 
+// Bluesky sends people back to a site with https, or to a server on their own computer, and nowhere else.
+const given = env.PUBLIC_URL?.trim() || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : "")
+const address = URL.canParse(given) ? new URL(given) : null
+if (given && address?.protocol !== "https:" && address?.hostname !== "127.0.0.1")
+  throw new Error("PUBLIC_URL has to be the address of the site, like https://example.com or http://127.0.0.1:3000")
+const origin = () => address?.origin ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+const standIn = env.BLUESKY_API ? new URL(env.BLUESKY_API).origin : null
+if (standIn) console.log(`Something else plays Bluesky here, at ${standIn}. Anybody can be anybody.`)
+
 const setup = connect(databaseUrl, { max: 1, patient: true })
 await waitForDatabase(setup)
 const { applied } = await migrate(setup, root)
@@ -37,6 +49,8 @@ const site = join(root, "dist")
 const app = createApp({
   sql,
   live,
+  bluesky: createBluesky(standIn),
+  origin,
   site: existsSync(join(site, "index.html")) ? site : undefined,
   reviewQuestions,
   reviewKey: canReview ? reviewKey : null,

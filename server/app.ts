@@ -9,6 +9,7 @@ import { HTTPException } from "hono/http-exception"
 import { secureHeaders } from "hono/secure-headers"
 import { PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
 import { countBefore, forgetBefore } from "./before.ts"
+import type { Bluesky } from "./bluesky.ts"
 import type { Sql } from "./db.ts"
 import { forget } from "./forget.ts"
 import type { Live } from "./live.ts"
@@ -17,11 +18,18 @@ import { addQuestions, parsePush, recordVotes } from "./push.ts"
 import { network, rateLimit } from "./ratelimit.ts"
 import { createReview } from "./review.ts"
 import { createSessions, signedOut } from "./sessions.ts"
+import { ABOUT_US, createSignIn, WAY_BACK } from "./signin.ts"
 import { pull } from "./sync.ts"
 
 export interface AppOptions {
   sql: Sql
   live: Live
+  bluesky: Bluesky
+  /**
+   * Where people find the site: "https://example.com". Bluesky sends them back there, so it comes from the
+   * settings. Whoever sends a request can write any address into it.
+   */
+  origin: () => string
   /** The folder with the built website. Left out in development, where Vite serves it. */
   site?: string
   /** Hold new questions back until somebody approves them. That is what happens unless somebody says no. */
@@ -44,7 +52,7 @@ if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
 `
 
 export function createApp(options: AppOptions) {
-  const { sql, live, site, reviewQuestions: review = true, reviewKey = null } = options
+  const { sql, live, bluesky, origin, site, reviewQuestions: review = true, reviewKey = null } = options
   const { behindProxy = false, contact = null } = options
   const app = new Hono()
 
@@ -53,6 +61,7 @@ export function createApp(options: AppOptions) {
   const work = rateLimit({ burst: 2_000, perSecond: 200 })
   const answers = rateLimit({ burst: 10_000, perSecond: 200 })
   const newPeople = rateLimit({ burst: 500, perSecond: 500 / 3600 })
+  const signIns = rateLimit({ burst: 30, perSecond: 30 / 600 })
   const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
 
   const caller = (c: Context): string => {
@@ -68,13 +77,16 @@ export function createApp(options: AppOptions) {
     return c.json({ error: "slow down" }, 429)
   }
   const sessions = createSessions(sql, isSecure)
+  const allowNew = (c: Context) => newPeople.take(caller(c))
+  const signIn = createSignIn({ sql, bluesky, sessions, origin, isSecure, allowNew, onArrival: () => {} })
 
   app.use(
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:"],
+        // The pictures of people come from there.
+        imgSrc: ["'self'", "data:", "https://cdn.bsky.app"],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
         formAction: ["'self'"],
@@ -97,6 +109,10 @@ export function createApp(options: AppOptions) {
   app.get("/healthz", (c) => c.text("ok"))
 
   // ---------------------------------------------------------------- api
+
+  // Bluesky asks for the one, and sends browsers to the other. Neither knows of the header that the rest needs.
+  app.get(ABOUT_US, (c) => signIn.describe(c))
+  app.get(WAY_BACK, (c) => (work.take(caller(c)) ? signIn.finish(c) : slowDown(c)))
 
   const api = new Hono()
   api.use(compress())
@@ -148,6 +164,9 @@ export function createApp(options: AppOptions) {
     return c.json({ ...pulled, me, asked: [...asked, ...earlier], contact, review } satisfies SyncResponse)
   })
 
+  api.post("/signin", bodyLimit({ maxSize: 8 * 1024 }), (c) =>
+    signIns.take(caller(c)) ? signIn.start(c) : slowDown(c),
+  )
   api.post("/signout", async (c) => {
     await sessions.end(c)
     return c.json({ ok: true })
@@ -158,7 +177,7 @@ export function createApp(options: AppOptions) {
     if (me instanceof Response) return me
     if (!me) return signedOut(c)
     // This leaves a line in the database, the same as somebody new.
-    if (!newPeople.take(caller(c))) return slowDown(c)
+    if (!allowNew(c)) return slowDown(c)
     await forget(sql, [me.id])
     await sessions.end(c)
     return c.json({ ok: true })
@@ -167,7 +186,7 @@ export function createApp(options: AppOptions) {
   // What this browser said when nobody had to sign in.
   api.get("/before", async (c) => c.json({ answers: await countBefore(c, sql) }))
   api.delete("/before", async (c) => {
-    if (!newPeople.take(caller(c))) return slowDown(c)
+    if (!allowNew(c)) return slowDown(c)
     await forgetBefore(c, sql)
     return c.json({ ok: true })
   })

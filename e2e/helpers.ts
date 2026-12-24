@@ -16,6 +16,7 @@ import {
   WHO_HEADER,
 } from "../shared/protocol.ts"
 import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
+import { startBluesky } from "../tests/bluesky.ts"
 import { type SignedIn, signIn } from "../tests/helpers.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
@@ -29,14 +30,23 @@ interface Options {
   visitor: boolean
 }
 
-export const test = base.extend<Options, { site: string }>({
+export const test = base.extend<Options, { bluesky: Awaited<ReturnType<typeof startBluesky>>; site: string }>({
+  /** Nobody knows the real one here. Whoever is on the list can sign in, and there are no passwords. */
+  bluesky: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
+    async ({}, use) => {
+      const bluesky = await startBluesky()
+      await use(bluesky)
+      await bluesky.close()
+    },
+    { scope: "worker" },
+  ],
   /**
    * The real server on a new database, for each of Playwright's workers. A test that fails is
    * tried again by a new worker, so the second attempt does not find the answers of the first.
    */
   site: [
-    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
-    async ({}, use) => {
+    async ({ bluesky }, use) => {
       if (process.env.LIVE_URL) return use(new URL(process.env.LIVE_URL).origin)
       const name = `e2e_${randomBytes(6).toString("hex")}`
       const admin = postgres(DATABASE, { max: 1, onnotice: () => {} })
@@ -49,6 +59,8 @@ export const test = base.extend<Options, { site: string }>({
           DATABASE_URL: url.href,
           NODE_ENV: "production",
           PORT: "0",
+          PUBLIC_URL: "",
+          BLUESKY_API: bluesky.url,
           CONTACT: "owner@example.com",
           REVIEW_KEY,
         },
@@ -61,7 +73,8 @@ export const test = base.extend<Options, { site: string }>({
           if (port) done(port)
         })
       })
-      const site = `http://localhost:${await port}`
+      // Bluesky sends people back to this address, but never to "localhost".
+      const site = `http://127.0.0.1:${await port}`
       database = postgres(url.href, { max: 2 })
       await use(site)
       server.kill()
