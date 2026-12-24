@@ -40,6 +40,10 @@
           {
             "id": "ai-governance-8",
             "body": "Police should be allowed to scan crowds with AI to find wanted people."
+          },
+          {
+            "id": "ai-governance-9",
+            "body": "AI is changing faster than our laws and institutions can keep up with."
           }
         ]
       },
@@ -79,6 +83,10 @@
           {
             "id": "ai-safety-8",
             "body": "An AI should be allowed to lie if the lie keeps someone safe."
+          },
+          {
+            "id": "ai-safety-9",
+            "body": "AI will solve more of humanity’s problems than it creates."
           }
         ]
       },
@@ -242,6 +250,30 @@
           {
             "id": "climate-action-8",
             "body": "Everyone should plant at least one tree in their lifetime."
+          },
+          {
+            "id": "climate-action-9",
+            "body": "Humans are the main cause of climate change."
+          },
+          {
+            "id": "climate-action-10",
+            "body": "Whoever has polluted the most should do the most to fix the climate."
+          },
+          {
+            "id": "climate-action-11",
+            "body": "Towns need help to get ready for the floods, fires and heat waves that are coming."
+          },
+          {
+            "id": "climate-action-12",
+            "body": "The best way to cut carbon emissions is to put a price on them."
+          },
+          {
+            "id": "climate-action-13",
+            "body": "Climate policies are making life too expensive for ordinary people."
+          },
+          {
+            "id": "climate-action-14",
+            "body": "What each of us does for the climate matters as much as what governments do."
           }
         ]
       },
@@ -281,6 +313,22 @@
           {
             "id": "energy-8",
             "body": "A country should make its own energy even when buying it is cheaper."
+          },
+          {
+            "id": "energy-9",
+            "body": "Every home should be insulated well enough to keep energy bills low."
+          },
+          {
+            "id": "energy-10",
+            "body": "In most places, solar and wind are now the cheapest way to make new electricity."
+          },
+          {
+            "id": "energy-11",
+            "body": "No new oil and gas fields should be opened."
+          },
+          {
+            "id": "energy-12",
+            "body": "We cannot stop climate change without nuclear power."
           }
         ]
       },
@@ -320,6 +368,30 @@
           {
             "id": "food-farming-8",
             "body": "If an animal had a good life, it is okay to eat it."
+          },
+          {
+            "id": "food-farming-9",
+            "body": "Public money for farmers should go to those who look after the land."
+          },
+          {
+            "id": "food-farming-10",
+            "body": "Big supermarkets have too much power over farmers."
+          },
+          {
+            "id": "food-farming-11",
+            "body": "People in rich countries should eat much less meat."
+          },
+          {
+            "id": "food-farming-12",
+            "body": "Organic farming cannot feed the whole world."
+          },
+          {
+            "id": "food-farming-13",
+            "body": "Stores should be allowed to sell meat that was grown in a lab."
+          },
+          {
+            "id": "food-farming-14",
+            "body": "Meat and dairy should be taxed for the harm they do to the climate."
           }
         ]
       },
@@ -359,6 +431,202 @@
           {
             "id": "wildlife-8",
             "body": "Hunting can be a good way to take care of wild places."
+          },
+          {
+            "id": "wildlife-9",
+            "body": "We depend on healthy nature for our food, water and clean air."
+          },
+          {
+            "id": "wildlife-10",
+            "body": "Indigenous peoples should keep the rights to land they have long looked after."
+          },
+          {
+            "id": "wildlife-11",
+            "body": "Endangered animals can recover if we protect them."
+          },
+          {
+            "id": "wildlife-12",
+            "body": "Thirty percent of all land and sea should be strictly protected."
+          },
+          {
+            "id": "wildlife-13",
+            "body": "A river or a forest should have legal rights, just like a person."
+          },
+          {
+            "id": "wildlife-14",
+            "body": "Putting a price on nature is the best way to protect it."
+          },
+          {
+            "id": "wildlife-15",
+            "body": "Some farmland should be given back to the wild."
+          },
+          {
+            "id": "wildlife-16",
+            "body": "Wolves and bears should be welcomed back to the places where they once lived."
+          }
+        ]
+      },
+      {
+        "id": "oceans",
+        "name": "Oceans",
+        "description": "Fishing, fish, the deep sea, mining, and life under water",
+        "questions": [
+          {
+            "id": "oceans-1",
+            "body": "Scientists should decide how many fish can be caught."
+          },
+          {
+            "id": "oceans-2",
+            "body": "Big fishing ships should be kept out of protected parts of the sea."
+          },
+          {
+            "id": "oceans-3",
+            "body": "People who live on the coast should have a say in what happens in their waters."
+          },
+          {
+            "id": "oceans-4",
+            "body": "The open ocean belongs to all of humanity, not to whoever gets there first."
+          },
+          {
+            "id": "oceans-5",
+            "body": "Mining the bottom of the sea should be banned."
+          },
+          {
+            "id": "oceans-6",
+            "body": "We need metals from the deep sea to build enough batteries for clean energy."
+          }
+        ]
+      },
+      {
+        "id": "water",
+        "name": "Water",
+        "description": "Drinking water, rivers, droughts, dams, leaking pipes, and who gets how much",
+        "questions": [
+          {
+            "id": "water-1",
+            "body": "Every river should be clean enough to swim in."
+          },
+          {
+            "id": "water-2",
+            "body": "Clean drinking water is a human right."
+          },
+          {
+            "id": "water-3",
+            "body": "Farms and factories should pay for all the water they use."
+          },
+          {
+            "id": "water-4",
+            "body": "The water under our feet should be measured and protected before it runs out."
+          },
+          {
+            "id": "water-5",
+            "body": "Leaking pipes should be fixed before any new dam is built."
+          },
+          {
+            "id": "water-6",
+            "body": "Water companies should repair their pipes before they pay out profits."
+          },
+          {
+            "id": "water-7",
+            "body": "A town’s water should belong to the public, not to a private company."
+          },
+          {
+            "id": "water-8",
+            "body": "Water should cost more, so that people waste less of it."
+          },
+          {
+            "id": "water-9",
+            "body": "There should be limits on growing thirsty crops in dry places."
+          },
+          {
+            "id": "water-10",
+            "body": "Taking the salt out of seawater is the answer for places that run short of water."
+          }
+        ]
+      },
+      {
+        "id": "pollution",
+        "name": "Plastic and pollution",
+        "description": "Clean air, trash, recycling, packaging, and what we leave behind",
+        "questions": [
+          {
+            "id": "pollution-1",
+            "body": "Breathing clean air should be a legal right."
+          },
+          {
+            "id": "pollution-2",
+            "body": "Companies that make plastic should pay to clean it up."
+          },
+          {
+            "id": "pollution-3",
+            "body": "Throwaway plastic should disappear wherever there is a good alternative."
+          },
+          {
+            "id": "pollution-4",
+            "body": "You should get a little money back for every bottle or can you return."
+          },
+          {
+            "id": "pollution-5",
+            "body": "Rich countries should stop shipping their trash to poorer ones."
+          },
+          {
+            "id": "pollution-6",
+            "body": "The air around every school should be checked and kept clean."
+          },
+          {
+            "id": "pollution-7",
+            "body": "There should be a worldwide limit on how much plastic is made."
+          },
+          {
+            "id": "pollution-8",
+            "body": "Recycling is mostly a myth that lets companies off the hook."
+          },
+          {
+            "id": "pollution-9",
+            "body": "Cars that pollute the air should be banned from city centers."
+          },
+          {
+            "id": "pollution-10",
+            "body": "Banning plastic hurts poor people the most."
+          }
+        ]
+      },
+      {
+        "id": "chemicals",
+        "name": "Chemicals",
+        "description": "Forever chemicals (PFAS), toxic substances, product safety, and what ends up in our bodies",
+        "questions": [
+          {
+            "id": "chemicals-1",
+            "body": "A chemical should be proven safe before anyone is allowed to sell it."
+          },
+          {
+            "id": "chemicals-2",
+            "body": "Companies should pay to clean up the “forever chemicals” they released."
+          },
+          {
+            "id": "chemicals-3",
+            "body": "Every product should list all the chemicals in it."
+          },
+          {
+            "id": "chemicals-4",
+            "body": "Products for children should meet the strictest safety rules of all."
+          },
+          {
+            "id": "chemicals-5",
+            "body": "You should be told if there are harmful chemicals in your tap water."
+          },
+          {
+            "id": "chemicals-6",
+            "body": "All “forever chemicals” should be banned at once, not one by one."
+          },
+          {
+            "id": "chemicals-7",
+            "body": "Strict rules on chemicals just push jobs to other countries."
+          },
+          {
+            "id": "chemicals-8",
+            "body": "We worry too much about tiny traces of chemicals."
           }
         ]
       },
@@ -444,6 +712,45 @@
           {
             "id": "voting-8",
             "body": "A group of ordinary people picked at random could run a country pretty well."
+          },
+          {
+            "id": "voting-9",
+            "body": "A party’s share of the seats should match its share of the votes."
+          }
+        ]
+      },
+      {
+        "id": "protecting-democracy",
+        "name": "Protecting democracy",
+        "description": "Courts, judges, elections, the press, protests, dictators, and what keeps a democracy alive",
+        "questions": [
+          {
+            "id": "protecting-democracy-1",
+            "body": "Judges should be able to rule against the government without fear."
+          },
+          {
+            "id": "protecting-democracy-2",
+            "body": "Whoever loses an election has to accept the result."
+          },
+          {
+            "id": "protecting-democracy-3",
+            "body": "Journalists should be able to do their work without fear."
+          },
+          {
+            "id": "protecting-democracy-4",
+            "body": "Peaceful protest is a basic right."
+          },
+          {
+            "id": "protecting-democracy-5",
+            "body": "People should have a real say between elections, not just on election day."
+          },
+          {
+            "id": "protecting-democracy-6",
+            "body": "Groups of citizens picked at random should help make big decisions."
+          },
+          {
+            "id": "protecting-democracy-7",
+            "body": "Democracy is too slow to deal with emergencies like climate change."
           }
         ]
       },
@@ -483,6 +790,10 @@
           {
             "id": "free-speech-8",
             "body": "I keep my real opinions to myself more often than I would like."
+          },
+          {
+            "id": "free-speech-9",
+            "body": "Calling for violence against a group of people should be a crime."
           }
         ]
       },
@@ -522,6 +833,69 @@
           {
             "id": "trust-government-8",
             "body": "Life usually goes better when the government does less."
+          },
+          {
+            "id": "trust-government-9",
+            "body": "A government that admits its mistakes deserves more trust, not less."
+          },
+          {
+            "id": "trust-government-10",
+            "body": "A public service should be judged by how it treats the people who need it."
+          },
+          {
+            "id": "trust-government-11",
+            "body": "No government can demand trust; it has to earn it."
+          },
+          {
+            "id": "trust-government-12",
+            "body": "When people distrust the government, it is mostly the government’s own fault."
+          },
+          {
+            "id": "trust-government-13",
+            "body": "Some politicians stir up distrust of the government on purpose, to win votes."
+          }
+        ]
+      },
+      {
+        "id": "money-politics",
+        "name": "Money in politics",
+        "description": "Donations, lobbying, corruption, billionaires, and how much influence money can buy",
+        "questions": [
+          {
+            "id": "money-politics-1",
+            "body": "Very rich people have too much power over politics."
+          },
+          {
+            "id": "money-politics-2",
+            "body": "There should be a strict limit on how much anyone can give to a politician."
+          },
+          {
+            "id": "money-politics-3",
+            "body": "Every meeting between a lobbyist and a politician should be made public."
+          },
+          {
+            "id": "money-politics-4",
+            "body": "Politicians should not be allowed to go and work for companies they made rules for."
+          },
+          {
+            "id": "money-politics-5",
+            "body": "A corrupt politician should be punished as hard as any other serious criminal."
+          },
+          {
+            "id": "money-politics-6",
+            "body": "Politicians should not trade stocks in companies that their decisions affect."
+          },
+          {
+            "id": "money-politics-7",
+            "body": "Taxes should pay for election campaigns, so that donors have less power."
+          },
+          {
+            "id": "money-politics-8",
+            "body": "Big companies are now more powerful than governments."
+          },
+          {
+            "id": "money-politics-9",
+            "body": "Companies should have a say in the laws that affect them."
           }
         ]
       },
@@ -600,6 +974,14 @@
           {
             "id": "local-decisions-8",
             "body": "I would happily give up one evening a month to help run my neighborhood."
+          },
+          {
+            "id": "local-decisions-9",
+            "body": "Experts should spend as much time listening to people as advising them."
+          },
+          {
+            "id": "local-decisions-10",
+            "body": "Towns should take over more of the work that national governments do."
           }
         ]
       }
@@ -646,6 +1028,46 @@
           {
             "id": "housing-8",
             "body": "Renting a home for life is just as good as owning one."
+          },
+          {
+            "id": "housing-9",
+            "body": "A home should be a place to live first and an investment second."
+          },
+          {
+            "id": "housing-10",
+            "body": "We need to build many more homes that ordinary people can afford."
+          },
+          {
+            "id": "housing-11",
+            "body": "Homes that stand empty should be put back to use."
+          },
+          {
+            "id": "housing-12",
+            "body": "Renters should be protected from being thrown out on short notice."
+          },
+          {
+            "id": "housing-13",
+            "body": "The goal should be to end homelessness, not just to manage it."
+          },
+          {
+            "id": "housing-14",
+            "body": "The best way to help homeless people is to give them a home, no strings attached."
+          },
+          {
+            "id": "housing-15",
+            "body": "Building rules should be relaxed so that new homes can go up faster."
+          },
+          {
+            "id": "housing-16",
+            "body": "Big investment firms should be banned from buying up ordinary homes."
+          },
+          {
+            "id": "housing-17",
+            "body": "Governments should build affordable homes themselves, and lots of them."
+          },
+          {
+            "id": "housing-18",
+            "body": "If there are too few homes, it is fine to build on protected green land."
           }
         ]
       },
@@ -685,6 +1107,30 @@
           {
             "id": "wealth-tax-8",
             "body": "Cheating on your taxes is the same as stealing from your neighbors."
+          },
+          {
+            "id": "wealth-tax-9",
+            "body": "The gap between the richest people and everyone else is too big."
+          },
+          {
+            "id": "wealth-tax-10",
+            "body": "Rich people and big companies should pay more tax than they do now."
+          },
+          {
+            "id": "wealth-tax-11",
+            "body": "Very large fortunes should be taxed every year."
+          },
+          {
+            "id": "wealth-tax-12",
+            "body": "It is fine if the rich get richer, as long as the poor do too."
+          },
+          {
+            "id": "wealth-tax-13",
+            "body": "If we tax the rich more, they will take their money and talent elsewhere."
+          },
+          {
+            "id": "wealth-tax-14",
+            "body": "There should be a limit on how much more a boss can earn than the lowest-paid worker."
           }
         ]
       },
@@ -724,6 +1170,34 @@
           {
             "id": "working-life-8",
             "body": "Workers should get to pick their own boss."
+          },
+          {
+            "id": "working-life-9",
+            "body": "A full-time job should always pay enough to live on."
+          },
+          {
+            "id": "working-life-10",
+            "body": "Workers should know their hours and pay well in advance."
+          },
+          {
+            "id": "working-life-11",
+            "body": "A company should not get to call its workers self-employed just to save money."
+          },
+          {
+            "id": "working-life-12",
+            "body": "Nurses and teachers deserve much better pay."
+          },
+          {
+            "id": "working-life-13",
+            "body": "Everyone should be able to join a union without fear of losing their job."
+          },
+          {
+            "id": "working-life-14",
+            "body": "A four-day workweek should become normal."
+          },
+          {
+            "id": "working-life-15",
+            "body": "The minimum wage should go up a lot, even if some jobs are lost."
           }
         ]
       },
@@ -804,6 +1278,119 @@
             "body": "Companies should have to make things that can be repaired."
           }
         ]
+      },
+      {
+        "id": "banks-debt",
+        "name": "Banks and debt",
+        "description": "Loans, government debt, inflation, interest rates, crypto, Bitcoin and financial crashes",
+        "questions": [
+          {
+            "id": "banks-debt-1",
+            "body": "Taxpayers should never have to rescue a bank that took big risks."
+          },
+          {
+            "id": "banks-debt-2",
+            "body": "Banks should serve people and businesses, not the other way around."
+          },
+          {
+            "id": "banks-debt-3",
+            "body": "Anyone who lends out money should have to follow the same rules as a bank."
+          },
+          {
+            "id": "banks-debt-4",
+            "body": "When markets crash, ordinary people’s savings should be protected."
+          },
+          {
+            "id": "banks-debt-5",
+            "body": "Governments are borrowing far too much money."
+          },
+          {
+            "id": "banks-debt-6",
+            "body": "Building clean energy is a good reason for a government to borrow money."
+          },
+          {
+            "id": "banks-debt-7",
+            "body": "The people who set interest rates should not take orders from politicians."
+          },
+          {
+            "id": "banks-debt-8",
+            "body": "Cryptocurrencies like Bitcoin are a useful alternative to banks."
+          },
+          {
+            "id": "banks-debt-9",
+            "body": "The next financial crash is only a matter of time."
+          }
+        ]
+      },
+      {
+        "id": "tax-havens",
+        "name": "Tax havens",
+        "description": "Offshore money, multinationals, billionaires, and where companies should pay their taxes",
+        "questions": [
+          {
+            "id": "tax-havens-1",
+            "body": "Anyone should be able to look up who really owns a company."
+          },
+          {
+            "id": "tax-havens-2",
+            "body": "A company should pay its taxes in the countries where it does business."
+          },
+          {
+            "id": "tax-havens-3",
+            "body": "Tax havens take money away from schools and hospitals everywhere."
+          },
+          {
+            "id": "tax-havens-4",
+            "body": "Poor countries should have an equal say in the world’s tax rules."
+          },
+          {
+            "id": "tax-havens-5",
+            "body": "Billionaires should pay a minimum tax, wherever in the world they live."
+          },
+          {
+            "id": "tax-havens-6",
+            "body": "It is healthy for countries to compete for companies by lowering taxes."
+          }
+        ]
+      },
+      {
+        "id": "growth",
+        "name": "Growth and its limits",
+        "description": "Economic growth, GDP, capitalism, advertising, and whether more is always better",
+        "questions": [
+          {
+            "id": "growth-1",
+            "body": "How much money a country makes says little about how well it is doing."
+          },
+          {
+            "id": "growth-2",
+            "body": "Governments should watch people’s well-being as closely as they watch the economy."
+          },
+          {
+            "id": "growth-3",
+            "body": "Poor countries still need their economies to grow."
+          },
+          {
+            "id": "growth-4",
+            "body": "Rich countries should stop trying to make their economies grow."
+          },
+          {
+            "id": "growth-5",
+            "body": "With the right technology, the economy can keep growing without ruining the planet."
+          },
+          {
+            "id": "growth-6",
+            "body": "Capitalism and a healthy planet cannot go together."
+          },
+          {
+            "id": "growth-7",
+            "body": "Advertising should be limited so that people buy less of what they do not need."
+          },
+          {
+            "id": "growth-8",
+            "body": "Markets solve environmental problems better than governments do."
+          }
+        ]
       }
     ]
   },
@@ -848,6 +1435,84 @@
           {
             "id": "social-media-8",
             "body": "Apps should cut you off after an hour of scrolling."
+          },
+          {
+            "id": "social-media-9",
+            "body": "Social media has done more harm than good."
+          }
+        ]
+      },
+      {
+        "id": "big-platforms",
+        "name": "Big platforms",
+        "description": "Tech giants, algorithms, feeds, anonymity, and rules for the companies behind social media",
+        "questions": [
+          {
+            "id": "big-platforms-1",
+            "body": "Feeds that reward outrage drive people further apart."
+          },
+          {
+            "id": "big-platforms-2",
+            "body": "Social media companies should have to explain how they decide what you see."
+          },
+          {
+            "id": "big-platforms-3",
+            "body": "Social media companies should answer in court for the harm their apps cause."
+          },
+          {
+            "id": "big-platforms-4",
+            "body": "You should be able to see posts simply in the order they were written."
+          },
+          {
+            "id": "big-platforms-5",
+            "body": "Social media companies should have to share their data with researchers."
+          },
+          {
+            "id": "big-platforms-6",
+            "body": "You should be able to take your friends and photos with you to another app."
+          },
+          {
+            "id": "big-platforms-7",
+            "body": "Social media companies should not make money from posts they know are false."
+          },
+          {
+            "id": "big-platforms-8",
+            "body": "Social media should follow strict public rules, like electricity and water do."
+          },
+          {
+            "id": "big-platforms-9",
+            "body": "People should be able to post online without giving their real name."
+          }
+        ]
+      },
+      {
+        "id": "attention",
+        "name": "Attention",
+        "description": "Phones, addictive apps, endless scrolling, screen time, and who is in charge of our focus",
+        "questions": [
+          {
+            "id": "attention-1",
+            "body": "Apps should not be made addictive on purpose."
+          },
+          {
+            "id": "attention-2",
+            "body": "It should be easy to turn off endless scrolling and autoplay."
+          },
+          {
+            "id": "attention-3",
+            "body": "When it comes to screen time, families need help more than they need blame."
+          },
+          {
+            "id": "attention-4",
+            "body": "Every app should show you how much of your time it takes."
+          },
+          {
+            "id": "attention-5",
+            "body": "Fears about screens are overblown, just like past fears about TV and comic books."
+          },
+          {
+            "id": "attention-6",
+            "body": "My screen time is my own responsibility, not the government’s."
           }
         ]
       },
@@ -965,6 +1630,38 @@
           {
             "id": "news-truth-8",
             "body": "Everyone should follow at least one news source they often disagree with."
+          },
+          {
+            "id": "news-truth-9",
+            "body": "Every town needs its own local news."
+          },
+          {
+            "id": "news-truth-10",
+            "body": "Every school should teach kids how to spot fake news."
+          },
+          {
+            "id": "news-truth-11",
+            "body": "No government should secretly try to sway people in another country."
+          },
+          {
+            "id": "news-truth-12",
+            "body": "Scientists should say so openly when they are not sure."
+          },
+          {
+            "id": "news-truth-13",
+            "body": "Social media companies should take down false stories that could hurt people."
+          },
+          {
+            "id": "news-truth-14",
+            "body": "Fact-checkers are often biased themselves."
+          },
+          {
+            "id": "news-truth-15",
+            "body": "Public radio and TV should be well funded."
+          },
+          {
+            "id": "news-truth-16",
+            "body": "“Fighting fake news” is often just an excuse for censorship."
           }
         ]
       },
@@ -1004,6 +1701,72 @@
           {
             "id": "frontier-tech-8",
             "body": "If I needed help bathing, I would prefer a robot to a stranger."
+          }
+        ]
+      },
+      {
+        "id": "engineered-viruses",
+        "name": "Engineered viruses",
+        "description": "Biotechnology, biological weapons, DNA, laboratories, and research that could go wrong",
+        "questions": [
+          {
+            "id": "engineered-viruses-1",
+            "body": "Companies that sell DNA should check what each customer plans to do with it."
+          },
+          {
+            "id": "engineered-viruses-2",
+            "body": "Research on dangerous viruses needs much stricter control, in every country."
+          },
+          {
+            "id": "engineered-viruses-3",
+            "body": "Labs that handle deadly germs should have to make every accident public."
+          },
+          {
+            "id": "engineered-viruses-4",
+            "body": "Inspectors should be able to check any country for biological weapons."
+          },
+          {
+            "id": "engineered-viruses-5",
+            "body": "Scientists should never be allowed to make a virus more dangerous."
+          },
+          {
+            "id": "engineered-viruses-6",
+            "body": "Fears of a pandemic that starts in a lab are exaggerated."
+          }
+        ]
+      },
+      {
+        "id": "fragile-systems",
+        "name": "When systems fail",
+        "description": "Hackers, cyberattacks, blackouts, cash, supply chains, emergencies, and being prepared",
+        "questions": [
+          {
+            "id": "fragile-systems-1",
+            "body": "Protecting hospitals and water from hackers should be a top priority."
+          },
+          {
+            "id": "fragile-systems-2",
+            "body": "Hospitals, stores and banks should be able to keep going without the internet."
+          },
+          {
+            "id": "fragile-systems-3",
+            "body": "Countries should promise never to hack each other’s power and water."
+          },
+          {
+            "id": "fragile-systems-4",
+            "body": "A company that gets hacked should have to say so right away."
+          },
+          {
+            "id": "fragile-systems-5",
+            "body": "Every store should have to accept cash."
+          },
+          {
+            "id": "fragile-systems-6",
+            "body": "A country should make its own food and medicine, even when buying them is cheaper."
+          },
+          {
+            "id": "fragile-systems-7",
+            "body": "Every home should have enough food and water to last a few days."
           }
         ]
       }
@@ -1050,6 +1813,26 @@
           {
             "id": "healthcare-8",
             "body": "A doctor should tell you the whole truth, however frightening it is."
+          },
+          {
+            "id": "healthcare-9",
+            "body": "Nobody should go without a medicine they need because of its price."
+          },
+          {
+            "id": "healthcare-10",
+            "body": "More money should go into keeping people from getting sick in the first place."
+          },
+          {
+            "id": "healthcare-11",
+            "body": "Rich countries should stop hiring doctors away from poor ones."
+          },
+          {
+            "id": "healthcare-12",
+            "body": "Private hospitals make life easier for the public ones."
+          },
+          {
+            "id": "healthcare-13",
+            "body": "Patents keep medicines from people more than they help invent new ones."
           }
         ]
       },
@@ -1089,13 +1872,57 @@
           {
             "id": "mental-health-8",
             "body": "I would tell my boss if I were struggling with my mental health."
+          },
+          {
+            "id": "mental-health-9",
+            "body": "Mental health should be taken as seriously as physical health."
+          },
+          {
+            "id": "mental-health-10",
+            "body": "Nobody in a mental health crisis should have to wait months for help."
+          },
+          {
+            "id": "mental-health-11",
+            "body": "Schools should teach children how to handle their emotions."
+          },
+          {
+            "id": "mental-health-12",
+            "body": "People should be able to get help long before they reach a breaking point."
+          },
+          {
+            "id": "mental-health-13",
+            "body": "Talking with someone who has been through the same thing should be part of mental health care."
+          },
+          {
+            "id": "mental-health-14",
+            "body": "Employers should answer for working conditions that make people sick."
+          },
+          {
+            "id": "mental-health-15",
+            "body": "Mental illness seems to be on the rise mostly because we notice it more."
+          },
+          {
+            "id": "mental-health-16",
+            "body": "Poverty and insecurity cause more mental illness than anything inside our heads."
+          },
+          {
+            "id": "mental-health-17",
+            "body": "Too many people are given pills when they need time, talk and company."
+          },
+          {
+            "id": "mental-health-18",
+            "body": "Calling ordinary sadness or stress a “disorder” can do harm."
+          },
+          {
+            "id": "mental-health-19",
+            "body": "Smartphones are the main reason teenagers’ mental health has gotten worse."
           }
         ]
       },
       {
         "id": "drugs-alcohol",
         "name": "Drugs and alcohol",
-        "description": "Beer, tobacco, cannabis or weed, addiction, drunk driving, and what the rules should be",
+        "description": "Beer, tobacco, cannabis or weed, opioids, gambling, addiction, drunk driving, and what the rules should be",
         "questions": [
           {
             "id": "drugs-alcohol-1",
@@ -1128,13 +1955,45 @@
           {
             "id": "drugs-alcohol-8",
             "body": "Taking the car keys from a friend who has been drinking is worth the argument."
+          },
+          {
+            "id": "drugs-alcohol-9",
+            "body": "Anyone with an addiction who asks for treatment should get it quickly."
+          },
+          {
+            "id": "drugs-alcohol-10",
+            "body": "There should be strict limits on ads for gambling."
+          },
+          {
+            "id": "drugs-alcohol-11",
+            "body": "Naloxone, the medicine that reverses an opioid overdose, should be easy to get."
+          },
+          {
+            "id": "drugs-alcohol-12",
+            "body": "Addiction often grows out of a deeper pain that needs healing too."
+          },
+          {
+            "id": "drugs-alcohol-13",
+            "body": "Having a small amount of any drug for yourself should not be a crime."
+          },
+          {
+            "id": "drugs-alcohol-14",
+            "body": "There should be more places where people can take drugs under medical supervision."
+          },
+          {
+            "id": "drugs-alcohol-15",
+            "body": "The war on drugs has failed."
+          },
+          {
+            "id": "drugs-alcohol-16",
+            "body": "Alcohol should be taxed more because of the harm it does."
           }
         ]
       },
       {
         "id": "aging",
         "name": "Aging and end of life",
-        "description": "Getting old, elderly care, retirement, death, euthanasia, funerals and other goodbyes",
+        "description": "Getting old, retirement, death, euthanasia, funerals and other goodbyes",
         "questions": [
           {
             "id": "aging-1",
@@ -1171,9 +2030,48 @@
         ]
       },
       {
+        "id": "care",
+        "name": "Care",
+        "description": "Caregivers, nursing homes, elderly and sick relatives: who looks after whom, and who pays for it",
+        "questions": [
+          {
+            "id": "care-1",
+            "body": "Looking after people is skilled work and should be paid that way."
+          },
+          {
+            "id": "care-2",
+            "body": "Anyone who cares for a sick relative at home deserves financial support."
+          },
+          {
+            "id": "care-3",
+            "body": "Nobody should have to sell their home to pay for care in old age."
+          },
+          {
+            "id": "care-4",
+            "body": "Older people should be able to stay in their own home for as long as possible."
+          },
+          {
+            "id": "care-5",
+            "body": "Men should do as much of the caring at home as women do."
+          },
+          {
+            "id": "care-6",
+            "body": "Care for older people should be free, paid for by taxes."
+          },
+          {
+            "id": "care-7",
+            "body": "We need more workers from other countries to care for our older people."
+          },
+          {
+            "id": "care-8",
+            "body": "Looking after aging parents is a job for their children, not for the government."
+          }
+        ]
+      },
+      {
         "id": "healthy-living",
         "name": "Healthy living",
-        "description": "Food, diets, weight, sleep, exercise, and the habits that keep us well",
+        "description": "Diets, weight, sleep, exercise, and the habits that keep us well",
         "questions": [
           {
             "id": "healthy-living-1",
@@ -1206,6 +2104,131 @@
           {
             "id": "healthy-living-8",
             "body": "For a bad cold, I trust home remedies more than medicine from a pharmacy."
+          }
+        ]
+      },
+      {
+        "id": "food-health",
+        "name": "Food and health",
+        "description": "Junk food, sugar, ultra-processed food, obesity, weight-loss drugs, school lunches and labels",
+        "questions": [
+          {
+            "id": "food-health-1",
+            "body": "Healthy food should cost less than junk food."
+          },
+          {
+            "id": "food-health-2",
+            "body": "Companies should not be allowed to advertise junk food to children."
+          },
+          {
+            "id": "food-health-3",
+            "body": "The front of every food package should show how healthy it is."
+          },
+          {
+            "id": "food-health-4",
+            "body": "Every child should get a free, healthy lunch at school."
+          },
+          {
+            "id": "food-health-5",
+            "body": "Food companies have too much say in the rules about food."
+          },
+          {
+            "id": "food-health-6",
+            "body": "When people are overweight, the food around them is more to blame than they are."
+          },
+          {
+            "id": "food-health-7",
+            "body": "Ultra-processed food should carry warning labels, just like cigarettes."
+          },
+          {
+            "id": "food-health-8",
+            "body": "There should be an extra tax on soda and junk food."
+          },
+          {
+            "id": "food-health-9",
+            "body": "Weight-loss drugs should be free for anyone who needs them."
+          },
+          {
+            "id": "food-health-10",
+            "body": "What I eat is my own business, not the government’s."
+          },
+          {
+            "id": "food-health-11",
+            "body": "Weight-loss drugs are a way to avoid fixing what is wrong with our food."
+          }
+        ]
+      },
+      {
+        "id": "pandemics",
+        "name": "Pandemics",
+        "description": "COVID, outbreaks, viruses, vaccines, lockdowns, and getting ready for the next one",
+        "questions": [
+          {
+            "id": "pandemics-1",
+            "body": "A country that finds a new disease should warn the world right away."
+          },
+          {
+            "id": "pandemics-2",
+            "body": "In a pandemic, poor countries should get vaccines as soon as rich ones do."
+          },
+          {
+            "id": "pandemics-3",
+            "body": "Every country needs a way to spot new diseases early."
+          },
+          {
+            "id": "pandemics-4",
+            "body": "Governments should be open about the mistakes they made during COVID."
+          },
+          {
+            "id": "pandemics-5",
+            "body": "The World Health Organization should have more power during a pandemic."
+          },
+          {
+            "id": "pandemics-6",
+            "body": "The COVID lockdowns did more harm than good."
+          },
+          {
+            "id": "pandemics-7",
+            "body": "In a pandemic, drug companies should give up the patents on their vaccines."
+          },
+          {
+            "id": "pandemics-8",
+            "body": "It is fair to require a vaccine for some jobs, such as nursing."
+          }
+        ]
+      },
+      {
+        "id": "antibiotics",
+        "name": "Antibiotics",
+        "description": "Infections, bacteria, resistant germs, and how to keep these medicines working",
+        "questions": [
+          {
+            "id": "antibiotics-1",
+            "body": "Farm animals should not be given antibiotics just to make them grow faster."
+          },
+          {
+            "id": "antibiotics-2",
+            "body": "A doctor should test what infection you have before giving you antibiotics."
+          },
+          {
+            "id": "antibiotics-3",
+            "body": "Taxes should help pay for the search for new antibiotics."
+          },
+          {
+            "id": "antibiotics-4",
+            "body": "Clean water and toilets are among the best weapons against drug-resistant germs."
+          },
+          {
+            "id": "antibiotics-5",
+            "body": "People should learn not to ask for antibiotics when they have a cold or the flu."
+          },
+          {
+            "id": "antibiotics-6",
+            "body": "Nobody, anywhere in the world, should get antibiotics without a prescription."
+          },
+          {
+            "id": "antibiotics-7",
+            "body": "Meat from animals that were given antibiotics should carry a warning label."
           }
         ]
       }
@@ -1369,6 +2392,10 @@
           {
             "id": "childhood-8",
             "body": "Given the chance, I would live my childhood all over again."
+          },
+          {
+            "id": "childhood-9",
+            "body": "Every child should grow up with plenty of time in nature."
           }
         ]
       },
@@ -1421,7 +2448,7 @@
       {
         "id": "war-peace",
         "name": "War and peace",
-        "description": "Military service, soldiers, nuclear weapons, and what it takes to keep the peace",
+        "description": "Military service, soldiers, armies, and what it takes to keep the peace",
         "questions": [
           {
             "id": "war-peace-1",
@@ -1454,6 +2481,123 @@
           {
             "id": "war-peace-8",
             "body": "One day, humans will stop going to war."
+          }
+        ]
+      },
+      {
+        "id": "rules-of-war",
+        "name": "Rules of war",
+        "description": "Civilians, war crimes, hospitals, weapons sales, peace talks, and what is never allowed",
+        "questions": [
+          {
+            "id": "rules-of-war-1",
+            "body": "Attacking civilians on purpose is always wrong, even in war."
+          },
+          {
+            "id": "rules-of-war-2",
+            "body": "Cutting off people’s food should never be used as a weapon."
+          },
+          {
+            "id": "rules-of-war-3",
+            "body": "Hospitals and schools must never be attacked, no matter what."
+          },
+          {
+            "id": "rules-of-war-4",
+            "body": "Every war crime should be punished, whoever committed it."
+          },
+          {
+            "id": "rules-of-war-5",
+            "body": "Food and medicine should always be let through to people caught in a war."
+          },
+          {
+            "id": "rules-of-war-6",
+            "body": "Peace talks should include women and ordinary citizens, not just leaders."
+          },
+          {
+            "id": "rules-of-war-7",
+            "body": "No country should sell weapons to a government accused of war crimes."
+          },
+          {
+            "id": "rules-of-war-8",
+            "body": "International law only seems to apply to some countries."
+          }
+        ]
+      },
+      {
+        "id": "nuclear-weapons",
+        "name": "Nuclear weapons",
+        "description": "Atomic bombs, missiles, arms control, and whether they make us safer",
+        "questions": [
+          {
+            "id": "nuclear-weapons-1",
+            "body": "Nobody can win a nuclear war."
+          },
+          {
+            "id": "nuclear-weapons-2",
+            "body": "Even bitter rivals should keep talking about limits on nuclear weapons."
+          },
+          {
+            "id": "nuclear-weapons-3",
+            "body": "No single person should have the power to launch nuclear weapons."
+          },
+          {
+            "id": "nuclear-weapons-4",
+            "body": "Nuclear weapons should never be kept ready to fire within minutes."
+          },
+          {
+            "id": "nuclear-weapons-5",
+            "body": "Nuclear weapons should be banned in every country."
+          },
+          {
+            "id": "nuclear-weapons-6",
+            "body": "Nuclear weapons have kept the big powers from going to war with each other."
+          },
+          {
+            "id": "nuclear-weapons-7",
+            "body": "My country should be protected by nuclear weapons, its own or an ally’s."
+          },
+          {
+            "id": "nuclear-weapons-8",
+            "body": "Systems that shoot down missiles make the world safer."
+          }
+        ]
+      },
+      {
+        "id": "rival-powers",
+        "name": "Rival powers",
+        "description": "Superpowers, military spending, defense, alliances like NATO, trade, and the arms race",
+        "questions": [
+          {
+            "id": "rival-powers-1",
+            "body": "War in space and online needs rules too, just like war on land."
+          },
+          {
+            "id": "rival-powers-2",
+            "body": "A big country has no right to push a small neighbor around."
+          },
+          {
+            "id": "rival-powers-3",
+            "body": "An arms race makes everyone poorer and nobody safer."
+          },
+          {
+            "id": "rival-powers-4",
+            "body": "My country should spend more on its military."
+          },
+          {
+            "id": "rival-powers-5",
+            "body": "Military alliances help keep the peace."
+          },
+          {
+            "id": "rival-powers-6",
+            "body": "Money for new weapons should go to schools, hospitals and the climate instead."
+          },
+          {
+            "id": "rival-powers-7",
+            "body": "Countries that trade a lot with each other are less likely to go to war."
+          },
+          {
+            "id": "rival-powers-8",
+            "body": "The world is safer with several strong powers than with a single superpower."
           }
         ]
       },
@@ -1493,13 +2637,53 @@
           {
             "id": "migration-8",
             "body": "I could happily spend my whole life in the place where I grew up."
+          },
+          {
+            "id": "migration-9",
+            "body": "People who ask for asylum should get a quick and fair answer."
+          },
+          {
+            "id": "migration-10",
+            "body": "Countries that take in the most refugees should get more help from the rest."
+          },
+          {
+            "id": "migration-11",
+            "body": "A country should help newcomers learn the language and find work."
+          },
+          {
+            "id": "migration-12",
+            "body": "Stopping the gangs that smuggle people should be a top priority."
+          },
+          {
+            "id": "migration-13",
+            "body": "Towns that take in many newcomers should get extra money for homes and schools."
+          },
+          {
+            "id": "migration-14",
+            "body": "My country should take in more refugees."
+          },
+          {
+            "id": "migration-15",
+            "body": "Too many people are moving to my country."
+          },
+          {
+            "id": "migration-16",
+            "body": "Immigration brings a country more benefits than costs."
+          },
+          {
+            "id": "migration-17",
+            "body": "People driven from their homes by climate change should count as refugees."
+          },
+          {
+            "id": "migration-18",
+            "body": "People should have to ask for asylum before they arrive, not after."
           }
         ]
       },
       {
         "id": "global-fairness",
         "name": "Global fairness",
-        "description": "Rich and poor countries, foreign aid, trade, debt, hunger, and what counts as a fair deal",
+        "description": "Rich and poor countries, trade, debt, colonies, climate money, and what counts as a fair deal",
         "questions": [
           {
             "id": "global-fairness-1",
@@ -1532,6 +2716,96 @@
           {
             "id": "global-fairness-8",
             "body": "I would give up a tenth of my income if it ended world hunger for good."
+          },
+          {
+            "id": "global-fairness-9",
+            "body": "No country should have to spend more on its debts than on its schools and hospitals."
+          },
+          {
+            "id": "global-fairness-10",
+            "body": "A country hit by a terrible storm or flood should get a break from paying its debts."
+          },
+          {
+            "id": "global-fairness-11",
+            "body": "Poor countries should have more say in how the World Bank is run."
+          },
+          {
+            "id": "global-fairness-12",
+            "body": "Rich countries should pay poor ones all the climate money they have promised."
+          },
+          {
+            "id": "global-fairness-13",
+            "body": "Private investors should pay for most climate projects in poor countries."
+          }
+        ]
+      },
+      {
+        "id": "hunger-poverty",
+        "name": "Hunger and poverty",
+        "description": "Famine, food prices, farmers, extreme poverty, and how to end it",
+        "questions": [
+          {
+            "id": "hunger-poverty-1",
+            "body": "In a world this rich, no child should go hungry."
+          },
+          {
+            "id": "hunger-poverty-2",
+            "body": "Extreme poverty could be ended within a single generation."
+          },
+          {
+            "id": "hunger-poverty-3",
+            "body": "Small farmers in poor countries deserve a fair chance to own land and sell their crops."
+          },
+          {
+            "id": "hunger-poverty-4",
+            "body": "The best way to help very poor people is often to simply give them cash."
+          },
+          {
+            "id": "hunger-poverty-5",
+            "body": "Trade and growth do more to end poverty than aid does."
+          },
+          {
+            "id": "hunger-poverty-6",
+            "body": "Poor countries stay poor mainly because the world’s rules are unfair."
+          },
+          {
+            "id": "hunger-poverty-7",
+            "body": "Nobody should be allowed to bet on the price of food."
+          }
+        ]
+      },
+      {
+        "id": "foreign-aid",
+        "name": "Foreign aid",
+        "description": "Money, food and medicine for other countries: how much to give, and what it does",
+        "questions": [
+          {
+            "id": "foreign-aid-1",
+            "body": "Aid that saves lives should be the last thing a rich country cuts."
+          },
+          {
+            "id": "foreign-aid-2",
+            "body": "Everyone should be able to see what foreign aid really achieves."
+          },
+          {
+            "id": "foreign-aid-3",
+            "body": "Good aid helps a country stand on its own feet."
+          },
+          {
+            "id": "foreign-aid-4",
+            "body": "If a country wants to give less aid, it should cut it slowly, not overnight."
+          },
+          {
+            "id": "foreign-aid-5",
+            "body": "My country should give more aid to poorer countries."
+          },
+          {
+            "id": "foreign-aid-6",
+            "body": "Foreign aid often ends up helping corrupt governments."
+          },
+          {
+            "id": "foreign-aid-7",
+            "body": "When my country gives aid, it should get something out of it too."
           }
         ]
       },
@@ -1571,6 +2845,10 @@
           {
             "id": "cooperation-8",
             "body": "I would vote for a leader who put the whole world before my own country."
+          },
+          {
+            "id": "cooperation-9",
+            "body": "No single country should be able to block a decision of the United Nations."
           }
         ]
       },
@@ -1610,6 +2888,204 @@
           {
             "id": "space-8",
             "body": "Thinking about how huge the universe is makes me feel calm."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "society",
+    "name": "A changing society",
+    "description": "Women and men, young and old, newcomers and natives: how we live together as the world changes",
+    "topics": [
+      {
+        "id": "women-men",
+        "name": "Women and men",
+        "description": "Gender equality, women’s rights, equal pay, safety, abortion, and sharing power",
+        "questions": [
+          {
+            "id": "women-men-1",
+            "body": "Violence against women should be treated as a national emergency."
+          },
+          {
+            "id": "women-men-2",
+            "body": "A woman and a man who do the same job should get the same pay."
+          },
+          {
+            "id": "women-men-3",
+            "body": "Every girl in the world should be able to finish school."
+          },
+          {
+            "id": "women-men-4",
+            "body": "A woman should be able to walk home alone at night without fear."
+          },
+          {
+            "id": "women-men-5",
+            "body": "Abortion should be legal and easy to get."
+          },
+          {
+            "id": "women-men-6",
+            "body": "Big companies should be required to have women among their top leaders."
+          },
+          {
+            "id": "women-men-7",
+            "body": "Men earn more than women mostly because of the choices people make."
+          }
+        ]
+      },
+      {
+        "id": "boys-men",
+        "name": "Boys and men",
+        "description": "Masculinity, feminism, role models, boys at school, and growing up male",
+        "questions": [
+          {
+            "id": "boys-men-1",
+            "body": "Helping boys and men takes nothing away from girls and women."
+          },
+          {
+            "id": "boys-men-2",
+            "body": "Boys need more male teachers and role models."
+          },
+          {
+            "id": "boys-men-3",
+            "body": "A man should be able to ask for help without feeling weak."
+          },
+          {
+            "id": "boys-men-4",
+            "body": "We should encourage more men to become nurses and teachers."
+          },
+          {
+            "id": "boys-men-5",
+            "body": "Online stars who teach boys to look down on women do real harm."
+          },
+          {
+            "id": "boys-men-6",
+            "body": "Boys should start school a year later than girls."
+          },
+          {
+            "id": "boys-men-7",
+            "body": "Feminism has gone too far."
+          },
+          {
+            "id": "boys-men-8",
+            "body": "Society now treats masculinity itself as a problem."
+          },
+          {
+            "id": "boys-men-9",
+            "body": "Women still have it harder, so that is where the focus should stay."
+          }
+        ]
+      },
+      {
+        "id": "birth-rates",
+        "name": "Having children",
+        "description": "Birth rates, babies, child care, population, and the choice to have kids or not",
+        "questions": [
+          {
+            "id": "birth-rates-1",
+            "body": "Nobody who wants children should have to go without because of money."
+          },
+          {
+            "id": "birth-rates-2",
+            "body": "Every family should be able to afford child care."
+          },
+          {
+            "id": "birth-rates-3",
+            "body": "Having a baby should never hurt a person’s career."
+          },
+          {
+            "id": "birth-rates-4",
+            "body": "Choosing not to have children is as good a choice as having them."
+          },
+          {
+            "id": "birth-rates-5",
+            "body": "People having fewer babies is a serious threat to society."
+          },
+          {
+            "id": "birth-rates-6",
+            "body": "The planet would be better off with fewer people."
+          },
+          {
+            "id": "birth-rates-7",
+            "body": "Governments should pay people to have more children."
+          },
+          {
+            "id": "birth-rates-8",
+            "body": "A country with too few young people should welcome more immigrants."
+          }
+        ]
+      },
+      {
+        "id": "young-people",
+        "name": "Young people",
+        "description": "Generations, youth, jobs, homes, and who decides about the future",
+        "questions": [
+          {
+            "id": "young-people-1",
+            "body": "Young people should have a real say in decisions about their future."
+          },
+          {
+            "id": "young-people-2",
+            "body": "You should be able to get a good job without a college degree."
+          },
+          {
+            "id": "young-people-3",
+            "body": "Young people should be able to afford to live where they grew up."
+          },
+          {
+            "id": "young-people-4",
+            "body": "Feeling anxious about climate change is perfectly reasonable."
+          },
+          {
+            "id": "young-people-5",
+            "body": "Today’s young people will end up worse off than their parents."
+          },
+          {
+            "id": "young-people-6",
+            "body": "Older generations have taken more than their fair share."
+          },
+          {
+            "id": "young-people-7",
+            "body": "Young people today have more opportunities than any generation before them."
+          },
+          {
+            "id": "young-people-8",
+            "body": "Every young person should spend a year serving their country or community."
+          }
+        ]
+      },
+      {
+        "id": "identity",
+        "name": "Identity and belonging",
+        "description": "Race, racism, religion, nation, patriotism, diversity and discrimination",
+        "questions": [
+          {
+            "id": "identity-1",
+            "body": "Nobody should be treated worse because of their race or religion."
+          },
+          {
+            "id": "identity-2",
+            "body": "People from different backgrounds should mix more in daily life."
+          },
+          {
+            "id": "identity-3",
+            "body": "A diverse country needs a few values that everyone shares."
+          },
+          {
+            "id": "identity-4",
+            "body": "Being proud of your country is a good thing."
+          },
+          {
+            "id": "identity-5",
+            "body": "Discrimination is built into the way our society works."
+          },
+          {
+            "id": "identity-6",
+            "body": "Politics based on race or gender divides people more than it helps them."
+          },
+          {
+            "id": "identity-7",
+            "body": "Countries should apologize for wrongs of the past, such as slavery."
           }
         ]
       }
@@ -1695,6 +3171,46 @@
           {
             "id": "loneliness-8",
             "body": "A pet can keep you company just as well as a person can."
+          },
+          {
+            "id": "loneliness-9",
+            "body": "Loneliness is a public health problem, not just a private feeling."
+          },
+          {
+            "id": "loneliness-10",
+            "body": "Every town needs places where people can meet without having to buy anything."
+          },
+          {
+            "id": "loneliness-11",
+            "body": "Closing libraries and community centers makes people lonelier."
+          },
+          {
+            "id": "loneliness-12",
+            "body": "Doctors should be able to prescribe a choir or a gardening club for loneliness."
+          },
+          {
+            "id": "loneliness-13",
+            "body": "Neighborhoods should be designed so that people keep bumping into each other."
+          },
+          {
+            "id": "loneliness-14",
+            "body": "Every older person who lives alone deserves regular company."
+          },
+          {
+            "id": "loneliness-15",
+            "body": "Every government should have a minister for loneliness."
+          },
+          {
+            "id": "loneliness-16",
+            "body": "People are lonely today because our culture puts the individual first."
+          },
+          {
+            "id": "loneliness-17",
+            "body": "Working from home has made people lonelier."
+          },
+          {
+            "id": "loneliness-18",
+            "body": "Loneliness has more to do with how we build cities than with how people behave."
           }
         ]
       },
@@ -1734,6 +3250,14 @@
           {
             "id": "faith-8",
             "body": "Praying is good for you even if no one is listening."
+          },
+          {
+            "id": "faith-9",
+            "body": "It is a hopeful sign when young people turn back to religion."
+          },
+          {
+            "id": "faith-10",
+            "body": "Therapy and mindfulness have taken the place that faith and community once had."
           }
         ]
       },
@@ -1773,6 +3297,34 @@
           {
             "id": "bridging-divides-8",
             "body": "Friends change our minds more often than facts do."
+          },
+          {
+            "id": "bridging-divides-9",
+            "body": "People agree on far more than politics and the news would have you think."
+          },
+          {
+            "id": "bridging-divides-10",
+            "body": "Politicians who treat their opponents as enemies make a country worse."
+          },
+          {
+            "id": "bridging-divides-11",
+            "body": "I can deeply respect someone and still disagree with them."
+          },
+          {
+            "id": "bridging-divides-12",
+            "body": "We should all spend more time with people who think differently."
+          },
+          {
+            "id": "bridging-divides-13",
+            "body": "The other side in politics has become more extreme than my side."
+          },
+          {
+            "id": "bridging-divides-14",
+            "body": "“Be civil” is often just a way to silence people with real complaints."
+          },
+          {
+            "id": "bridging-divides-15",
+            "body": "Inequality divides people more than social media does."
           }
         ]
       },
@@ -1812,6 +3364,14 @@
           {
             "id": "culture-8",
             "body": "Everyone should have a special ceremony to mark becoming an adult."
+          },
+          {
+            "id": "culture-9",
+            "body": "Rituals like weddings and funerals help people through big changes."
+          },
+          {
+            "id": "culture-10",
+            "body": "A ritual does not have to be religious to bring people together."
           }
         ]
       }
@@ -2138,6 +3698,26 @@
           {
             "id": "purpose-8",
             "body": "Raising a child is the most meaningful thing most people will ever do."
+          },
+          {
+            "id": "purpose-9",
+            "body": "People need a sense of purpose as much as they need an income."
+          },
+          {
+            "id": "purpose-10",
+            "body": "Every young person should get the chance to do work that clearly helps others."
+          },
+          {
+            "id": "purpose-11",
+            "body": "It should be easy for anyone to start volunteering."
+          },
+          {
+            "id": "purpose-12",
+            "body": "Buying more things will never make a life feel meaningful."
+          },
+          {
+            "id": "purpose-13",
+            "body": "Each of us has to find our own meaning in life; society cannot hand it to us."
           }
         ]
       },
@@ -2216,6 +3796,324 @@
           {
             "id": "future-generations-8",
             "body": "I would rather be born a hundred years from now than today."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "big-picture",
+    "name": "The big picture",
+    "description": "The patterns behind many of today’s problems, and what gives us hope",
+    "topics": [
+      {
+        "id": "metacrisis",
+        "name": "One big crisis?",
+        "description": "The “metacrisis”: whether the world’s problems hang together, and where they are taking us",
+        "questions": [
+          {
+            "id": "metacrisis-1",
+            "body": "The world’s big problems are connected and have to be solved together."
+          },
+          {
+            "id": "metacrisis-2",
+            "body": "We keep treating the symptoms of our problems instead of the causes."
+          },
+          {
+            "id": "metacrisis-3",
+            "body": "Giving up hope is as dangerous as denying there is a problem."
+          },
+          {
+            "id": "metacrisis-4",
+            "body": "What you do in your own town matters, even for global problems."
+          },
+          {
+            "id": "metacrisis-5",
+            "body": "Most of the world’s crises grow from the same few roots."
+          },
+          {
+            "id": "metacrisis-6",
+            "body": "Talking about one big crisis behind all the others helps nobody."
+          },
+          {
+            "id": "metacrisis-7",
+            "body": "Humanity is heading for some kind of collapse."
+          },
+          {
+            "id": "metacrisis-8",
+            "body": "By most measures, human life keeps getting better."
+          },
+          {
+            "id": "metacrisis-9",
+            "body": "The system we have can be fixed; it does not need to be replaced."
+          },
+          {
+            "id": "metacrisis-10",
+            "body": "We are living at a turning point that could lead to something much better."
+          }
+        ]
+      },
+      {
+        "id": "races-to-the-bottom",
+        "name": "Races to the bottom",
+        "description": "Competition, cooperation, and the trap where whoever holds back loses out",
+        "questions": [
+          {
+            "id": "races-to-the-bottom-1",
+            "body": "Many problems stay unsolved because nobody wants to go first."
+          },
+          {
+            "id": "races-to-the-bottom-2",
+            "body": "Doing the right thing is easier when the same rules bind everyone."
+          },
+          {
+            "id": "races-to-the-bottom-3",
+            "body": "Countries should agree on basic standards, so that none can win by cutting corners."
+          },
+          {
+            "id": "races-to-the-bottom-4",
+            "body": "Helping each other comes more naturally to people than competing does."
+          },
+          {
+            "id": "races-to-the-bottom-5",
+            "body": "Competition does more good than harm."
+          },
+          {
+            "id": "races-to-the-bottom-6",
+            "body": "Global problems need decisions that every country has to follow."
+          },
+          {
+            "id": "races-to-the-bottom-7",
+            "body": "The world’s problems come more from bad systems than from bad people."
+          }
+        ]
+      },
+      {
+        "id": "short-term",
+        "name": "Short-term thinking",
+        "description": "Quick profits, the next election, and planning for the long run",
+        "questions": [
+          {
+            "id": "short-term-1",
+            "body": "Before any big decision, we should ask what it will do in fifty years."
+          },
+          {
+            "id": "short-term-2",
+            "body": "Thinking only about the next few years is one of our biggest mistakes."
+          },
+          {
+            "id": "short-term-3",
+            "body": "Companies should be rewarded for what they build over decades, not for quick profits."
+          },
+          {
+            "id": "short-term-4",
+            "body": "Politicians will never look further ahead than the next election."
+          },
+          {
+            "id": "short-term-5",
+            "body": "Planning far ahead is pointless because nobody knows the future."
+          }
+        ]
+      },
+      {
+        "id": "hidden-costs",
+        "name": "Costs that nobody pays",
+        "description": "Profit, subsidies, oil companies, and damage that never shows up in the price",
+        "questions": [
+          {
+            "id": "hidden-costs-1",
+            "body": "Things that harm our health or nature should cost more."
+          },
+          {
+            "id": "hidden-costs-2",
+            "body": "Companies should report what they do to people and nature, not just their profits."
+          },
+          {
+            "id": "hidden-costs-3",
+            "body": "Tax money should never go to things that harm nature."
+          },
+          {
+            "id": "hidden-costs-4",
+            "body": "Companies owe something to society, not just to their owners."
+          },
+          {
+            "id": "hidden-costs-5",
+            "body": "The hunt for profit is the main reason nature is being destroyed."
+          },
+          {
+            "id": "hidden-costs-6",
+            "body": "Business can lead the way in solving the world’s problems."
+          },
+          {
+            "id": "hidden-costs-7",
+            "body": "The heads of oil companies should be taken to court for climate damage."
+          }
+        ]
+      },
+      {
+        "id": "concentrated-power",
+        "name": "Concentrated power",
+        "description": "Too much power in too few hands: strong leaders, the rich, monopolies and shared ownership",
+        "questions": [
+          {
+            "id": "concentrated-power-1",
+            "body": "Too much power is dangerous, even in the hands of good people."
+          },
+          {
+            "id": "concentrated-power-2",
+            "body": "Decisions should be made as close as possible to the people they affect."
+          },
+          {
+            "id": "concentrated-power-3",
+            "body": "The most powerful people should have to follow the same laws as everyone else."
+          },
+          {
+            "id": "concentrated-power-4",
+            "body": "The rich and powerful are the main thing that keeps us from solving our problems."
+          },
+          {
+            "id": "concentrated-power-5",
+            "body": "In a crisis, a country needs one strong leader who can act fast."
+          },
+          {
+            "id": "concentrated-power-6",
+            "body": "More companies should be owned by their workers and customers."
+          }
+        ]
+      },
+      {
+        "id": "making-sense",
+        "name": "Making sense together",
+        "description": "Facts, experts, listening, doubt, and how millions of people can think clearly together",
+        "questions": [
+          {
+            "id": "making-sense-1",
+            "body": "We cannot solve a problem until we agree that it exists."
+          },
+          {
+            "id": "making-sense-2",
+            "body": "We need better ways for millions of people to listen to each other."
+          },
+          {
+            "id": "making-sense-3",
+            "body": "Saying “I don’t know” is a strength, not a weakness."
+          },
+          {
+            "id": "making-sense-4",
+            "body": "People work together better once they see what they already agree on."
+          },
+          {
+            "id": "making-sense-5",
+            "body": "Given good information, most people can think through a hard question."
+          },
+          {
+            "id": "making-sense-6",
+            "body": "Experts should have more say in big decisions."
+          },
+          {
+            "id": "making-sense-7",
+            "body": "People have never really agreed on what is true."
+          }
+        ]
+      },
+      {
+        "id": "disconnection",
+        "name": "Disconnection",
+        "description": "Nature, community, rest, values, spirituality, and what modern life has cut us off from",
+        "questions": [
+          {
+            "id": "disconnection-1",
+            "body": "Time in nature makes people healthier and happier."
+          },
+          {
+            "id": "disconnection-2",
+            "body": "People take better care of a place when they feel they belong there."
+          },
+          {
+            "id": "disconnection-3",
+            "body": "Modern life leaves too little time for friends, family and rest."
+          },
+          {
+            "id": "disconnection-4",
+            "body": "Indigenous peoples can teach the rest of us a lot about living with the land."
+          },
+          {
+            "id": "disconnection-5",
+            "body": "The world’s problems come from a crisis in our values."
+          },
+          {
+            "id": "disconnection-6",
+            "body": "People have to change themselves before they can change the world."
+          },
+          {
+            "id": "disconnection-7",
+            "body": "Spiritual ideas have no place in solving practical problems."
+          }
+        ]
+      },
+      {
+        "id": "tech-wisdom",
+        "name": "Technology and wisdom",
+        "description": "Inventions, progress, slowing down, and whether we are wise enough for what we can build",
+        "questions": [
+          {
+            "id": "tech-wisdom-1",
+            "body": "Just because we can build something does not mean we should."
+          },
+          {
+            "id": "tech-wisdom-2",
+            "body": "New technology should be tested for what it does to society before everyone gets it."
+          },
+          {
+            "id": "tech-wisdom-3",
+            "body": "Schools should care as much about wisdom as about being clever."
+          },
+          {
+            "id": "tech-wisdom-4",
+            "body": "In the end, technology solves more problems than it causes."
+          },
+          {
+            "id": "tech-wisdom-5",
+            "body": "Some technologies should never be developed at all."
+          },
+          {
+            "id": "tech-wisdom-6",
+            "body": "Progress should slow down so that people have time to adapt."
+          }
+        ]
+      },
+      {
+        "id": "hope",
+        "name": "What gives hope",
+        "description": "Good news, optimism, progress, and ordinary people changing things",
+        "questions": [
+          {
+            "id": "hope-1",
+            "body": "We have solved huge problems before, like the hole in the ozone layer."
+          },
+          {
+            "id": "hope-2",
+            "body": "Good examples change people faster than warnings do."
+          },
+          {
+            "id": "hope-3",
+            "body": "Ordinary people can change the world when they work together."
+          },
+          {
+            "id": "hope-4",
+            "body": "Knowing what is going right matters as much as knowing what is going wrong."
+          },
+          {
+            "id": "hope-5",
+            "body": "Too much good news makes people stop trying."
+          },
+          {
+            "id": "hope-6",
+            "body": "Most people are basically good."
+          },
+          {
+            "id": "hope-7",
+            "body": "I am optimistic about humanity’s future."
           }
         ]
       }
