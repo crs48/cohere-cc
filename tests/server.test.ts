@@ -260,7 +260,8 @@ describe("sync", () => {
     const ann = person(server.app)
     await ann.push({ [id]: 1 })
     await server.sql`update questions set status = 'hidden' where id = ${id}`
-    assert.deepEqual((await ann.sync()).removedQuestions, [id])
+    // For as long as an older transaction is still going on somewhere, others may come once more as well.
+    assert.ok((await ann.sync()).removedQuestions.includes(id))
 
     const stranger = person(server.app, null)
     const fresh = await stranger.sync()
@@ -281,7 +282,7 @@ describe("sync", () => {
     const ann = person(server.app)
     await ann.push({ [id]: 1 })
     await server.sql`delete from questions where id = ${id}`
-    assert.deepEqual((await ann.sync()).removedQuestions, [id])
+    assert.ok((await ann.sync()).removedQuestions.includes(id))
     // It may come more than once, for as long as an older transaction is still going on somewhere.
     await until(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
     assert.deepEqual((await person(server.app, null).sync()).removedQuestions, [], "newcomers never hear of it")
