@@ -4,6 +4,7 @@ import { gong } from "./gong"
 import { between, play } from "./motion"
 import { placeOf } from "./parts"
 import { begin, partOf, type Spot, sitting, sitWith, timeAt, timeOf, WIDEST } from "./sitting"
+import { isAtPlaceOf } from "./twice"
 
 /** A finger has to go this far before it is clear that it wants to pull, and not to tap. */
 const CLEAR = 8
@@ -16,7 +17,7 @@ const ALONE = 84
 /** Beyond the longest time and the shortest one it only follows reluctantly, and never further than this. */
 const GIVES = 28
 /** So long after a finger has gone, a browser may still make a click of it, in milliseconds. */
-const AFTER_PULL = 80
+const AFTER_PULL = 400
 /** How wide the circle is that is drawn larger and smaller, in pixels. The style sheet knows it as well. */
 export const DRAWN = 280
 /** How long it will be is said in the middle of the circle once there is room for it. This is where it goes there. */
@@ -64,10 +65,10 @@ function drag(event: ReactPointerEvent<HTMLElement>, { follow, letGo }: Drag): v
   const { signal } = listening
   const isOurs = (event: PointerEvent) => event.pointerId === pointerId
   let isPulled = false
-  const end = (counts: boolean, isUp: boolean) => {
+  const end = (counts: boolean, up: PointerEvent | null) => {
     listening.abort()
     if (!isPulled) return
-    swallowClick(isUp)
+    swallowClick(up)
     letGo(counts)
   }
   // A finger stays with what it came down on by itself.
@@ -80,7 +81,7 @@ function drag(event: ReactPointerEvent<HTMLElement>, { follow, letGo }: Drag): v
       if (!isOurs(event)) return
       // The mouse has been let go of where this page could not see it.
       if (pointerType === "mouse" && event.buttons === 0) {
-        end(false, true)
+        end(false, event)
         return
       }
       if (!isPulled && Math.hypot(event.clientX - clientX, event.clientY - clientY) < CLEAR) return
@@ -89,37 +90,39 @@ function drag(event: ReactPointerEvent<HTMLElement>, { follow, letGo }: Drag): v
     },
     { signal },
   )
-  addEventListener("pointerup", (event) => isOurs(event) && end(true, true), { signal })
-  addEventListener("pointercancel", (event) => isOurs(event) && end(false, true), { signal })
+  addEventListener("pointerup", (event) => isOurs(event) && end(true, event), { signal })
+  addEventListener("pointercancel", (event) => isOurs(event) && end(false, event), { signal })
   addEventListener(
     "keydown",
     (event) => {
       if (!isPulled || event.key !== "Escape") return
       event.preventDefault()
       event.stopImmediatePropagation()
-      end(false, false)
+      end(false, null)
     },
     { signal, capture: true },
   )
 }
 
-/** Letting go of the circle is not a tap on what happens to be there. */
-function swallowClick(isUp: boolean): void {
+/**
+ * Letting go of the circle is not a tap on what happens to be there. A tap anywhere else is one, however soon it comes:
+ * there are other fingers, and a busy phone may only get round to both of them at once.
+ */
+function swallowClick(up: PointerEvent | null): void {
   const listening = new AbortController()
-  const { signal } = listening
-  const options = { signal, capture: true }
-  const soon = () => setTimeout(() => listening.abort(), AFTER_PULL)
+  const options = { signal: listening.signal, capture: true }
+  // Whoever has pressed Esc has yet to let go.
+  if (!up) addEventListener("pointerup", (event) => (up ??= event), options)
   addEventListener(
     "click",
     (event) => {
+      listening.abort()
+      if (!up || !isAtPlaceOf(event, { x: up.clientX, y: up.clientY, at: up.timeStamp }, AFTER_PULL)) return
       event.preventDefault()
       event.stopPropagation()
-      listening.abort()
     },
     options,
   )
-  if (isUp) soon()
-  else addEventListener("pointerup", soon, options)
 }
 
 /** The circle is on its way back to its place. */

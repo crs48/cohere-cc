@@ -148,6 +148,27 @@ test("the further the circle is pulled out, the longer you sit with that questio
   await expectTime(page, "6 minutes")
 })
 
+test("whoever has let go of the circle can tap on something else at once", async ({ page }) => {
+  await page.goto("/t/modern-life")
+  const first = rows(page).first()
+  await press(sign(first))
+  // Where it will be again. Later on there is no time to look for it.
+  const { x, y, width, height } = (await inView(page, "Close").boundingBox())!
+  const at = [x + width / 2, y + height / 2] as const
+  const hasTouch = await page.evaluate(() => "ontouchstart" in window)
+  await press(inView(page, "Close"))
+  await expect(view(page)).toHaveCount(0)
+  await look(page)
+
+  const hand = await hold(sign(first).locator(".seed"))
+  await hand.to(-60, 104)
+  await hand.letGo()
+  await (hasTouch ? page.touchscreen.tap(...at) : page.mouse.click(...at))
+  await expect(view(page)).toHaveCount(0)
+  await expect(first).toHaveAttribute("data-current")
+  await expect(first).not.toHaveAttribute("data-answered")
+})
+
 test("letting go too soon changes nothing, and neither does Esc on the way", async ({ page, isMobile }) => {
   await listen(page)
   await page.goto("/t/loneliness")
