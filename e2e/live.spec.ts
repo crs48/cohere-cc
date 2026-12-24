@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test"
-import { button, idsOf, installed, question, rows, tally, test } from "./helpers.ts"
+import { type Answer, choose, idsOf, installed, question, rows, still, tally, test } from "./helpers.ts"
 
 /**
  * Two people use the live site, and every answer they give is deleted again.
@@ -21,10 +21,9 @@ test("two people use the site and leave nothing behind", async ({ page, browser 
     Promise.all(
       [...before].map(async ([id, counts]) => (await tally(id)).map((count, i) => count - counts[i]!).join(" ")),
     )
-  const answer = async (who: Page, id: string, name: "Agree" | "Pass" | "Disagree") => {
-    await button(question(who, id), name).click()
-    await expect(button(question(who, id), name)).toHaveAttribute("aria-pressed", "true")
-    await expect(who.locator("html[data-gliding]")).toHaveCount(0)
+  const answer = async (who: Page, id: string, name: Answer) => {
+    await choose(question(who, id), name)
+    await still(who)
   }
 
   try {
@@ -46,9 +45,10 @@ test("two people use the site and leave nothing behind", async ({ page, browser 
     })
 
     await test.step("somebody else's answer arrives by itself", async () => {
-      const alone = await question(page, first).innerText()
+      const count = question(page, first).locator(".meta")
+      const alone = await count.innerText()
       await answer(other, first, "Disagree")
-      await expect(question(page, first)).not.toHaveText(alone, { useInnerText: true })
+      await expect(count).not.toHaveText(alone, { useInnerText: true })
     })
 
     await test.step("after a reload the answers are still there", async () => {

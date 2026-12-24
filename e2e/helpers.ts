@@ -103,7 +103,7 @@ export async function idsOf(rows: Locator): Promise<string[]> {
   const links = rows.getByRole("heading").getByRole("link")
   return links.evaluateAll((all) => all.map((link) => link.getAttribute("href")!.split("/").pop()!))
 }
-type Answer = "Agree" | "Pass" | "Disagree"
+export type Answer = "Agree" | "Pass" | "Disagree"
 export const button = (within: Locator, name: Answer): Locator =>
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
 
