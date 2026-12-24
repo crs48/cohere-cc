@@ -14,7 +14,7 @@
     "typecheck": "tsc",
     "lint": "biome check",
     "format": "biome check --write",
-    "test": "node --test \"tests/*.test.ts\"",
+    "test": "node --test --test-concurrency=4 \"tests/*.test.ts\"",
     "e2e": "playwright test"
   },
   "dependencies": {

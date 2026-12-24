@@ -63,6 +63,18 @@ export interface TestServer {
 export async function startServer(options: Partial<AppOptions> = {}, connections = 6): Promise<TestServer> {
   const { url, drop } = await newDatabase()
   const sql = connect(url, { max: connections })
+  const end = async () => {
+    await sql.end({ timeout: 5 })
+    await drop()
+  }
+  return serve(sql, options, end).catch(async (error) => {
+    // Postgres may have no room for one more. What stays open here would keep the tests from ever ending.
+    await end()
+    throw error
+  })
+}
+
+async function serve(sql: Sql, options: Partial<AppOptions>, end: () => Promise<void>): Promise<TestServer> {
   await migrate(sql, root)
   // Tests cannot restart Postgres. Theirs is a row in a table, because a new version of the view
   // would show up at once, even in a request that still sees everything else as it was before.
@@ -87,8 +99,7 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
     async close() {
       await live.close()
       await refresher.close()
-      await sql.end({ timeout: 5 })
-      await drop()
+      await end()
     },
   }
 }
@@ -287,6 +298,14 @@ export async function countMismatches(sql: Sql): Promise<number> {
     where (s.agree, s.pass, s.disagree) is distinct from
           (coalesce(v.agree, 0), coalesce(v.pass, 0), coalesce(v.disagree, 0))`
   return row!.wrong
+}
+
+/** How many are held up by somebody else at this moment. */
+export async function heldUp(sql: Sql): Promise<number> {
+  const [row] = await sql<{ count: number }[]>`
+    select count(*)::int as count from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'`
+  return row!.count
 }
 
 export async function until(check: () => boolean | Promise<boolean>, what: string, ms = 5_000): Promise<void> {
