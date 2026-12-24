@@ -37,7 +37,7 @@ export function Profile({ did }: { did: string }) {
 
 function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
   const { state, profile } = useProfile(did)
-  const { caughtUp } = useConnection()
+  const { caughtUp, online } = useConnection()
   // On a first visit, what somebody thinks can be here before the questions are, and before your own answers. The page
   // is put together only once, so it has to wait for them.
   const isComplete = caughtUp || store.questions.size > 0
@@ -49,10 +49,17 @@ function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
       </Nowhere>
     )
   }
-  if (!profile && state !== "loading") {
+  if (!profile && state === "limit") {
     return (
-      <Nowhere title={state === "limit" ? "That’s a lot of people in a short time" : "Can’t reach Cohere"}>
-        {state === "limit" ? "Take a break, and look at them later." : "This will load once you’re back online."}
+      <Nowhere isLate title="That’s a lot of people in a short time">
+        Take a break, and look at them later.
+      </Nowhere>
+    )
+  }
+  if (!profile && state === "offline") {
+    return (
+      <Nowhere isLate title={online ? "This is taking a while" : "Can’t reach Cohere"}>
+        {online ? "It will show up here by itself." : "This will load once you’re back online."}
       </Nowhere>
     )
   }

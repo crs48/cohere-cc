@@ -94,11 +94,23 @@ const refuse = (page: Page, path: string, status: number, times = Number.POSITIV
     ({ path, status, times }) => {
       const { fetch } = window
       let left = times
+      Object.assign(window, {
+        relent: () => {
+          left = 0
+        },
+      })
       window.fetch = async (to, init) =>
         String(to).startsWith(path) && left-- > 0 ? new Response(null, { status }) : fetch(to, init)
     },
     { path, status, times },
   )
+
+/** It has come round, and the page tries again at once. */
+const relent = (page: Page) =>
+  page.evaluate(() => {
+    ;(window as unknown as { relent: () => void }).relent()
+    dispatchEvent(new Event("online"))
+  })
 
 test("whoever signs in is back where they were, and what they tapped before that counts", async ({ page, bluesky }) => {
   const [ann, bob] = [newcomer(), newcomer()]
@@ -666,34 +678,42 @@ test("whoever signs out before an answer has been sent hears of it, and can stay
   const ann = await enter(context)
   const list = "/t/taxes?show=all"
   await page.goto(list)
-  const [one, two] = (await idsOf(rows(page))) as [string, string]
+  const [one, two, three] = (await idsOf(rows(page))) as [string, string, string]
   const [first, second] = [button(question(page, one), "Agree"), button(question(page, two), "Disagree")]
   await installed(page)
   const unsent = message(
     page,
-    "Your last answer hasn’t been sent yet. It stays on this device until you sign in here again.",
+    "What you said last hasn’t been sent yet. It stays on this device until you sign in here again.",
   )
-  const tryToLeave = async () => {
+  const tryToLeave = async (reply: Locator) => {
     await press(you(page))
     await press(page.getByRole("button", { name: "Sign out", exact: true }))
-    await expect(unsent).toBeVisible()
+    await expect(reply).toBeVisible()
     expect(await who(page)).toBe(ann.who)
   }
 
+  // Only the server can end a session, because no page can get at that cookie.
   await context.setOffline(true)
   await choose(question(page, one), "Agree")
-  await tryToLeave()
+  await tryToLeave(message(page, "You’re offline. You can sign out once you’re back online."))
   // She stays, and as soon as there is a connection it goes out.
   await page.goBack()
   await expect(first).toHaveAttribute("aria-pressed", "true")
   await context.setOffline(false)
   await expect.poll(() => tally(one)).toEqual([1, 0, 0])
 
-  // This time it is the server that does not take it. What the page has said about the first one has to go before that.
-  await page.reload()
+  // This time it is the server that does not take it. Once it does, that is not true any more, and not said either.
+  await refuse(page, "/api/push", 503)
+  await choose(question(page, three), "Pass")
+  await tryToLeave(unsent)
+  await relent(page)
+  await expect(unsent).toHaveCount(0)
+  await expect.poll(() => tally(three)).toEqual([0, 1, 0])
+
+  await page.goBack()
   await refuse(page, "/api/push", 503)
   await choose(question(page, two), "Disagree")
-  await tryToLeave()
+  await tryToLeave(unsent)
   await press(unsent.getByRole("button", { name: "Sign out anyway" }))
   await expect(page).toHaveURL("/")
   await expect(entrance(page)).toBeVisible()
@@ -707,28 +727,6 @@ test("whoever signs out before an answer has been sent hears of it, and can stay
   await expect(first).toHaveAttribute("aria-pressed", "true")
   await expect(second).toHaveAttribute("aria-pressed", "true")
   await expect.poll(() => tally(two)).toEqual([0, 0, 1])
-})
-
-// Only the server can end a session, because no page can get at that cookie. So without a connection, "Sign out
-// anyway" leads to "That didn’t work", and they stay signed in for whoever has the device next.
-test.fixme("whoever has no connection at all can leave anyway", async ({ page, context }) => {
-  await enter(context)
-  await page.goto("/t/taxes?show=all")
-  const id = (await idsOf(rows(page)))[2]!
-  await installed(page)
-  await context.setOffline(true)
-  await choose(question(page, id), "Agree")
-  await press(you(page))
-  await press(page.getByRole("button", { name: "Sign out", exact: true }))
-  await press(page.getByRole("button", { name: "Sign out anyway" }))
-  await expect(entrance(page)).toBeVisible()
-  await page.goto("/t/taxes?show=all")
-  await expect(button(question(page, id), "Agree")).toHaveAttribute("aria-pressed", "false")
-  // And the first connection does not bring them back.
-  await context.setOffline(false)
-  await page.reload()
-  await expect(entrance(page)).toBeVisible()
-  expect(await who(page)).toBe("nobody")
 })
 
 test("whoever is signed out by the server is asked to sign in again, and loses nothing", async ({ page, context }) => {

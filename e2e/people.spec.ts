@@ -860,7 +860,7 @@ test("what could not be fetched is there a little later, although the connection
   const hasHeard = () => performance.getEntriesByType("resource").some(({ name }) => name.includes("/api/circle"))
   await expect.poll(() => page.evaluate(hasHeard)).toBe(true)
   await press(tab(page, "People"))
-  await expect(main(page)).toContainText("Can’t reach Cohere")
+  await expect(main(page)).toContainText("This is taking a while")
   await expect(neighbors(page)).toHaveCount(1, { timeout: 15_000 })
   await expectPeople(page, [says("Ann Alder", "You follow them")])
 
@@ -868,21 +868,19 @@ test("what could not be fetched is there a little later, although the connection
   bluesky.trouble = () => 503
   await still(page)
   await press(neighbors(page))
-  await expect(main(page)).toContainText("Can’t reach Cohere")
+  await expect(main(page)).toContainText("This is taking a while")
   bluesky.trouble = null
   await expect(whose(page)).toHaveText(ann.name, { timeout: 15_000 })
 })
 
-// It says "Can’t reach Cohere", and that the page will load once you are back online. But you are, and it is Bluesky that
-// does not answer. The page cannot tell the two apart, and what it should say instead has yet to be decided.
-test.fixme("whoever has a connection is not told that they have none", async ({ page, context, bluesky }) => {
+test("whoever has a connection is not told that they have none", async ({ page, context, bluesky }) => {
   const [me, ann] = meetAll("Mia Maple", "Ann Alder")
   await arrive(me, ann)
   await enter(context, me)
   bluesky.trouble = () => 503
   await page.goto(`/u/${ann.did}`)
-  await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible()
-  await expect(main(page)).not.toContainText(/Can’t reach Cohere|back online/)
+  await expect(main(page).getByRole("heading", { level: 1 })).toHaveText("This is taking a while")
+  await expect(page.locator("body")).not.toContainText(/Can’t reach Cohere|back online|Not found/)
   bluesky.trouble = null
   await expect(whose(page)).toHaveText(ann.name, { timeout: 15_000 })
 })

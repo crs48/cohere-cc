@@ -22,7 +22,7 @@ import { Link, navigate, usePlace } from "@/lib/router"
 import { useRows } from "@/lib/rows"
 import { shareSite } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
-import { useCircleSize, useMe, usePeople } from "@/sync/client"
+import { useCircleSize, useConnection, useMe, usePeople } from "@/sync/client"
 import { ENOUGH } from "../../shared/people.ts"
 
 const GROUP_NAMES: Record<Group, string> = { everyone: "All", following: "Following", followers: "Followers" }
@@ -74,7 +74,7 @@ function Around() {
         <PageTitle>People</PageTitle>
       </div>
       {people.length === 0 ? (
-        <Nobody isLooking={isLooking} isOffline={state === "offline"} />
+        <Nobody isLooking={isLooking} isLate={state === "offline"} />
       ) : (
         <>
           <div
@@ -169,8 +169,10 @@ const Note = ({ children }: { children: string }) => (
   </p>
 )
 
-function Nobody({ isLooking, isOffline }: { isLooking: boolean; isOffline: boolean }) {
-  if (isOffline) return <Empty title="Can’t reach Cohere">They will show up as soon as you’re back online.</Empty>
+function Nobody({ isLooking, isLate }: { isLooking: boolean; isLate: boolean }) {
+  const { online } = useConnection()
+  if (isLate && online) return <Empty title="This is taking a while">They will show up here by themselves.</Empty>
+  if (isLate) return <Empty title="Can’t reach Cohere">They will show up as soon as you’re back online.</Empty>
   if (isLooking) return <Empty title="Looking around…">We’re finding out who you follow on Bluesky.</Empty>
   return (
     <Empty

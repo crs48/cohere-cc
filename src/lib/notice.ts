@@ -27,3 +27,8 @@ export function notify(text: string, action?: Notice["action"]): void {
   clearTimeout(timer)
   timer = setTimeout(() => notice.set(null), action ? 9_000 : 4_000)
 }
+
+/** Takes one away early, if it is still there, because it is not true any more. */
+export function withdraw(text: string): void {
+  if (notice.get()?.text === text) notice.set(null)
+}
