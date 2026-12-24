@@ -55,12 +55,27 @@ export async function signIn({ handle, create, answer }: Leaving = {}): Promise<
   return null
 }
 
-/** What is saved in this browser stays, for when the same person comes back. Throws if the server cannot be reached. */
-export async function signOut(engine: Engine): Promise<void> {
+/** So many answers and questions have not been sent yet, and would wait here until whoever gave them is back. */
+export class Unsent extends Error {
+  readonly count: number
+  constructor(count: number) {
+    super(`${count} have not been sent`)
+    this.count = count
+  }
+}
+
+/**
+ * What is saved in this browser stays, for when the same person comes back. Throws if the server cannot be
+ * reached, and also (see Unsent) if something could not be sent, unless they want to leave anyway.
+ */
+export async function signOut(engine: Engine, { anyway = false } = {}): Promise<void> {
   // What they have just said still goes out in their name.
   await engine.flush()
+  const { pending } = engine.store
+  if (pending > 0 && !anyway) throw new Unsent(pending)
   const response = await post("/api/signout")
   if (!response.ok) throw new Error(`The server answered ${response.status}`)
+  engine.leave()
   location.assign("/")
 }
 

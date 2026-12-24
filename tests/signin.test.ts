@@ -532,6 +532,7 @@ describe("the page", () => {
     const [id] = (await addQuestions(server.sql, 1)) as [string]
     const ann = openBrowser(server.app, undefined, 60_000)
     await ann.engine.flush()
+    const other = await ann.visit()
     ann.engine.answer(id, 1)
     isAway()
     await assert.rejects(page.signOut(ann.engine))
@@ -541,13 +542,40 @@ describe("the page", () => {
       const headers = { ...init.headers, cookie: String(ann.cookies) }
       return ann.cookies.keep(await server.app.request(path, { ...init, headers }))
     })
+    assert.equal(other.misplaced, 0)
     await page.signOut(ann.engine)
     assert.equal(await leaves, "/")
+    mock.timers.reset()
     assert.equal(String(ann.cookies), "")
+    // Nobody has to look at it first. It may be in a window of its own, next to this one.
+    await until(() => other.misplaced === 1, "the other tab has heard of it")
     const of = server.sql`user_id = ${ann.account.id}::bigint`
     assert.deepEqual([...(await server.sql`select choice from votes where ${of}`)], [{ choice: 1 }])
     assert.equal((await server.sql`select from sessions where ${of}`).length, 0)
     assert.equal((await ann.saved(ann.store.who))?.votes.length, 1, "it is still here when they come back")
+  })
+
+  test("says what has not been sent yet, and signs out all the same if somebody insists", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "unsent")) as [string, string]
+    const ann = openBrowser(server.app, undefined, 60_000)
+    await ann.engine.flush()
+    ann.state.network = async (path, _init, go) =>
+      path === "/api/push" ? Response.json({ error: "unavailable" }, { status: 503 }) : go()
+    ann.engine.answer(one, 1)
+    ann.engine.answer(two, -1)
+    serve(async (path, init) => {
+      const headers = { ...init.headers, cookie: String(ann.cookies) }
+      return ann.cookies.keep(await server.app.request(path, { ...init, headers }))
+    })
+    await assert.rejects(page.signOut(ann.engine), (error) => error instanceof page.Unsent && error.count === 2)
+    const count = async () => (await server.sql`select from sessions where user_id = ${ann.account.id}::bigint`).length
+    assert.equal(await count(), 1, "nobody has signed out")
+
+    await page.signOut(ann.engine, { anyway: true })
+    assert.equal(await leaves, "/")
+    assert.equal(await count(), 0)
+    const waiting = (await ann.saved(ann.store.who))?.votes.map(({ dirty }) => dirty)
+    assert.deepEqual(waiting, [true, true], "they are kept for when she is back")
   })
 })
 

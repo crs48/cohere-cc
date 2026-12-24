@@ -22,7 +22,7 @@ export interface Tab {
   accepted: Accepted[]
   /** Everything has been deleted, and in a real browser the page would now load again. */
   forgotten: boolean
-  /** So it would each time it hears that it is not for whoever is signed in. */
+  /** So it would each time it hears or sees that it is not for whoever is signed in. */
   misplaced: number
   /** Whatever it was doing stops there and then, as when a phone kills the page. */
   close(): void
@@ -76,6 +76,11 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
         tab.forgotten = true
       },
       onSomebodyElse: () => void tab.misplaced++,
+      isCurrent: () => {
+        const isCurrent = whoIn(String(cookies)) === (store.connection.signedOut ? null : who)
+        if (!isCurrent) tab.misplaced++
+        return isCurrent
+      },
       fetch: async (path, given = {}) => {
         state.requests++
         const headers = new Headers(given.headers)

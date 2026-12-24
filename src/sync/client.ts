@@ -44,8 +44,13 @@ export const engine = new Engine({
     else notify(text, location.pathname === `/q/${now.id}` ? undefined : link("See it", `/q/${now.id}`))
   },
   onOutdated: () => void updateNow(),
-  onForgotten: () => location.reload(),
+  onForgotten: () => {
+    // Nothing here is to say who that was, any more than on the device where they did it.
+    lastHandle.set(null)
+    location.reload()
+  },
   onSomebodyElse: loadAgain,
+  isCurrent,
 })
 export const circle = new CircleKeeper({ store, engine, local })
 export const people = new People(engine)
@@ -57,14 +62,16 @@ store.watch("me", () => {
   if (me && me.handle !== me.did) lastHandle.set(me.handle)
 })
 
-/** On another tab, somebody may have signed in or out while nobody was looking at this one. */
-function compare(): void {
+/** On another tab, somebody may have signed in or out. Then this page makes room for one that is theirs. */
+function isCurrent(): boolean {
   const known = store.connection.signedOut ? null : store.who
-  if (!document.hidden && whoIn(document.cookie) !== known) location.reload()
+  if (whoIn(document.cookie) === known) return true
+  location.reload()
+  return false
 }
-document.addEventListener("visibilitychange", compare)
+document.addEventListener("visibilitychange", () => document.hidden || isCurrent())
 // Going back brings up a page the way it was left.
-addEventListener("pageshow", ({ persisted }) => persisted && compare())
+addEventListener("pageshow", ({ persisted }) => persisted && isCurrent())
 
 const link = (label: string, to: string) => ({ label, run: () => void navigate(to) })
 
