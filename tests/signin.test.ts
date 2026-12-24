@@ -347,8 +347,13 @@ test("a handle that nobody has is not the same as no answer", async () => {
   assert.deepEqual(await visitor.start(), { problem: "unreachable" })
   assert.deepEqual(await visitor.start({ handle: "alice.test" }), { problem: "unreachable" })
   const nowhere = new Visitor(server.another({ bluesky: createBluesky("http://127.0.0.1:1") }))
+  const log = mock.method(console, "error", () => {})
   assert.deepEqual(await nowhere.start(), { problem: "unreachable" })
   assert.deepEqual(await nowhere.start({ handle: "alice.test" }), { problem: "unreachable" })
+  // Whoever runs the site can see what it was.
+  const lines = log.mock.calls.map((call) => call.arguments.join(" "))
+  assert.equal(lines.length, 2)
+  for (const line of lines) assert.match(line, /^A sign-in could not begin: ".+ fetch failed: .+"$/)
 })
 
 test("the way back never leads to another site", async () => {

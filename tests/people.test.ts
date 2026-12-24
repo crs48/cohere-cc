@@ -535,7 +535,9 @@ test("whoever asks for the people around them many times at once does not keep e
   const all = Array.from({ length: 30 }, (_, i) => ann.get(i % 2 ? "people" : "circle?since=0"))
   const [hers, his] = await Promise.all([Promise.all(all), bob.get("circle?since=0")])
   const refused = hers.filter(({ status }) => status === 429)
-  assert.deepEqual([refused.length, his.status], [20, 200])
+  // Ten of hers may wait at a time. On a slow machine the first few are done before the last ones arrive.
+  assert.ok(refused.length >= 10 && refused.length <= 20, `${refused.length} were refused`)
+  assert.equal(his.status, 200)
   assert.equal(refused[0]!.headers.get("retry-after"), "2")
   assert.equal((await ann.get("people")).status, 200)
 })

@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { tidyBody } from "../shared/ask.ts"
 import type { Person } from "../shared/protocol.ts"
 import { takeTurns } from "./ratelimit.ts"
+import { reasonOf } from "./reason.ts"
 
 /** Here anybody may ask about anybody, without a key. */
 const PUBLIC = "https://public.api.bsky.app"
@@ -98,7 +99,7 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000, 
         wait = Math.max(wait, Math.min(longestMs, after * 1000))
       } catch (error) {
         if (error instanceof Refused) throw error
-        problem = (error as Error).message
+        problem = reasonOf(error)
       }
       if (attempt >= tries || signal?.aborted) throw new Error(`Bluesky did not answer ${method}: ${problem}`)
       await sleep(wait, undefined, { signal })
