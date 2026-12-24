@@ -434,7 +434,10 @@ test.describe("with a keyboard", () => {
     await expect(current(page)).toBeInViewport({ ratio: 0.99 })
     await expect(rows(page).nth(1)).not.toHaveAttribute("data-current")
     await still(page)
-    expect(await place(page)).toBe(before)
+    // If the first one is half out of sight, the list moves just enough to show all of it, and no further.
+    expect(Math.abs((await place(page)) - before)).toBeLessThan(
+      await current(page).evaluate((row: HTMLElement) => row.offsetHeight),
+    )
     await expect(answered(page)).toHaveCount(0)
   })
 

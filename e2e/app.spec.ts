@@ -38,7 +38,7 @@ test("answering shows how everybody else answered, right where you tapped", asyn
   await expect(button(first, "Disagree")).toHaveAttribute("aria-pressed", "true")
   await expect(first).toContainText("4 answers")
   // From left to right in the order of the keys: A, S, D.
-  await expect(first.getByRole("button")).toHaveText(["50% Agree", "25% Pass", "25% Disagree"])
+  await expect(first.locator(".answer")).toHaveText(["50% Agree", "25% Pass", "25% Disagree"])
 })
 
 test("only the question you are on shows its answers, and a tap on another one takes you there", async ({
@@ -237,7 +237,7 @@ test("you can change your mind", async ({ page }) => {
   await expect.poll(() => tally(id)).toEqual([1, 0, 0])
   await expect(first).toContainText("You’re the first")
   await press(button(first, "Pass"))
-  await expect(first.getByRole("button")).toHaveText(["0% Agree", "100% Pass", "0% Disagree"])
+  await expect(first.locator(".answer")).toHaveText(["0% Agree", "100% Pass", "0% Disagree"])
   await expect.poll(() => tally(id)).toEqual([0, 1, 0])
 })
 
@@ -261,7 +261,7 @@ test("other people's answers arrive while you watch", async ({ page }) => {
   await page.goto("/q/energy-1")
   const here = page.getByRole("article")
   await button(here, "Agree").click()
-  await expect(here.getByRole("group").getByRole("button")).toHaveText([
+  await expect(here.locator(".answer")).toHaveText([
     "100% Agree 1 answer",
     "0% Pass 0 answers",
     "0% Disagree 0 answers",

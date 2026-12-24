@@ -3,7 +3,6 @@ import { AFTER_RESULT } from "@/components/around"
 import { useSlidingPill } from "@/components/tabs"
 import { care, revisit } from "@/lib/caring"
 import { play } from "@/lib/motion"
-import { titleOf } from "@/lib/parts"
 import { useView } from "@/sync/client"
 import type { Care } from "../../shared/protocol.ts"
 
@@ -37,7 +36,7 @@ export function Signs({ id }: { id: string }) {
   if (!isThere) return null
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be laid out like this in every browser
-    <div ref={signs} role="group" aria-labelledby={titleOf(id)} data-result className="signs">
+    <div ref={signs} role="group" aria-label="More about your answer" data-result className="signs">
       {/* Whoever has passed has taken no side to care about. */}
       {choice !== 0 && (
         <Sign
