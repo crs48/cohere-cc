@@ -67,8 +67,8 @@ export function You() {
         <Section title="Your answers">
           <Card>
             <p className="text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
-              Cohere doesn’t know who you are. Your answers are tied to a random key that lives in this browser. Other
-              people only ever see totals.
+              Your answers are public. They carry your Bluesky name, and everybody who signs in here can see what you
+              agree and disagree with.
             </p>
             {/* Also if you have taken every one of them back, because the server keeps a note of that. */}
             {store.votes.size > 0 && <DeleteAnswers />}
