@@ -183,14 +183,20 @@ export async function expectShown(page: Page, what: Shown): Promise<void> {
   else await expect(showTabs(page).locator("[aria-current]")).toHaveText(what)
 }
 
-/** Waits until the page has come to rest. Once you stop scrolling, the question in front of you opens. */
+/**
+ * Waits until the page has come to rest. Once you stop scrolling, the question in front of you opens, but not
+ * before everything else has arrived, and that can take a while on a slow machine.
+ */
 export async function still(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const { dataset } = document.documentElement
+    const isOnItsWay = ({ playState, effect }: Animation) =>
+      playState === "running" && effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY
     let [place, since] = [scrollY, performance.now()]
     while (performance.now() - since < 250) {
       await new Promise(requestAnimationFrame)
-      if (scrollY !== place || dataset.gliding !== undefined) [place, since] = [scrollY, performance.now()]
+      const isMoving = dataset.gliding !== undefined || document.getAnimations().some(isOnItsWay)
+      if (scrollY !== place || isMoving) [place, since] = [scrollY, performance.now()]
     }
   })
 }

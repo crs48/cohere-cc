@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import type { SyncResponse } from "../shared/protocol.ts"
 import { App } from "./app.tsx"
 import { Recover } from "./components/recover.tsx"
+import { listenToAim } from "./lib/aim.ts"
 import { inPlace, landLater } from "./lib/answering.ts"
 import { moveDraft } from "./lib/asking.ts"
 import { follow } from "./lib/follow.ts"
@@ -33,6 +34,7 @@ follow()
 listenToKeys()
 listenToSwipes()
 ignoreSecondTaps()
+listenToAim()
 engine.start()
 circle.start(inPlace)
 keepCopy()
