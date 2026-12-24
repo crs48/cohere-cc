@@ -10,7 +10,7 @@ import { navigate } from "./lib/router.tsx"
 import { readProblem, takeWaiting } from "./lib/signin.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
 import { keepCopy } from "./lib/updates.ts"
-import { circle, engine } from "./sync/client.ts"
+import { circle, engine, store } from "./sync/client.ts"
 
 await engine.load(sentAlong())
 comeBack()
@@ -34,10 +34,10 @@ keepCopy()
 
 /** Somebody may have just been to Bluesky to sign in. */
 function comeBack(): void {
+  // What they tapped before they left counts now. If it was not them who signed in, it is gone.
+  const waiting = takeWaiting(store.who)
   const address = readProblem(location.pathname + location.search)
   if (address) navigate(address, { replace: true })
-  // What they tapped before they left counts now. If they are not signed in after all, it is gone.
-  const waiting = takeWaiting()
   if (waiting) engine.answer(waiting.id, waiting.choice)
 }
 

@@ -142,10 +142,10 @@ export function createSignIn(options: SignInOptions) {
     /** Somebody comes back from Bluesky, one way or another. It is a page to them, so it always leads to one. */
     async finish(c: Context): Promise<Response> {
       const home = `${origin()}/`
-      const goTo = (back: string, problem?: SignInProblem) => {
+      const goTo = (back: string, news?: SignInProblem | Me["id"]) => {
         const url = new URL(back)
         url.searchParams.delete("signin")
-        if (problem) url.searchParams.set("signin", problem)
+        if (news) url.searchParams.set("signin", news)
         return c.redirect(url.href, 303)
       }
       c.header("Cache-Control", "no-store")
@@ -161,7 +161,8 @@ export function createSignIn(options: SignInOptions) {
         await sessions.start(c, me)
         // Whom they follow can come while they are looking at the page.
         void refresher.refresh(me)
-        return goTo(back)
+        // The page may have kept an answer for whoever signs in, and has to know that this is them.
+        return goTo(back, me.id)
       } catch (error) {
         const reply = error instanceof OAuthCallbackError ? error : null
         // It has worked before, and they have only gone back to it, or loaded it again.

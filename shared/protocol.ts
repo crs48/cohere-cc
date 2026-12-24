@@ -83,7 +83,10 @@ export interface SignInRequest {
 /** The address to go to now. Otherwise nobody has that handle, or Bluesky does not answer. */
 export type SignInReply = { url: string } | { problem: "handle" | "unreachable" }
 
-/** If nobody is signed in after all, the page they come back to finds the reason in its address, as ?signin= */
+/**
+ * What the page they come back to finds in its address, as ?signin= if nobody is signed in after all. If it
+ * has worked, the id of whoever has just signed in is there instead.
+ */
 export type SignInProblem = "cancelled" | "failed" | "other-browser"
 
 /**

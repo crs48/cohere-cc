@@ -101,6 +101,38 @@ test("whoever thinks better of it is back as well, on an old phone too, and has 
   expect(await tally(id)).toEqual(before)
 })
 
+test("what somebody tapped before they gave up is not said by whoever signs in on another tab", async ({
+  page,
+  context,
+  bluesky,
+}) => {
+  await page.goto("/t/voting?show=all")
+  const [id] = (await idsOf(rows(page))) as [string]
+  const before = await tally(id)
+  const other = await context.newPage()
+  const deny = page.getByRole("button", { name: "Deny access" })
+  for (const giveUp of [() => deny.click(), () => page.goBack()]) {
+    await leave(page, { answer: { id, choice: -1 } })
+    await expect(deny).toBeVisible()
+
+    const bob = newcomer()
+    bluesky.people.push(bob)
+    await other.goto("/")
+    await leave(other, { handle: bob.handle })
+    await authorize(other, bob.handle)
+    await expect(other).toHaveURL("/")
+
+    await giveUp()
+    await expect(page).toHaveURL("/t/voting?show=all")
+    await expect(rows(page)).not.toHaveCount(0)
+    // Whatever he had said would be here again.
+    await page.reload()
+    await expect(button(question(page, id), "Disagree")).toHaveAttribute("aria-pressed", "false")
+    expect(await who(page)).toMatch(new RegExp(`^${bob.did}#`))
+    expect(await tally(id)).toEqual(before)
+  }
+})
+
 test("an answer stays with whoever gave it, if somebody else signs in on another tab", async ({ page, context }) => {
   const ann = await enter(context)
   await page.goto("/t/home-habits?show=all")

@@ -78,14 +78,16 @@ export const signInProblem = new Signal<SignInProblem | null>(null)
 
 /** Takes that out of an address, and returns the rest of it. It is null if there was nothing to take out. */
 export function readProblem(address: string): string | null {
-  const [path, query] = address.split("?")
+  const [start, query] = address.split("?")
+  // An address that begins with two slashes leads to another site, and the browser would refuse to go there.
+  const path = start!.replace(/^\/+/, "/")
   const params = new URLSearchParams(query)
   const problem = params.get("signin")
   if (problem === null) return null
   if (PROBLEMS.includes(problem)) signInProblem.set(problem as SignInProblem)
   params.delete("signin")
   const rest = String(params)
-  return rest ? `${path}?${rest}` : path!
+  return rest ? `${path}?${rest}` : path
 }
 
 const WAITING = "cohere:waiting"
@@ -100,12 +102,18 @@ export function keepForLater(answer: Waiting | null): void {
   }
 }
 
-/** The answer that waits, but only once: whoever does not get it now is not the one it was kept for. */
-export function takeWaiting(): Waiting | null {
+/**
+ * The answer that waits, but only once, and only if `who` has just signed in with this tab. The address says so.
+ * Somebody can also come back without having done that, and find that another one has signed in meanwhile, on
+ * another tab. That one has said nothing.
+ */
+export function takeWaiting(who: string | null): Waiting | null {
+  const arrived = new URLSearchParams(location.search).get("signin")
   try {
     const kept = JSON.parse(sessionStorage.getItem(WAITING) ?? "null") as (Waiting & { at: number }) | null
     sessionStorage.removeItem(WAITING)
-    return kept && Date.now() - kept.at < HOUR ? { id: kept.id, choice: kept.choice } : null
+    if (!kept || !who || who.split("#")[1] !== arrived) return null
+    return Date.now() - kept.at < HOUR ? { id: kept.id, choice: kept.choice } : null
   } catch {
     return null
   }

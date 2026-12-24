@@ -74,6 +74,10 @@ class Visitor {
     return this.comeBack(fake.decide(url!, choice))
   }
   async comeBack(address: string): Promise<string> {
+    return (await this.arrive(address)).replace(/[?&]signin=\d+/, "")
+  }
+  /** The same, but the address also says who has signed in, the way the page gets to see it. */
+  async arrive(address: string): Promise<string> {
     const response = await this.open(address)
     assert.equal(response.status, 303)
     return response.headers.get("location")!
@@ -102,8 +106,9 @@ describe("signing in", () => {
     assert.match(String(visitor.cookies), /^signin=[\w-]{43}$/)
     assert.equal(await row(alice), undefined, "nobody is here before they have come back")
 
-    assert.equal(await visitor.comeBack(fake.decide(url!, alice.did)), `${ORIGIN}/q/7?x=1#top`)
+    const back = await visitor.arrive(fake.decide(url!, alice.did))
     const { id, did, handle, name, avatar, agreed_to, agreed_at, profile_at, key_hash, ...rest } = (await row(alice))!
+    assert.equal(back, `${ORIGIN}/q/7?x=1&signin=${id}#top`)
     assert.deepEqual(await visitor.me(), { did, id: String(id), handle: "alice.test", name: "Alice", avatar })
     assert.equal(avatar, "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:x/bafy", "a small one will do")
     assert.deepEqual([handle, name, agreed_to, key_hash], ["alice.test", "Alice", "first", null])
@@ -395,6 +400,11 @@ describe("the page", () => {
     globalThis.fetch = (to, init) => (String(to).startsWith("/") ? reply(String(to), init as Sent) : fetch(to, init))
   }
   const isIn = (visitor: Visitor) => serve((path, init) => visitor.open(path, init))
+  /** What somebody finds who has signed in, and comes back to this page now. */
+  const waiting = () => {
+    put("location", { ...location, search: "?signin=1" })
+    return page.takeWaiting(`${alice.did}#1`)
+  }
   const isAway = () => serve(() => Promise.reject(new TypeError("Failed to fetch")))
 
   test("leaves for Bluesky, and what somebody has tapped is still there when they are back", async () => {
@@ -414,11 +424,37 @@ describe("the page", () => {
     assert.equal(await busy, null)
     mock.timers.reset()
 
-    assert.equal(await visitor.comeBack(fake.decide(url, alice.did)), `${ORIGIN}/q/7?x=1`)
+    const { pathname, search } = new URL(await visitor.arrive(fake.decide(url, alice.did)))
     assert.equal((await visitor.me())?.did, alice.did)
     assert.equal((await row(alice))?.agreed_to, page.AGREED)
-    assert.deepEqual(page.takeWaiting(), answer)
-    assert.equal(page.takeWaiting(), null, "nobody else gets it")
+    put("location", { pathname, search })
+    assert.equal(page.readProblem(pathname + search), "/q/7?x=1")
+    assert.equal(page.signInProblem.get(), null)
+    const who = visitor.cookies.get(WHO_COOKIE)
+    assert.deepEqual(page.takeWaiting(who), answer)
+    assert.equal(page.takeWaiting(who), null, "it only counts once")
+  })
+
+  test("gives what waits to nobody but the one who has just signed in", () => {
+    const answer = { id: "7", choice: 1 } as const
+    const bob = `${newDid()}#13`
+    for (const [search, who] of [
+      // They have gone back, or have pressed Deny, and Bob has signed in on another tab meanwhile.
+      ["", bob],
+      ["?signin=cancelled", bob],
+      ["?signin=failed", bob],
+      // It has worked, and he was quicker than this page.
+      ["?signin=12", bob],
+      ["?signin=3", bob],
+      ["?signin=13", null],
+      ["?signin=", null],
+    ] as const) {
+      put("location", { pathname: "/", search })
+      page.keepForLater(answer)
+      assert.equal(page.takeWaiting(who), null, search)
+      put("location", { pathname: "/", search: "?signin=13" })
+      assert.equal(page.takeWaiting(bob), null, "and it is gone")
+    }
   })
 
   test("goes to where one makes an account, and an answer from an earlier try stays behind", async () => {
@@ -427,14 +463,14 @@ describe("the page", () => {
     void page.signIn({ create: true })
     await leaves
     assert.deepEqual(asked(), ["par hint=null prompt=create"])
-    assert.equal(page.takeWaiting(), null)
+    assert.equal(waiting(), null)
   })
 
   test("says what is in the way, and stays", async () => {
     isIn(new Visitor())
     const answer = { id: "7", choice: 1 } as const
     assert.equal(await page.signIn({ handle: "nobody.test", answer }), "handle")
-    assert.equal(page.takeWaiting(), null, "they may still give up")
+    assert.equal(waiting(), null, "they may still give up")
     fake.trouble = () => 500
     assert.equal(await page.signIn(), "unreachable")
 
@@ -454,7 +490,9 @@ describe("the page", () => {
     for (const [address, rest, problem] of [
       ["/topics?signin=cancelled", "/topics", "cancelled"],
       ["/?sort=new&signin=other-browser&q=a+b", "/?sort=new&q=a+b", "other-browser"],
-      ["/?signin=anything", "/", null],
+      ["/?signin=12", "/", null],
+      // Somebody has made up this link, and the browser would take it for an address on another site.
+      ["//evil.example/?signin=failed", "/evil.example/", "failed"],
       ["/?q=signin", null, null],
       ["/", null, null],
     ] as const) {
@@ -470,14 +508,14 @@ describe("the page", () => {
     t.mock.method(Date, "now", () => now)
     page.keepForLater(answer)
     now += 59 * 60_000
-    assert.deepEqual(page.takeWaiting(), answer)
+    assert.deepEqual(waiting(), answer)
     page.keepForLater(answer)
     now += 61 * 60_000
-    assert.equal(page.takeWaiting(), null)
+    assert.equal(waiting(), null)
 
     Reflect.deleteProperty(globalThis, "sessionStorage")
     page.keepForLater(answer)
-    assert.equal(page.takeWaiting(), null)
+    assert.equal(waiting(), null)
   })
 
   test("remembers who was here last", async () => {
