@@ -3,9 +3,11 @@ import { type ReactNode, useLayoutEffect, useRef } from "react"
 import { explain } from "@/lib/asking"
 import { play } from "@/lib/motion"
 import { notice, spoken } from "@/lib/notice"
+import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
 import { usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
+import { asking } from "@/lib/signin"
 import { cn } from "@/lib/utils"
 import { engine, reword, store, useConnection, useSubject } from "@/sync/client"
 
@@ -24,7 +26,7 @@ export function Spoken() {
 /** The bottom of the screen says one thing at a time: out of reach of nobody, and in the way of nothing. */
 export function Messages() {
   const message = useSignal(notice)
-  const { online } = useConnection()
+  const { online, signedOut } = useConnection()
   const { path } = usePlace()
   useSubject("answers")
   useSubject("catalogue")
@@ -68,8 +70,18 @@ export function Messages() {
           </>
         )}
       </Message>
+      <Message shown={!message && !rejected && signedOut}>
+        <p className="min-w-0 py-1.5 pr-1">
+          {store.pending > 0
+            ? `You’re signed out. Sign in again to send ${plural(store.pending, "answer")}.`
+            : "You’re signed out."}
+        </p>
+        <button type="button" className={BUTTON} onClick={() => asking.set({})}>
+          Sign in
+        </button>
+      </Message>
       <Message
-        shown={!message && !rejected && !online}
+        shown={!message && !rejected && !signedOut && !online}
         className="gap-2 rounded-full pr-3.5 text-xs text-muted-foreground"
       >
         <WifiOff className="size-3.5" />

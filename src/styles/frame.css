@@ -115,6 +115,12 @@
   .tab > .pill {
     z-index: -1;
   }
+  /* You, among the pages. A picture cannot get bolder as the signs do, so it gets a ring. */
+  .tab[aria-current] .me {
+    box-shadow:
+      0 0 0 1.5px var(--background),
+      0 0 0 3px var(--foreground);
+  }
   @media (hover: hover) {
     .nav-item:hover {
       background: var(--lens-soft);

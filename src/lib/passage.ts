@@ -102,8 +102,8 @@ const NOTHING: Passage = {
 const all = (what: string) => [...document.querySelectorAll<HTMLElement>(what)]
 const startOfList = (): number => document.querySelector("[data-list]")?.getBoundingClientRect().top ?? 0
 
-/** The name of what a page is about: a question, or a topic. */
-const subject = ({ path }: Place): string => (/^\/[qt]\/[^/]+$/.test(path) ? path.slice(1) : "")
+/** The name of what a page is about: a question, a topic or somebody. */
+const subject = ({ path }: Place): string => (/^\/[qtu]\/[^/]+$/.test(path) ? path.slice(1) : "")
 
 function whatIsSeen(from: Place, to: Place): Map<string, Seen> {
   const seen = new Map<string, Seen>()

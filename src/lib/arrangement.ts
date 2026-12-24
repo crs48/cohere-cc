@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { store, useSubject } from "@/sync/client"
+import { broughtBack } from "./answering"
 import { type Arranged, arrange, type Wanted } from "./arrange"
 import { isWide } from "./cursor"
 import { navigate } from "./router"
@@ -9,8 +10,12 @@ interface Arrangement extends Arranged {
   revision: number
   shown: number
 }
-/** At first there are enough of them for the whole screen, so that they all come up together. */
-const firstBatch = (): number => Math.max(12, Math.ceil(innerHeight / (isWide() ? 44 : 72)) + 1)
+/**
+ * At first there are enough of them for the whole screen, so that they all come up together. If somebody is
+ * put back on one that is further down, there are enough for that.
+ */
+const firstBatch = (ids: string[]): number =>
+  Math.max(12, Math.ceil(innerHeight / (isWide() ? 44 : 72)) + 1, ids.indexOf(broughtBack() ?? "") + 12)
 const arrangements = new Map<string, Arrangement>()
 
 /**
@@ -27,7 +32,8 @@ export function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   let current = arrangements.get(nameOf(key))
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
-    current = { signature, revision, shown: firstBatch(), ...arrange(store, { ...wanted, seed: Math.random() }) }
+    const arranged = arrange(store, { ...wanted, seed: Math.random() })
+    current = { signature, revision, shown: firstBatch(arranged.ids), ...arranged }
     arrangements.set(nameOf(key), current)
   }
   const arrangement = current
@@ -54,7 +60,7 @@ export function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
       arrangements.set(nameOf(place), {
         signature,
         revision,
-        shown: firstBatch(),
+        shown: firstBatch(ids),
         ids: [...new Set([...fresh, ...ids])],
         close,
       })

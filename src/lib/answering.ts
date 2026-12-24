@@ -8,6 +8,7 @@ import { say } from "./notice"
 import { shares } from "./numbers"
 import { again, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
+import { asking, type Waiting } from "./signin"
 
 /** You see your answer land before the list moves off with it, unless you are in a hurry. */
 const LANDING = 0.07
@@ -93,6 +94,11 @@ export const lastAnswered = (): string | undefined => answered.findLast((id) => 
 export function answer(id: string, choice: Choice, { pulled = false } = {}): void {
   const here = placeOf(id)
   if (!here) return
+  // An answer needs somebody whose answer it is.
+  if (!store.who) {
+    asking.set({ answer: { id, choice } })
+    return
+  }
   const side = placeAmong(choice)
   const first = isOpen(here)
   if (store.view(id).choice === choice) {
@@ -247,6 +253,39 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
   return distance
 }
 
+/** What somebody has tapped before they went to sign in. They are put back on that question, and see it land. */
+let kept: Waiting | null = null
+/** They have to see first where they are, in milliseconds. */
+const ARRIVED = 480
+/** If the question does not show up on this page within this time, it counts all the same. */
+const PATIENCE = 5_000
+
+export function landLater(answer: Waiting): void {
+  kept = answer
+  // Whatever becomes of this page, the answer is not lost with it.
+  addEventListener("pagehide", land, { once: true })
+  setTimeout(land, PATIENCE)
+}
+
+/** The question somebody has to be put back on, as long as they have not been. */
+export const broughtBack = (): string | null => kept?.id ?? null
+
+function land(): void {
+  if (!kept) return
+  const { id, choice } = kept
+  kept = null
+  if (placeOf(id)) answer(id, choice)
+  else engine.answer(id, choice)
+}
+
+/** Not at the edge of the screen, so that there is something to see before it and after it. */
+function bringIntoView(place: HTMLElement | null): void {
+  if (!place) return
+  const { top, bottom } = inSight()
+  const box = place.getBoundingClientRect()
+  if (box.bottom > top + (bottom - top) * BAND.to) scrollBy(0, box.top - top - (bottom - top) * BAND.from)
+}
+
 /** You have answered the question you left the list for. This is that one, until the list has moved on from it. */
 let done: string | null = null
 
@@ -264,7 +303,8 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
     const isDone = isBack && autoAdvance.get() && store.isAnswered(before) && (store.votes.get(before)?.at ?? 0) > at
     const next = isDone ? (ids.slice(ids.indexOf(before) + 1).find(isWaiting) ?? before) : before
     const first = (atFirst ? ids[0] : ids.find(isWaiting)) ?? null
-    const tell = cursor.start(list, isBack ? next : first)
+    const brought = kept && ids.includes(kept.id) ? kept.id : null
+    const tell = cursor.start(list, brought ?? (isBack ? next : first))
     started.current = {
       ids,
       tell() {
@@ -274,6 +314,10 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
         const isFree = document.activeElement?.matches("body, main") ?? true
         const here = isBack && lastInput() === "keys" && isFree && placeOf(next!)
         if (here) focusOn(here)
+        if (!brought) return
+        // Once the page is where it begins, and before anybody has seen it there.
+        queueMicrotask(() => bringIntoView(placeOf(brought)))
+        setTimeout(land, ARRIVED)
       },
     }
   }

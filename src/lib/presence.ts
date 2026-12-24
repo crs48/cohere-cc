@@ -12,6 +12,8 @@ interface Options {
   going?: Feel
   /** If it is there when the page opens, it is part of the page, and has not come from anywhere. */
   belongs?: boolean
+  /** How far out somebody has pulled it with their finger, if they have. */
+  from?: () => number | null
 }
 interface Way {
   coming: boolean
@@ -27,7 +29,7 @@ export function useComing(
   shown: boolean,
   element: RefObject<Element | null>,
   look: Look,
-  { coming = "swift", going = "vanish", belongs = false }: Options = {},
+  { coming = "swift", going = "vanish", belongs = false, from }: Options = {},
 ): RefObject<number> {
   const way = useRef<Way | null>(shown && belongs ? THERE : null)
   const time = useRef(0)
@@ -38,7 +40,7 @@ export function useComing(
     if (before?.coming === shown) return
     // How far out it is right now.
     const { left } = before?.now() ?? { left: 1 }
-    const out = before && !before.coming ? 1 - left : left
+    const out = from?.() ?? (before && !before.coming ? 1 - left : left)
     const frames = shown ? look : inverse(look)
     const options = { from: shown ? out : 1 - out, leaves: !shown }
     const { now, lasts } = play(element.current, frames, shown ? coming : going, options)

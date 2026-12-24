@@ -287,11 +287,16 @@ export function createApp(options: AppOptions) {
     app.get("/topics", page(pages.named("Topics")))
     app.get("/ask", page(pages.named("Ask a question")))
     app.get("/you", page(pages.named("You")))
-    // For the owners. No link leads there, and it is of no use to anybody without the key.
-    app.get("/review", (c) => {
+    app.get("/people", page(pages.named("People")))
+    app.get("/privacy", page(pages.named("Privacy")))
+    const unlisted = (name: string) => (c: Context) => {
       c.header("X-Robots-Tag", "noindex")
-      return page(pages.named("Review"))(c)
-    })
+      return page(pages.named(name))(c)
+    }
+    // It says nothing about who that is, or whether they are here. Only somebody who is signed in gets to know.
+    app.get("/u/:did", unlisted("Profile"))
+    // For the owners. No link leads there, and it is of no use to anybody without the key.
+    app.get("/review", unlisted("Review"))
     app.get("/t/:id", page(pages.topic))
     app.get("/q/:id", page(pages.question))
     app.get("/shell", (c) => pages.shell(c))

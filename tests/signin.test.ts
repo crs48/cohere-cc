@@ -417,8 +417,8 @@ describe("the page", () => {
     assert.equal(await visitor.comeBack(fake.decide(url, alice.did)), `${ORIGIN}/q/7?x=1`)
     assert.equal((await visitor.me())?.did, alice.did)
     assert.equal((await row(alice))?.agreed_to, page.AGREED)
-    assert.deepEqual(page.takeWaiting(), answer)
-    assert.equal(page.takeWaiting(), null, "nobody else gets it")
+    assert.deepEqual(page.comeBack(), { answer })
+    assert.equal(page.comeBack(), null, "nobody else gets it")
   })
 
   test("goes to where one makes an account, and an answer from an earlier try stays behind", async () => {
@@ -427,14 +427,14 @@ describe("the page", () => {
     void page.signIn({ create: true })
     await leaves
     assert.deepEqual(asked(), ["par hint=null prompt=create"])
-    assert.equal(page.takeWaiting(), null)
+    assert.deepEqual(page.comeBack(), { answer: null })
   })
 
   test("says what is in the way, and stays", async () => {
     isIn(new Visitor())
     const answer = { id: "7", choice: 1 } as const
     assert.equal(await page.signIn({ handle: "nobody.test", answer }), "handle")
-    assert.equal(page.takeWaiting(), null, "they may still give up")
+    assert.equal(page.comeBack(), null, "they may still give up")
     fake.trouble = () => 500
     assert.equal(await page.signIn(), "unreachable")
 
@@ -470,14 +470,14 @@ describe("the page", () => {
     t.mock.method(Date, "now", () => now)
     page.keepForLater(answer)
     now += 59 * 60_000
-    assert.deepEqual(page.takeWaiting(), answer)
+    assert.deepEqual(page.comeBack(), { answer })
     page.keepForLater(answer)
     now += 61 * 60_000
-    assert.equal(page.takeWaiting(), null)
+    assert.equal(page.comeBack(), null)
 
     Reflect.deleteProperty(globalThis, "sessionStorage")
     page.keepForLater(answer)
-    assert.equal(page.takeWaiting(), null)
+    assert.equal(page.comeBack(), null)
   })
 
   test("remembers who was here last", async () => {

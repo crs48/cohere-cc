@@ -29,9 +29,17 @@ export interface Waiting {
   choice: Choice
 }
 
+/** What somebody wanted to do when it turned out that they have to sign in first. */
+export interface Asking {
+  answer?: Waiting
+  to?: "ask"
+}
+/** Whether somebody is being asked to sign in right now. */
+export const asking = new Signal<Asking | null>(null)
+
 interface Leaving extends Pick<SignInRequest, "handle" | "create"> {
   /** It counts once they are back. */
-  answer?: Waiting
+  answer?: Waiting | undefined
 }
 
 /** Leaves for Bluesky, which sends them back to this very page. If they cannot leave, this says why. */
@@ -43,8 +51,8 @@ export async function signIn({ handle, create, answer }: Leaving = {}): Promise<
     if (!response.ok) return response.status === 429 ? "limit" : "offline"
     const reply = (await response.json()) as SignInReply
     if ("problem" in reply) return reply.problem
-    // Not any sooner, and without an answer whatever is left there goes. Otherwise somebody could give up,
-    // and what they had tapped would get the name of whoever signs in next.
+    // Not any sooner, and also without an answer, because then whatever is left there goes. Otherwise somebody
+    // could give up, and what they had tapped would get the name of whoever signs in next.
     keepForLater(answer ?? null)
     location.assign(reply.url)
   } catch {
@@ -88,24 +96,23 @@ export function readProblem(address: string): string | null {
   return rest ? `${path}?${rest}` : path!
 }
 
-const WAITING = "cohere:waiting"
+const AWAY = "cohere:away"
 
-/** Holds on to an answer until this tab comes back from Bluesky. There is only ever one. */
+/** Makes a note that this tab is off to Bluesky, and holds on to an answer until it is back. There is only ever one. */
 export function keepForLater(answer: Waiting | null): void {
   try {
-    if (answer) sessionStorage.setItem(WAITING, JSON.stringify({ ...answer, at: Date.now() }))
-    else sessionStorage.removeItem(WAITING)
+    sessionStorage.setItem(AWAY, JSON.stringify({ answer, at: Date.now() }))
   } catch {
     // Then they have to tap it once more.
   }
 }
 
-/** The answer that waits, but only once: whoever does not get it now is not the one it was kept for. */
-export function takeWaiting(): Waiting | null {
+/** What this tab was away with, or null if it was not. Only once: whoever comes later is not the one who left. */
+export function comeBack(): { answer: Waiting | null } | null {
   try {
-    const kept = JSON.parse(sessionStorage.getItem(WAITING) ?? "null") as (Waiting & { at: number }) | null
-    sessionStorage.removeItem(WAITING)
-    return kept && Date.now() - kept.at < HOUR ? { id: kept.id, choice: kept.choice } : null
+    const kept = JSON.parse(sessionStorage.getItem(AWAY) ?? "null") as { answer: Waiting | null; at: number } | null
+    sessionStorage.removeItem(AWAY)
+    return kept && Date.now() - kept.at < HOUR ? { answer: kept.answer } : null
   } catch {
     return null
   }

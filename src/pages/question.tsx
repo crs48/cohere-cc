@@ -1,6 +1,8 @@
 import { Share } from "lucide-react"
 import { useMemo } from "react"
 import { Answers, titleOf } from "@/components/answers"
+import { AroundYou } from "@/components/around"
+import { Avatar } from "@/components/avatar"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
@@ -10,10 +12,12 @@ import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
+import { nameOf, pageOf } from "@/lib/people"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
+import type { Person } from "../../shared/protocol.ts"
 
 /** One question on a page of its own, for sharing. */
 export function QuestionPage({ id }: { id: string }) {
@@ -74,6 +78,8 @@ export function QuestionPage({ id }: { id: string }) {
               {question.body}
             </h1>
             <Answers id={id} open exact={!waiting} />
+            {!waiting && <AroundYou id={id} />}
+            {question.by && <AskedBy person={question.by} />}
             {waiting ? (
               <Waiting id={id} />
             ) : (
@@ -91,6 +97,18 @@ export function QuestionPage({ id }: { id: string }) {
     </>
   )
 }
+
+const AskedBy = ({ person }: { person: Person }) => (
+  <p data-rise className="mt-6 text-[0.8125rem] text-muted-foreground">
+    <Link
+      to={pageOf(person.did)}
+      className="-mx-1.5 inline-flex max-w-full items-center gap-2 rounded-md px-1.5 py-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring-soft"
+    >
+      <Avatar person={person} className="size-5 text-[0.5625rem]" />
+      <span className="truncate">{`Asked by ${nameOf(person)}`}</span>
+    </Link>
+  </p>
+)
 
 /** Up in the bar, where a list has its search. */
 function ShareButton({ id, text }: { id: string; text: string }) {

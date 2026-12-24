@@ -685,8 +685,22 @@
     color: var(--muted-foreground);
     font-variant-numeric: tabular-nums;
   }
-  .with > span + span + span::before {
+  .with-part + .with-part::before {
     content: "· ";
+  }
+  /* What somebody thinks, on their own page. */
+  .with-sign {
+    display: grid;
+    place-items: center;
+    width: 0.875rem;
+  }
+  .with-sign > .glyph {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    color: var(--tint);
+  }
+  .with-sign > .glyph path {
+    stroke-width: 2.25;
   }
   @media (min-width: 64rem) {
     .question-row .face:has(> .with) {
@@ -708,5 +722,22 @@
     .question-row .with > span {
       position: relative;
     }
+  }
+}
+
+/* The same result again, among the people you know, on a question's own page. */
+@layer components {
+  .sum {
+    display: flex;
+    gap: 2px;
+    height: 0.5rem;
+    margin: 0.5rem 0 0.4375rem;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .sum > span {
+    flex-basis: 0;
+    min-width: 0.25rem;
+    background: var(--tint);
   }
 }
