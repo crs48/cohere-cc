@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Header, Sidebar, Status, TabBar } from "@/components/chrome"
 import { buttonVariants } from "@/components/ui/button"
+import { isWide } from "@/lib/cursor"
 import { stop as stopGlide } from "@/lib/glide"
+import { notify } from "@/lib/notice"
+import { overlay } from "@/lib/overlay"
+import { arrive } from "@/lib/passage"
 import { Link, savedScroll, usePlace } from "@/lib/router"
+import { useSignal } from "@/lib/signal"
 import { Ask } from "@/pages/ask"
 import { QuestionPage } from "@/pages/question"
 import { Questions } from "@/pages/questions"
@@ -22,6 +27,7 @@ export function App() {
     const start = list ? Math.min(scrollY, scrollY + list.getBoundingClientRect().top) : 0
     stopGlide()
     scrollTo(0, savedScroll(key) ?? start)
+    arrive()
   }, [key, path])
   // Tell people who listen to the page that it is a different one now.
   useEffect(() => {
@@ -45,8 +51,36 @@ export function App() {
       <div className="frame" aria-hidden />
       <TabBar />
       <Status />
+      <Overlays />
     </>
   )
+}
+
+/** The command menu and the list of shortcuts. The page does not wait for them, and few phones ever need them. */
+function Overlays() {
+  const wanted = useSignal(overlay) !== null
+  const [Loaded, setLoaded] = useState<ComponentType | null>(null)
+  useEffect(() => {
+    if (Loaded || !(wanted || isWide())) return
+    const load = async () => {
+      try {
+        const { Overlays } = await import("@/components/overlays")
+        setLoaded(() => Overlays)
+      } catch {
+        // Somebody who has never been here with a connection before does not have it yet.
+        if (!wanted) return
+        overlay.set(null)
+        notify("Can’t open that right now. Check your connection.")
+      }
+    }
+    if (wanted) {
+      void load()
+      return
+    }
+    const timer = setTimeout(load, 800)
+    return () => clearTimeout(timer)
+  }, [wanted, Loaded])
+  return Loaded && <Loaded />
 }
 
 function Page({ path }: { path: string }) {

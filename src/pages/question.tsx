@@ -9,9 +9,9 @@ import { Waiting } from "@/components/waiting"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
 import { play } from "@/lib/motion"
-import { notify } from "@/lib/notice"
 import { formatCount, shares } from "@/lib/numbers"
 import { Link, usePlace } from "@/lib/router"
+import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
 
@@ -37,9 +37,12 @@ export function QuestionPage({ id }: { id: string }) {
           <article
             data-question={id}
             data-answered={answered || undefined}
-            className="mx-auto max-w-2xl px-4 pt-1 pb-7 lg:px-5 lg:pt-12 lg:pb-12"
+            className="mx-auto max-w-2xl px-5 pt-1 pb-7 lg:pt-12 lg:pb-12"
           >
-            <div className="mb-2.5 flex items-baseline justify-between gap-3 text-[0.8125rem] text-muted-foreground lg:mb-3">
+            <div
+              data-rise="fade"
+              className="mb-2.5 flex items-baseline justify-between gap-3 text-[0.8125rem] text-muted-foreground lg:mb-3"
+            >
               <span className="min-w-0 lg:hidden">
                 <Trail topicId={question.topicId} within={null} />
               </span>
@@ -47,6 +50,7 @@ export function QuestionPage({ id }: { id: string }) {
             </div>
             <h1
               tabIndex={-1}
+              data-shared={`q/${id}`}
               className="mb-6 text-2xl leading-[1.25] font-semibold tracking-[-0.021em] text-balance outline-none lg:text-[1.75rem]"
             >
               {question.body}
@@ -57,7 +61,7 @@ export function QuestionPage({ id }: { id: string }) {
             ) : (
               <>
                 <Breakdown id={id} />
-                <div data-moves>
+                <div data-moves data-rise>
                   <ShareButton id={id} text={question.body} />
                   {store.contact && <Report id={id} text={question.body} to={store.contact} />}
                 </div>
@@ -101,7 +105,7 @@ function Breakdown({ id }: { id: string }) {
 
   const share = shares(view)
   return (
-    <div ref={block}>
+    <div ref={block} data-rise>
       {answered ? (
         <table className="mt-6 w-full text-sm tabular-nums">
           <caption className="sr-only">All answers</caption>
@@ -126,19 +130,13 @@ function Breakdown({ id }: { id: string }) {
 }
 
 function ShareButton({ id, text }: { id: string; text: string }) {
-  const share = async () => {
-    const url = `${location.origin}/q/${id}`
-    try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: text, url })
-      await navigator.clipboard.writeText(url)
-      notify("Link copied")
-    } catch (error) {
-      // Closing the share sheet is not a problem.
-      if ((error as Error).name !== "AbortError") notify(url)
-    }
-  }
   return (
-    <Button variant="outline" size="lg" className="mt-5 h-11 w-full text-[0.9375rem] lg:h-9 lg:text-sm" onClick={share}>
+    <Button
+      variant="outline"
+      size="lg"
+      className="mt-5 h-11 w-full text-[0.9375rem] lg:h-9 lg:text-sm"
+      onClick={() => shareQuestion(id, text)}
+    >
       <Share /> Share this question
     </Button>
   )
@@ -175,8 +173,8 @@ function useMore(id: string, topicId: string | undefined): string[] {
 
 function More({ ids }: { ids: string[] }) {
   return (
-    <section className="border-t">
-      <h2 data-moves className="section-title">
+    <section>
+      <h2 data-moves data-rise className="section-title border-t">
         More questions
       </h2>
       <ol className="question-list">
@@ -184,7 +182,7 @@ function More({ ids }: { ids: string[] }) {
           <QuestionRow key={other} id={other} />
         ))}
       </ol>
-      <div data-moves className="flex justify-center py-5">
+      <div data-moves data-rise className="flex justify-center py-5">
         <Link to="/" className={buttonVariants({ size: "lg", variant: "outline" })}>
           All questions
         </Link>

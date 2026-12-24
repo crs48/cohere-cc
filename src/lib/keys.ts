@@ -1,5 +1,5 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, idOf, inSight, isOpen, lastAnswered, placeOf, questions } from "./answering"
+import { answer, goTo, idOf, isOpen, lastAnswered, onHand, placeOf, questions } from "./answering"
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
@@ -50,6 +50,9 @@ const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 /** What "/" does here. Pages that have a search of their own say so. */
 export const search: { open: (() => void) | null } = { open: null }
 
+/** Where the keys mean something else. The list of shortcuts is there to try them out, so it lets them through. */
+const BUSY = "input, textarea, select, [role=dialog]:not([data-shortcuts]), [role=alertdialog]"
+
 export function listenToKeys(): void {
   addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.isComposing) return
@@ -59,7 +62,7 @@ export function listenToKeys(): void {
       overlay.set(overlay.get() === "menu" ? null : "menu")
       return
     }
-    const typing = (event.target as Element).closest("input, textarea, select, [role=dialog], [role=alertdialog]")
+    const typing = (event.target as Element).closest(BUSY)
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return
     if (press(key, event)) event.preventDefault()
   })
@@ -82,7 +85,7 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
     case "o":
     case "enter": {
       // On a link or a button, Enter does what it always does.
-      const here = current()
+      const here = onHand()
       if ((key === "enter" && (target as Element).closest("a, button")) || !here?.matches(".question-row")) return false
       return go(`/q/${idOf(here)}`)
     }
@@ -102,9 +105,13 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
       return go(askPath({ topic: pathname.startsWith("/t/") ? pathname.slice(3) : null }))
     }
     case "?":
-      overlay.set("keys")
+      overlay.set(overlay.get() === "keys" ? null : "keys")
       return true
     case "escape":
+      if (overlay.get() === "keys") {
+        overlay.set(null)
+        return true
+      }
       if (!location.pathname.startsWith("/q/")) return false
       back("/")
       return true
@@ -123,7 +130,7 @@ function step(by: 1 | -1, hurried: boolean): boolean {
   const all = questions()
   if (all.length === 0) return false
   used("keys")
-  const here = current()
+  const here = onHand()
   // If you have scrolled away, you start with what you see.
   const next = here && idOf(here) === cursor.id ? all[all.indexOf(here) + by] : here
   if (next) goTo(next, { hurried })
@@ -131,24 +138,11 @@ function step(by: 1 | -1, hurried: boolean): boolean {
 }
 
 function choose(choice: Choice): boolean {
-  const here = current()
+  const here = onHand()
   if (!here) return false
   // To change an answer you have to be on it. Nobody should do that by accident.
   if (!isOpen(here) && idOf(here) !== cursor.id) return true
   used("keys")
   answer(idOf(here), choice)
   return true
-}
-
-/** The question you are on. If it is out of sight, the first one in view, best of all one that is waiting for an answer. */
-function current(): HTMLElement | null {
-  const { top, bottom } = inSight()
-  const isInView = (place: HTMLElement) => {
-    const box = place.getBoundingClientRect()
-    return box.bottom > top + 8 && box.top < bottom - 8
-  }
-  const here = cursor.id === null ? null : placeOf(cursor.id)
-  if (here && isInView(here)) return here
-  const seen = questions().filter(isInView)
-  return seen.find(isOpen) ?? seen[0] ?? null
 }

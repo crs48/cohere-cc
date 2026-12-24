@@ -3,6 +3,8 @@
 @import "@fontsource-variable/inter";
 @import "./components/ui/shadcn.css";
 @import "./styles/frame.css";
+@import "./styles/overlay.css";
+@import "./styles/passage.css";
 @import "./styles/question.css";
 
 @source "../index.html";
@@ -71,6 +73,8 @@
   --raised-hover: #fafafb;
   --raised-edge: 0 0 0 1px rgb(20 24 34 / 0.09), 0 1px 2px rgb(20 24 34 / 0.07);
   --faint: #b4b7be;
+  --floating-edge: 0 0 0 1px rgb(20 24 34 / 0.08), 0 4px 12px rgb(20 24 34 / 0.07), 0 16px 48px rgb(20 24 34 / 0.16);
+  --veil: rgb(20 24 34 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +110,8 @@
     --raised-hover: #303238;
     --raised-edge: 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.35);
     --faint: #555a63;
+    --floating-edge: 0 0 0 1px rgb(255 255 255 / 0.09), 0 4px 12px rgb(0 0 0 / 0.4), 0 24px 64px rgb(0 0 0 / 0.55);
+    --veil: rgb(0 0 0 / 0.42);
   }
 }
 

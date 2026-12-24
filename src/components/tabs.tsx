@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
 import { type Spot, slideFrom } from "@/lib/highlight"
+import { between, type Feel, isMoving } from "@/lib/motion"
 import { Link } from "@/lib/router"
 import { cn } from "@/lib/utils"
 
@@ -35,24 +36,58 @@ export function Tabs({
   )
 }
 
-/** Slides the pill in a container to where it is now, whenever it has moved to somewhere else. */
-export function useSlidingPill(container: RefObject<HTMLElement | null>, current: string): void {
-  const last = useRef<{ current: string; spot: Spot }>(undefined)
+/**
+ * Slides the pill in a container from where you last saw it to the one it is in now, and scrolls
+ * the container so far that all of it is in view. Without a feel, it is just there.
+ */
+export function useSlidingPill(
+  container: RefObject<HTMLElement | null>,
+  current: string,
+  feel: Feel | null = "glide",
+): void {
+  const last = useRef<{ current: string; seen: () => Spot }>(undefined)
   useLayoutEffect(() => {
-    const pill = container.current?.querySelector<HTMLElement>(".pill")
-    if (!pill) {
+    const [box, pill] = [container.current, container.current?.querySelector<HTMLElement>(".pill")]
+    if (!box || !pill) {
       last.current = undefined
       return
     }
-    const [box, from] = [pill.getBoundingClientRect(), container.current!.getBoundingClientRect()]
-    const { scrollLeft, scrollTop } = container.current!
-    const spot = {
-      left: box.left - from.left + scrollLeft,
-      top: box.top - from.top + scrollTop,
-      width: box.width,
-      height: box.height,
+    const moved = last.current?.current !== current
+    if (!moved && isMoving(pill)) return
+    const from = last.current?.seen()
+    const [x, y] = moved ? reveal(box, pill) : [0, 0]
+    const spot = spotOf(pill, box)
+    let seen = () => spot
+    if (moved && from && feel) {
+      // What you have seen last, before the container was scrolled.
+      const start = { ...from, left: from.left + x, top: from.top + y }
+      const { now } = slideFrom(pill, start, spot, feel)
+      seen = () => mix(start, spot, now().left)
     }
-    if (last.current && last.current.current !== current) slideFrom(pill, last.current.spot, spot, "glide")
-    last.current = { current, spot }
-  }, [container, current])
+    last.current = { current, seen }
+  })
+}
+
+function spotOf(element: HTMLElement, container: HTMLElement): Spot {
+  const [box, from] = [element.getBoundingClientRect(), container.getBoundingClientRect()]
+  const { scrollLeft, scrollTop } = container
+  const [left, top] = [box.left - from.left + scrollLeft, box.top - from.top + scrollTop]
+  return { left, top, width: box.width, height: box.height }
+}
+
+const mix = (from: Spot, to: Spot, left: number): Spot => ({
+  left: between(from.left, to.left, left),
+  top: between(from.top, to.top, left),
+  width: between(from.width, to.width, left),
+  height: between(from.height, to.height, left),
+})
+
+/** Scrolls a container, and nothing but the container, until all of an element is in view. Says how far. */
+function reveal(container: HTMLElement, element: HTMLElement): [number, number] {
+  const [box, view] = [element.getBoundingClientRect(), container.getBoundingClientRect()]
+  const { scrollLeft, scrollTop } = container
+  const x = Math.min(0, box.left - view.left) || Math.max(0, box.right - view.right)
+  const y = Math.min(0, box.top - view.top) || Math.max(0, box.bottom - view.bottom)
+  if (x || y) container.scrollBy({ left: x, top: y, behavior: "instant" })
+  return [container.scrollLeft - scrollLeft, container.scrollTop - scrollTop]
 }

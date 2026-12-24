@@ -102,7 +102,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
           </Button>
         )}
       </Header>
-      <div data-moves>
+      <div data-moves data-rise>
         {newcomer && !term && topicId === null && (
           <p className="px-4 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:px-5 lg:pt-6 lg:pb-5">
             Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>

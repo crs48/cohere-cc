@@ -35,15 +35,26 @@ function read(): Place {
   return { key, path: location.pathname, query: new URLSearchParams(location.search) }
 }
 
-function move(): void {
+/** Called just before the page changes, while it still looks the way it did. */
+export const leaving: { tell: ((from: Place, to: Place, shown: boolean) => void) | null } = { tell: null }
+
+/** `shown` is whether the way from one page to the other has been shown already. */
+function move(shown = false): void {
+  const from = place
   place = read()
   settle()
+  leaving.tell?.(from, place, shown)
   for (const callback of watchers) callback()
 }
 
-addEventListener("popstate", () => {
+/** Going back was somebody's wish here on the page, and not a gesture the browser knows of. */
+let asked = false
+
+addEventListener("popstate", (event) => {
   scrolls.set(place.key, scrollY)
-  move()
+  // Whoever swipes back sees the last page slide in. Older browsers do not say so.
+  move(!asked && event.hasUAVisualTransition !== false)
+  asked = false
 })
 
 /** Returns the key of the new place. */
@@ -62,8 +73,12 @@ export const canGoBack = (): boolean => depth() > 0
 
 /** Back to where you came from. Whoever has followed a link from elsewhere goes to `otherwise`. */
 export function back(otherwise: string): void {
-  if (canGoBack()) history.back()
-  else navigate(otherwise)
+  if (!canGoBack()) {
+    navigate(otherwise)
+    return
+  }
+  asked = true
+  history.back()
 }
 
 let timer = 0

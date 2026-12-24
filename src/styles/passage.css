@@ -1,0 +1,20 @@
+/* What goes from one page to the next, as told in src/lib/passage.ts. */
+@layer components {
+  [data-shared] {
+    transform-origin: 0 0;
+  }
+  [data-carried] {
+    position: relative;
+    z-index: 1;
+  }
+  /* What it looked like on the last page. */
+  .ghost {
+    position: fixed;
+    z-index: 15;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .ghost::before {
+    content: attr(data-text);
+  }
+}

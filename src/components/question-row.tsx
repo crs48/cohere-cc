@@ -40,7 +40,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
         <span className="lens" aria-hidden />
         <div className="face">
           <Status choice={choice} />
-          <h3>
+          <h3 data-shared={`q/${id}`}>
             <Link to={`/q/${id}`}>{question.body}</Link>
           </h3>
           <p className="meta">

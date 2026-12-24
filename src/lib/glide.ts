@@ -12,7 +12,7 @@ const MOVES = ".question-row, [data-moves]"
 /** Just after an answer, a second tap by accident must not hit the question that slides in. */
 const GUARD_MS = 260
 
-interface Place {
+export interface Place {
   top: number
   height: number
   /** How fast it is moving already, in pixels per second. */
@@ -70,7 +70,10 @@ export function rearrange(change: () => void, { feel, scroll, delay = 0, guarded
       steps.push(() => run(face, { clipPath: (left) => `inset(-1rem -1rem ${grown * left}px)` }, feel, options))
     }
   }
-  const toolbar = moveToolbar(toolbarBefore, before, feel, delay)
+  const list = document.querySelector<HTMLElement>("[data-list]")
+  const by = list && toolbarBefore ? toolbarBefore.top - list.getBoundingClientRect().top : 0
+  const speed = list ? before.get(list.closest<HTMLElement>("[data-moves]")!)?.speed : 0
+  const toolbar = moveToolbar(by, feel, { delay, speed })
   const highlight = moveLens(lensBefore, lensWas, before, feel, delay)
   for (const step of [...steps, toolbar, highlight]) step?.()
   if (left && left !== lensBefore) run(left, { opacity: (left) => left }, "swift", options)
@@ -100,7 +103,8 @@ function keepOff(): void {
   guard = window.setTimeout(() => delete dataset.guard, GUARD_MS)
 }
 
-function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]]): void {
+/** Shows something on its way, until something else happens here. */
+export function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]?]): void {
   moving.set(element, play(element, ...how))
 }
 
@@ -108,7 +112,7 @@ function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parame
 const LENS = ".question-row[data-current] .lens"
 
 /** Where everything is right now, as far as you can see and a screenful beyond it. */
-function places(): Map<HTMLElement, Place> {
+export function places(): Map<HTMLElement, Place> {
   const found = new Map<HTMLElement, Place>()
   const all = document.querySelectorAll<HTMLElement>(MOVES)
   const near = (element: HTMLElement) => {
@@ -129,17 +133,19 @@ function places(): Map<HTMLElement, Place> {
   return found
 }
 
-/** The toolbar goes along with the list until it reaches the top of the screen, and stays there. */
-function moveToolbar(then: DOMRect | undefined, before: Map<HTMLElement, Place>, feel: Feel, delay: number) {
+/**
+ * The toolbar goes along with the list until it reaches the top of the screen, and stays there.
+ * `by` is how far from here the list was.
+ */
+export function moveToolbar(by: number, feel: Feel, options: { delay?: number; speed?: number } = {}) {
   const bar = document.querySelector<HTMLElement>("[data-toolbar]")
   const list = document.querySelector<HTMLElement>("[data-list]")
-  if (!then || !bar || !list) return
+  if (!bar || !list) return
   const [now, natural] = [bar.getBoundingClientRect().top, list.getBoundingClientRect().top]
   const top = Number.parseFloat(getComputedStyle(bar).top)
-  if (Math.max(natural, then.top) <= top) return
-  const speed = before.get(list.closest<HTMLElement>("[data-moves]")!)?.speed
+  if (Math.max(natural, natural + by) <= top) return
   const transform = (left: number) => `translateY(${Math.max(top, natural + left) - now}px)`
-  return () => run(bar, { transform }, feel, { delay, from: then.top - natural, speed })
+  return () => run(bar, { transform }, feel, { ...options, from: by })
 }
 
 /** The highlight goes from the question you were on to the one you are on now. */

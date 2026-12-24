@@ -1,0 +1,36 @@
+@layer components {
+  /* Lies over the page. */
+  .floating {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--floating-edge);
+  }
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--veil);
+  }
+
+  .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.3125rem;
+    border-radius: 0.3125rem;
+    background: var(--raised);
+    box-shadow: var(--raised-edge);
+    font: 500 0.6875rem / 1 var(--font-sans);
+    color: var(--muted-foreground);
+    transition:
+      color 200ms,
+      background-color 200ms;
+  }
+  .key[data-pressed] {
+    background: var(--foreground);
+    color: var(--background);
+    transition: none;
+  }
+}

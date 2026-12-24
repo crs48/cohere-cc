@@ -57,7 +57,12 @@ export function Header({
           <ChevronLeft className="size-5.5" strokeWidth={1.75} />
         </Button>
       )}
-      <Link to="/" aria-label="Cohere" className="mr-auto min-w-0 overflow-hidden rounded-md lg:hidden">
+      <Link
+        to="/"
+        aria-label="Cohere"
+        data-shared="logo"
+        className="mr-auto min-w-0 overflow-hidden rounded-md lg:hidden"
+      >
         <Logo />
       </Link>
       <div className="mr-auto hidden min-w-0 items-center gap-1.5 text-[0.8125rem] lg:flex">{title}</div>

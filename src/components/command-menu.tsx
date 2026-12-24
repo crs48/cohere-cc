@@ -1,0 +1,199 @@
+import { Dialog } from "@base-ui/react/dialog"
+import { Check } from "lucide-react"
+import { type KeyboardEvent, useDeferredValue, useId, useMemo, useRef, useState } from "react"
+import { Keys } from "@/components/kbd"
+import { useSlidingPill } from "@/components/tabs"
+import { idOf, onHand } from "@/lib/answering"
+import { type Command, findCommands } from "@/lib/commands"
+import { used } from "@/lib/cursor"
+import { overlay } from "@/lib/overlay"
+import { type Look, useComing } from "@/lib/presence"
+import { usePlace } from "@/lib/router"
+import { useSignal } from "@/lib/signal"
+import { cn } from "@/lib/utils"
+import { store } from "@/sync/client"
+
+const VEIL: Look = { opacity: (out) => 1 - out }
+const SHEET: Look = {
+  opacity: (out) => 1 - out,
+  transform: (out) => `translateY(${out * -8}px) scale(${1 - out * 0.025})`,
+}
+
+/** Everything there is on this site, a few letters away. */
+export function CommandMenu() {
+  const shown = useSignal(overlay) === "menu"
+  return (
+    <Dialog.Root open={shown} onOpenChange={(open) => !open && overlay.set(null)}>
+      <Dialog.Portal>
+        <Sheet shown={shown} />
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+function Sheet({ shown }: { shown: boolean }) {
+  const [veil, sheet] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
+  const input = useRef<HTMLInputElement>(null)
+  // What a command does is worth seeing, so the menu gets out of the way first.
+  const chosen = useRef<Command>(undefined)
+  const time = useComing(shown, sheet, SHEET)
+  useComing(shown, veil, VEIL)
+
+  const run = (command: Command) => {
+    if (chosen.current) return
+    chosen.current = command
+    // The way it is chosen says nothing about how somebody goes on, but the keys are at hand now.
+    used("keys")
+    const next = overlay.get()
+    overlay.set(null)
+    setTimeout(command.run, next === "menu" ? time.current * 0.6 : 0)
+  }
+  return (
+    <>
+      <Dialog.Backdrop ref={veil} className="veil" />
+      <Dialog.Popup
+        ref={sheet}
+        aria-label="Find anything"
+        initialFocus={input}
+        className="floating fixed top-[max(0.75rem,13dvh)] left-1/2 z-50 flex max-h-[min(30rem,calc(100dvh-1.5rem))] w-[min(40rem,calc(100vw-1.5rem))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl outline-none"
+      >
+        <Search input={input} run={run} />
+      </Dialog.Popup>
+    </>
+  )
+}
+
+function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null>; run: (command: Command) => void }) {
+  const place = usePlace()
+  // The question you were on when the menu opened. The page behind it does not go anywhere meanwhile.
+  const [here] = useState(() => {
+    const row = onHand()
+    return row && idOf(row)
+  })
+  const [text, setText] = useState("")
+  const typed = useDeferredValue(text.trim())
+  const groups = useMemo(() => findCommands({ typed, place, onHand: here }), [typed, place, here])
+  const commands = useMemo(() => groups.flatMap(({ commands }) => commands), [groups])
+
+  // The first one is what you most likely want, until you go to another.
+  const [picked, setPicked] = useState<{ from: typeof groups; id: string; byMouse: boolean } | null>(null)
+  const pick = picked?.from === groups ? picked : null
+  const current = commands.find(({ id }) => id === pick?.id) ?? commands[0]
+  const list = useRef<HTMLDivElement>(null)
+  useSlidingPill(list, `${typed} ${current?.id}`, pick && !pick.byMouse ? "swift" : null)
+  const pointer = useRef({ x: -1, y: -1 })
+  const id = useId()
+
+  const step = (by: number) => {
+    const at = commands.indexOf(current!) + by
+    // Past the last one comes the first, but not for somebody who holds the key down.
+    const next = commands[(at + commands.length) % commands.length]
+    if (next) setPicked({ from: groups, id: next.id, byMouse: false })
+  }
+  const press = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
+    const key = event.key.toLowerCase()
+    const down = key === "arrowdown" || (event.ctrlKey && (key === "n" || key === "j"))
+    const up = key === "arrowup" || (event.ctrlKey && (key === "p" || key === "k"))
+    if ((down || up) && !(event.repeat && (down ? current === commands.at(-1) : current === commands[0]))) {
+      step(down ? 1 : -1)
+    } else if (key === "enter" && current) run(current)
+    else if (!down && !up) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  const question = here ? store.question(here) : undefined
+  return (
+    <>
+      <div className="shrink-0 border-b px-4 pt-3.5">
+        {question && !typed && (
+          <p className="mb-2 -ml-0.5 inline-block max-w-full truncate rounded-md bg-lens px-2 py-1 align-top text-xs text-muted-foreground">
+            {question.body}
+          </p>
+        )}
+        <input
+          ref={input}
+          type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={current && `${id}-${current.id}`}
+          aria-autocomplete="list"
+          aria-label="Search questions, topics and commands"
+          placeholder="Search questions, topics and commands"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={press}
+          className="block w-full bg-transparent pt-0.5 pb-3.5 text-lg leading-6 tracking-[-0.012em] outline-none placeholder:text-muted-foreground"
+        />
+      </div>
+      <div
+        ref={list}
+        id={`${id}-list`}
+        role="listbox"
+        aria-label="Results"
+        className="relative min-h-0 flex-1 scroll-py-2 overflow-y-auto overscroll-contain p-2"
+      >
+        {groups.map(({ name, commands }, i) => (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset is for forms
+          <div key={name} role="group" aria-labelledby={`${id}-group-${i}`}>
+            <h2 id={`${id}-group-${i}`} className="flex h-8 items-end px-2 pb-1.5 text-xs text-muted-foreground">
+              {name}
+            </h2>
+            {commands.map((command) => (
+              <Option
+                key={command.id}
+                id={`${id}-${command.id}`}
+                command={command}
+                current={command === current}
+                onClick={() => run(command)}
+                onPointerMove={({ clientX: x, clientY: y }) => {
+                  // It is the list that moves under the mouse when you go through it by keys.
+                  if (x === pointer.current.x && y === pointer.current.y) return
+                  pointer.current = { x, y }
+                  if (command !== current) setPicked({ from: groups, id: command.id, byMouse: true })
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function Option({
+  id,
+  command: { name, icon, keys, note, on },
+  current,
+  ...props
+}: { id: string; command: Command; current: boolean } & Pick<
+  React.ComponentProps<"div">,
+  "onClick" | "onPointerMove"
+>) {
+  return (
+    // biome-ignore lint/a11y/useFocusableInteractive: the focus stays where you type
+    <div
+      id={id}
+      role="option"
+      aria-selected={current}
+      className={cn(
+        "relative isolate flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-[0.8125rem] select-none [&_svg]:size-4 [&_svg]:shrink-0",
+        current ? "text-foreground" : "text-foreground/90",
+      )}
+      {...props}
+    >
+      {current && <span className="pill -z-1" aria-hidden />}
+      <span className="flex w-4.5 shrink-0 justify-center text-muted-foreground">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {on && <Check className="text-muted-foreground" aria-label="Current" />}
+      {note && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">{note}</span>}
+      {keys && <Keys of={keys} />}
+    </div>
+  )
+}

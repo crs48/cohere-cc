@@ -31,6 +31,19 @@ export function inSight(): { top: number; bottom: number } {
   return { top: stuck, bottom: tabs?.height ? tabs.top : innerHeight - (isWide() ? 8 : 0) }
 }
 
+/** The question you are on. If it is out of sight, the first one in view, best of all one that is waiting for an answer. */
+export function onHand(): HTMLElement | null {
+  const { top, bottom } = inSight()
+  const isInView = (place: HTMLElement) => {
+    const box = place.getBoundingClientRect()
+    return box.bottom > top + 8 && box.top < bottom - 8
+  }
+  const here = cursor.id === null ? null : placeOf(cursor.id)
+  if (here && isInView(here)) return here
+  const seen = questions().filter(isInView)
+  return seen.find(isOpen) ?? seen[0] ?? null
+}
+
 /** The questions you have answered on this visit, for going back to one. */
 const answered: string[] = []
 export const lastAnswered = (): string | undefined => answered.findLast((id) => placeOf(id))

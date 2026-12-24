@@ -46,6 +46,8 @@ interface Options {
   speed?: number
   /** In seconds. */
   delay?: number
+  /** It is on its way out, and looks like that until the page has taken it away. */
+  leaves?: boolean
 }
 
 /** What every element is in the middle of, by what is changing about it. */
@@ -63,7 +65,7 @@ export function still(element: Element): void {
  * nothing is left behind when a movement is over, or when it is cut short.
  */
 export function play(element: Element, frames: Frames, feel: Feel, options: Options = {}): Playing {
-  const { from = 1, speed = 0, delay = 0 } = options
+  const { from = 1, speed = 0, delay = 0, leaves = false } = options
   const calm = isCalm()
   const names = Object.keys(frames).filter((name) => !calm || name === "opacity")
   const lefts = calm ? [from, 0] : way(from, speed, feel)
@@ -89,7 +91,7 @@ export function play(element: Element, frames: Frames, feel: Feel, options: Opti
       delay: calm ? 0 : delay,
       ease: "linear",
     })
-  if (playing) void playing.then(clean)
+  if (playing && !leaves) void playing.then(clean)
 
   const result: Playing = {
     lasts: delay * 1000 + (lefts.length - 1) * step,
