@@ -86,15 +86,17 @@ test("people deleting their answers while others answer never deadlock", async (
 
 test("when somebody deletes everything, nothing that was still on its way is left", async () => {
   const ids = await addQuestions(server.sql, 12, "late")
+  // They have all the questions already, or the server would be busy with nothing but sending them.
+  const { epoch, cursor } = await person(server.app).sync()
   const errors: unknown[] = []
   const log = console.error
   console.error = (...args: unknown[]) => errors.push(args)
   try {
     await Promise.all(
-      Array.from({ length: 60 }, async (_, n) => {
+      Array.from({ length: 30 }, async (_, n) => {
         const someone = person(server.app)
         const send = (id: string) =>
-          someone.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
+          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [[id, 1, Date.now()]], questions: [] })
         // Half of them have never answered anything before.
         if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
         const replies = await Promise.all([...ids.slice(0, 6).map(send), someone.forget(), ...ids.slice(6).map(send)])

@@ -3,6 +3,7 @@ import type { Me } from "../shared/protocol.ts"
 import { type Account, type Bluesky, PROFILES_AT_ONCE, Refused } from "./bluesky.ts"
 import type { Sql, Transaction } from "./db.ts"
 import { forget } from "./forget.ts"
+import { reasonOf } from "./reason.ts"
 
 /** Only the server that holds this lock looks after everybody. While a new version starts, there are two. */
 const LOCK = 7_264_016
@@ -25,7 +26,7 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
   const underWay = new Map<string, Promise<void>>()
 
   const log = (error: unknown) => {
-    if (!stop.signal.aborted) console.error("Could not refresh somebody:", (error as Error).message)
+    if (!stop.signal.aborted) console.error("Could not refresh somebody:", reasonOf(error))
   }
 
   /** Fetches somebody's list and puts it in place of the old one, all at once. */

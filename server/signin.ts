@@ -17,6 +17,7 @@ import { z } from "zod"
 import type { Me, SignInProblem, SignInReply } from "../shared/protocol.ts"
 import type { Bluesky } from "./bluesky.ts"
 import type { Sql } from "./db.ts"
+import { reasonOf } from "./reason.ts"
 import { type Refresher, saveAccount } from "./refresh.ts"
 import type { Sessions } from "./sessions.ts"
 
@@ -255,7 +256,7 @@ const isUnknown = (error: unknown): boolean =>
   error instanceof OAuthResolverError && (error.cause as Error | undefined)?.name === "IdentityResolverError"
 
 /** Some of these words come from the address, so nobody gets to write lines of their own into the log. */
-const log = (what: string, error: unknown) => console.error(`${what}:`, JSON.stringify((error as Error).message))
+const log = (what: string, error: unknown) => console.error(`${what}:`, JSON.stringify(reasonOf(error)))
 
 /** What people type or paste: "@Alice.bsky.social", "alice", a link to a profile, invisible characters and all. */
 export function toHandle(text: string): string | null {
