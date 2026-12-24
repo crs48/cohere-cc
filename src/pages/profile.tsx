@@ -63,13 +63,16 @@ function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
   return isMe ? <Yourself profile={profile} /> : <Somebody profile={profile} />
 }
 
-/** Who it is, at the top of the page. What you tapped in the list becomes the heading. */
+/**
+ * Who it is, at the top of the page. What you tapped in the list becomes the heading. It goes below the picture if
+ * there is no room for a name beside it, as with large letters on a phone.
+ */
 function Head({ person, children }: { person: Person; children: ReactNode }) {
   const { did, handle } = person
   return (
-    <div data-moves data-rise className="flex items-center gap-4 px-5 pt-2 pb-5 lg:pt-9">
+    <div data-moves data-rise className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-2 pb-5 lg:pt-9">
       <Avatar person={person} className="size-16 text-xl" />
-      <div className="min-w-0">
+      <div className="min-w-0 shrink grow basis-32">
         <h1 data-shared={`u/${did}`} className={cn(PAGE_TITLE, "max-w-max truncate")}>
           {nameOf(person)}
         </h1>
