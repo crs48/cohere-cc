@@ -1,9 +1,11 @@
 import { engine, store } from "@/sync/client"
 import type { Care } from "../../shared/protocol.ts"
 import type { Marks } from "../sync/store.ts"
+import { isNobody } from "./answering"
 import { lastInput } from "./cursor"
 import { say, tell } from "./notice"
 import { placeOf } from "./parts"
+import { asking } from "./signin"
 
 /** The first tap is for what somebody cares about a lot. Another one makes it a little, and the third takes it back. */
 const next = (care: Care): Care => (care === 0 ? 1 : care === 1 ? -1 : 0)
@@ -22,6 +24,10 @@ export function revisit(id: string, wanted = !store.view(id).revisit): void {
 }
 
 function mark(id: string, marks: Partial<Marks>, text: string): void {
+  if (isNobody()) {
+    asking.set({})
+    return
+  }
   if (!engine.mark(id, marks)) return
   if (lastInput() === "touch") navigator.vibrate?.(8)
   const [name] = Object.keys(marks)

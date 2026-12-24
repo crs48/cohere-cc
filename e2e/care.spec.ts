@@ -2,6 +2,7 @@ import { expect, type Locator } from "@playwright/test"
 import {
   button,
   choose,
+  enter,
   idsOf,
   installed,
   look,
@@ -137,6 +138,36 @@ test("both work without a connection, in every tab, and are sent later", async (
   await expectRevisit(question(page, id), true)
   await context.setOffline(false)
   await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual([[id, 1, ANY, 1, true]])
+})
+
+test("whoever has been signed out is asked to sign in, and what they said before that is kept", async ({
+  page,
+  context,
+}) => {
+  const ann = await enter(context)
+  await page.goto("/t/short-term?show=all")
+  const first = rows(page).first()
+  const [id] = (await idsOf(first)) as [string]
+  await choose(first, "Agree")
+  await expect.poll(() => saved(page)).toEqual([[id, 1, ANY, 0, false]])
+  await still(page)
+  // No session lasts for ever. The page only hears of it when it has something to send.
+  await context.clearCookies({ name: "session" })
+  await press(caring(first))
+  await expect(page.getByRole("status").filter({ hasText: "Sign in again to send 1 answer." })).toBeVisible()
+  await press(revisiting(first))
+  const sheet = page.getByRole("dialog", { name: "Sign in to Cohere" })
+  await expect(sheet).toBeVisible()
+  await look(page)
+  await press(sheet.getByRole("button", { name: "Close" }))
+  await expect(sheet).toHaveCount(0)
+  await expectCare(first, "a lot")
+  await expectRevisit(first, false)
+
+  await enter(context, ann)
+  await page.reload()
+  await expectCare(question(page, id), "a lot")
+  await expect.poll(() => saved(page)).toEqual([[id, 1, ANY, 1, false]])
 })
 
 test("whoever passes has nothing to care about, and what is taken back leaves nothing behind", async ({ page }) => {
