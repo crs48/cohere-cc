@@ -8,7 +8,7 @@ const DEVICES = { iphone: "iPhone 15", android: "Pixel 7", desktop: "Desktop Chr
  */
 export default defineConfig({
   testDir: "e2e",
-  testMatch: process.env.LIVE_URL ? "live.spec.ts" : "app.spec.ts",
+  testMatch: process.env.LIVE_URL ? "live.spec.ts" : ["app.spec.ts", "review.spec.ts"],
   fullyParallel: true,
   workers: 4,
   retries: process.env.CI ? 1 : 0,

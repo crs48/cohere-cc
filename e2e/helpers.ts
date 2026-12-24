@@ -5,8 +5,11 @@ import { createInterface } from "node:readline"
 import { test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
 import type { Choice, PushRequest, Question, SyncResponse, VoteRow } from "../shared/protocol.ts"
+import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
+/** What the owners type in to approve questions. Made up for each run. */
+export const REVIEW_KEY = randomBytes(24).toString("base64")
 
 export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { site: string }>({
   /**
@@ -29,6 +32,7 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { sit
           NODE_ENV: "production",
           PORT: "0",
           CONTACT: "owner@example.com",
+          REVIEW_KEY,
         },
         stdio: ["ignore", "pipe", "inherit"],
       })
@@ -84,11 +88,17 @@ export const button = (within: Locator, name: "Agree" | "Pass" | "Disagree"): Lo
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
 
 let address = ""
-const api = async (path: string, init: RequestInit = {}): Promise<SyncResponse> => {
+const api = async <T = SyncResponse>(path: string, init: RequestInit = {}): Promise<T> => {
   const headers = { "x-cohere-protocol": "1", "content-type": "application/json", ...init.headers }
   const response = await fetch(`${address}/api/${path}`, { ...init, headers })
   expect(response.status).toBe(200)
-  return (await response.json()) as SyncResponse
+  return (await response.json()) as T
+}
+
+/** What one of the owners decides about a question that waits. */
+export function review(id: string, verdict: Verdict): Promise<Settled> {
+  const headers = { [REVIEW_HEADER]: encodeURIComponent(REVIEW_KEY) }
+  return api<Settled>(`review/${id}`, { method: "POST", headers, body: JSON.stringify(verdict) })
 }
 
 /** Somebody else, who answers and asks through the same door as the app. */
@@ -105,10 +115,16 @@ export function somebody() {
         [],
       )
     },
+    /** It waits until an owner has read it, and here one always does at once. */
     async ask(body: string, topicId: string): Promise<string> {
+      const id = await this.suggest(body, topicId)
+      expect(await review(id, { action: "publish", body, topicId })).toEqual({ done: "live", already: false })
+      return id
+    },
+    async suggest(body: string, topicId: string): Promise<string> {
       const id = `u_${crypto.randomUUID().replaceAll("-", "")}`
       const { asked } = await push([], [{ id, topicId, body, createdAt: Date.now() }])
-      expect(asked).toEqual([{ id, status: "live" }])
+      expect(asked).toEqual([{ id, status: "review" }])
       return id
     },
   }

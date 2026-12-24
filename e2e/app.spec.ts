@@ -6,6 +6,7 @@ import {
   installed,
   middle,
   question,
+  review,
   row,
   rows,
   somebody,
@@ -259,12 +260,13 @@ test("search, and ask what is not there yet", async ({ page, browser }, testInfo
   await page.getByRole("link", { name: "Ask it yourself" }).click()
 
   await expect(page.getByLabel("Your question")).toHaveValue(mine)
-  await page.getByRole("button", { name: "Ask everyone" }).click()
+  await page.getByRole("button", { name: "Send it in" }).click()
   await expect(page.getByText("Pick a topic for it.")).toBeVisible()
   await page.getByLabel("Topic").selectOption({ label: "Getting around" })
-  await page.getByRole("button", { name: "Ask everyone" }).click()
+  await page.getByRole("button", { name: "Send it in" }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine)
-  await expect(page.getByText("Sending…")).toBeHidden()
+  await expect(page.getByText("Waiting for approval")).toBeVisible()
+  await review(page.url().split("/q/")[1]!, { action: "publish", body: mine, topicId: "getting-around" })
 
   const other = await browser.newPage()
   await other.goto(page.url())
@@ -451,7 +453,7 @@ test("a question that is turned down comes back to its writer", async ({ page, c
   await page.goto("/ask?topic=culture")
   await page.getByLabel("Your question").fill(text)
   await context.setOffline(true)
-  await page.getByRole("button", { name: "Ask everyone" }).click()
+  await page.getByRole("button", { name: "Send it in" }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(text)
   await somebody().ask(text.toUpperCase(), "culture")
   await context.setOffline(false)
@@ -472,7 +474,7 @@ test("several that are turned down come back one by one", async ({ page, context
     await page.getByRole("link", { name: "Ask a question" }).filter({ visible: true }).click()
     await page.getByLabel("Your question").fill(text)
     await page.getByLabel("Topic").selectOption("culture")
-    await page.getByRole("button", { name: "Ask everyone" }).click()
+    await page.getByRole("button", { name: "Send it in" }).click()
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(text)
   }
   await page.getByRole("link", { name: "Questions", exact: true }).filter({ visible: true }).click()
@@ -539,13 +541,15 @@ for (const [what, width, size] of [
 }
 
 test("new questions are announced, not pushed in under your finger", async ({ page, browser }, testInfo) => {
-  await page.goto("/")
+  await page.goto("/t/housing")
   const before = await idsOf(rows(page))
   const other = await browser.newPage()
   await other.goto("/ask?topic=housing")
   const text = `Every ${testInfo.project.name} street needs a bench or two`
   await other.getByLabel("Your question").fill(text)
-  await other.getByRole("button", { name: "Ask everyone" }).click()
+  await other.getByRole("button", { name: "Send it in" }).click()
+  await expect(other.getByText("Waiting for approval")).toBeVisible()
+  await review(other.url().split("/q/")[1]!, { action: "publish", body: text, topicId: "housing" })
   const announcement = page.getByRole("button", { name: /new questions?$/ })
   await expect(announcement).toBeVisible()
   expect(await idsOf(rows(page))).toEqual(before)
