@@ -315,8 +315,13 @@ export class Engine {
       const response = await this.request(path)
       return (await response.json()) as T
     } catch (error) {
+      const status = error instanceof HttpError ? error.status : 0
       // This page is not theirs any more, or too old. What to do about that is decided in one place.
-      if (error instanceof HttpError && [401, 403, 409, 410].includes(error.status)) this.sync()
+      const isOver = [401, 403, 409, 410].includes(status)
+      // So is whether there is a connection at all. Whoever has to do without this asks again once it is back, and
+      // would wait for that in vain if the page had never noticed that it was gone.
+      const isCutOff = (status === 0 || status >= 500) && this.store.connection.online
+      if (isOver || isCutOff) this.sync()
       throw error
     }
   }

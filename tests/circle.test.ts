@@ -347,7 +347,8 @@ describe("the people around you", () => {
     let [now, requests] = [0, 0]
     const count = (network: typeof online): typeof online => {
       return (path, init, go) => {
-        requests++
+        // Not the one that finds out whether there is a connection.
+        if (path.startsWith("/api/people/")) requests++
         return network(path, init, go)
       }
     }
@@ -410,6 +411,28 @@ describe("the people around you", () => {
     ann.connect(online)
     await people.look(eve.did)
     assert.equal(people.portrait(eve.did).get().state, "ready")
+  })
+
+  test("tell the page that there is no connection, so that it knows when to ask again", async () => {
+    const ann = await browser()
+    const bob = await somebody()
+    const people = new People(ann.engine)
+    const isOnline = () => ann.store.connection.online
+    for (const ask of [() => people.look(bob.did), () => people.refresh()]) {
+      await ann.engine.flush()
+      ann.connect(offline)
+      await ask()
+      await until(() => !isOnline(), "it has noticed")
+      ann.connect(online)
+      await until(isOnline, "it is back by itself")
+    }
+
+    // One that is not here says nothing about the connection.
+    await ann.engine.flush()
+    const { requests } = ann.state
+    await people.look("did:plc:nobody")
+    await pause(30)
+    assert.deepEqual([isOnline(), ann.state.requests], [true, requests + 1])
   })
 
   test("are nothing for a page that is signed out", async () => {
