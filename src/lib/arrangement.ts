@@ -40,7 +40,7 @@ export function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   const arrangement = current
 
   let fresh: string[] = []
-  if (arrangement.revision !== revision && wanted.show !== "answered") {
+  if (arrangement.revision !== revision && (wanted.show === "unanswered" || wanted.show === "all")) {
     const known = new Set(arrangement.ids)
     const all = arrange(store, { ...wanted, sort: "new", show: "unanswered", seed: 0 })
     fresh = all.ids.filter((id) => !known.has(id))

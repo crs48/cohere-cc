@@ -3,7 +3,7 @@ import type { Question, Topic } from "../../shared/protocol.ts"
 import type { Store } from "../sync/store.ts"
 
 export const SORTS = ["popular", "trending", "new", "shuffle"] as const
-export const SHOWS = ["unanswered", "all", "answered"] as const
+export const SHOWS = ["unanswered", "all", "answered", "revisit"] as const
 /** The questions the site began with, and those that people have asked since. */
 export const FROMS = ["starter", "visitors"] as const
 export type Sort = (typeof SORTS)[number]
@@ -40,13 +40,13 @@ export function arrange(store: Store, { topicId, from, sort, show, search, seed,
   const here = all.filter(
     ({ id, topicId }) => (!inTopic || inTopic.has(topicId)) && (!from || askedByVisitor(id) === (from === "visitors")),
   )
+  const isWanted = ({ id }: Question): boolean => {
+    if (show === "all" || id === also) return true
+    return show === "revisit" ? store.view(id).revisit : store.isAnswered(id) === (show === "answered")
+  }
   // What a search finds does not depend on what you have answered.
   const { matches, close } = find(search, here, store.topics)
-  const chosen = here.filter(
-    (question) =>
-      (!matches || matches.has(question)) &&
-      (show === "all" || question.id === also || store.isAnswered(question.id) === (show === "answered")),
-  )
+  const chosen = here.filter((question) => (!matches || matches.has(question)) && isWanted(question))
 
   const rank: Record<Sort, (question: Question) => number> = {
     popular: ({ id }) => store.view(id).total,

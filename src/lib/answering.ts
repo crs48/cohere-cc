@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react"
 import { engine, store } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
+import type { Marks } from "../sync/store.ts"
 import { cursor, isWide, lastInput } from "./cursor"
 import { isOnItsWay, rearrange } from "./glide"
 import { type Feel, play } from "./motion"
@@ -106,10 +107,12 @@ interface Given {
   pulled?: boolean
   /** What came up beside it then, if that is to become a part of the result. */
   label?: HTMLElement | undefined
+  /** What goes along with the answer right away. */
+  marks?: Partial<Marks>
 }
 
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
-export function answer(id: string, choice: Choice, { pulled = false, label }: Given = {}): Feel {
+export function answer(id: string, choice: Choice, { pulled = false, label, marks = {} }: Given = {}): Feel {
   const here = placeOf(id)
   if (!here) return "glide"
   // An answer needs somebody whose answer it is.
@@ -120,8 +123,9 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
   const side = placeAmong(choice)
   const first = isOpen(here)
   if (store.view(id).choice === choice) {
+    engine.mark(id, marks)
     again(answersOf(here), side)
-    say(resultOf(id, choice))
+    say(resultOf(id, choice, marks))
     return "glide"
   }
   const isHurried = first && performance.now() - lastAt < HURRIED
@@ -141,6 +145,8 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
 
   const change = () => {
     engine.answer(id, choice)
+    engine.mark(id, marks)
+    setLatest(here)
     if (first) firsts.set(id, Date.now())
     if (first) cursor.set(next ? idOf(next) : isOver ? null : id)
   }
@@ -172,16 +178,28 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
     if (next) focusOn(next)
     else if (isOver) wayOn()!.focus({ preventScroll: true })
   }
-  say(resultOf(id, choice))
+  say(resultOf(id, choice, marks))
   return feel
+}
+
+/**
+ * The question you have answered last. More can be said about it, and with a mouse or the keys the signs for that
+ * are only to be seen there, and on the question you are on.
+ */
+let latest: HTMLElement | null = null
+function setLatest(place: HTMLElement): void {
+  latest?.removeAttribute("data-latest")
+  latest = place
+  place.dataset.latest = ""
 }
 
 const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
 
 /** What everybody else can see, in words. */
-function resultOf(id: string, choice: Choice): string {
+function resultOf(id: string, choice: Choice, marks: Partial<Marks>): string {
   const view = store.view(id)
-  const said = SAID[SIDES[placeAmong(choice)]!]
+  const more = marks.care ? ", and you care a lot" : marks.revisit ? ", to revisit later" : ""
+  const said = `${SAID[SIDES[placeAmong(choice)]!]}${more}`
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
   return `${said}. ${percent(agree)} agree, ${percent(pass)} pass, ${percent(disagree)} disagree.`

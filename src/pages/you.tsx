@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { Avatar } from "@/components/avatar"
+import { Bookmark } from "@/components/caring"
 import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Confirm } from "@/components/confirm"
 import { FromBefore } from "@/components/from-before"
@@ -93,7 +94,7 @@ export function You() {
           <Card>
             <p className="text-sm text-pretty text-muted-foreground lg:text-2sm">
               Your answers and the questions you ask are public, with your name on them. When you pass, it is only
-              counted.{" "}
+              counted, and so is how much you care.{" "}
               <Link to="/privacy" className="font-medium text-foreground underline underline-offset-2">
                 Who sees what
               </Link>
@@ -150,7 +151,24 @@ function Standing({ summary: { all } }: { summary: Summary }) {
         <span>{`${formatCount(all.questions - all.answered)} to go`}</span>
       </p>
       <Meter part={all.answered / Math.max(1, all.questions)} delay={0.1} className="h-1.5 lg:max-w-2xl" />
+      <ToRevisit />
     </div>
+  )
+}
+
+/** Only for you, and only if there are any. */
+function ToRevisit() {
+  const count = [...store.votes.values()].filter((vote) => vote.choice !== null && vote.revisit).length
+  if (count === 0) return null
+  return (
+    <Link
+      to="/?show=revisit"
+      className="-mx-3 mt-4 -mb-2 flex min-h-11 w-fit items-center gap-2 rounded-xl px-3 text-sm font-medium outline-none hover:bg-lens focus-visible:ring-2 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg lg:text-2sm"
+    >
+      <Bookmark filled />
+      <span>{`${plural(count, "question")} to revisit`}</span>
+      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+    </Link>
   )
 }
 

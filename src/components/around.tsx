@@ -66,8 +66,8 @@ export function WithYou({ id }: { id: string }) {
   )
 }
 
-/** The result is there first, and then what it means among the people you know. */
-const AFTER_RESULT = 0.14
+/** The result is there first, and then what it means among the people you know, and what else there is to say. */
+export const AFTER_RESULT = 0.14
 
 /** Lets a line come up once there is something to say. */
 function useArrival(line: RefObject<HTMLElement | null>, text: string | null): void {

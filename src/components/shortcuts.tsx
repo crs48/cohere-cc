@@ -69,7 +69,7 @@ export function Shortcuts() {
           <h3 className="flex h-8 items-end px-2 pb-1.5 text-xs text-muted-foreground">{title}</h3>
           <dl>
             {keys.map(({ keys, does }) => (
-              <div key={does} className="flex min-h-7.5 items-center justify-between gap-3 px-2">
+              <div key={does} className="flex min-h-7 items-center justify-between gap-3 px-2">
                 <dt>{does}</dt>
                 <dd className="flex items-center gap-1">
                   {keys.map((each, i) => (
@@ -94,4 +94,5 @@ const NAMES: Record<string, string> = {
   Escape: "esc",
   Meta: "⌘",
   Control: "⌘",
+  Shift: "⇧",
 }

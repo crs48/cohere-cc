@@ -1,6 +1,7 @@
 import { type MouseEvent, memo, useRef } from "react"
 import { Answers } from "@/components/answers"
 import { useHasAround, WithYou } from "@/components/around"
+import { Signs } from "@/components/caring"
 import { Status } from "@/components/glyph"
 import { Tally } from "@/components/progress"
 import { answer, meantBy, open } from "@/lib/answering"
@@ -48,7 +49,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
       navigate(`/q/${id}`)
       return
     }
-    if (target.closest(".answer")) return
+    if (target.closest(".answer, .sign")) return
     const down = byHand && pressed && event.currentTarget.contains(pressed.target) ? pressed : null
     // Whoever presses a button and slides off it has thought better of it.
     const hasSlid = down !== null && Math.hypot(event.clientX - down.x, event.clientY - down.y) > SLID
@@ -106,6 +107,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
           </p>
           <Answers id={id} open={current} />
           <WithYou id={id} />
+          <Signs id={id} />
         </div>
       </div>
     </li>

@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useRef } from "react"
 import { Answers } from "@/components/answers"
 import { AroundYou } from "@/components/around"
 import { AskedBy } from "@/components/asked-by"
+import { Caring } from "@/components/caring"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
@@ -80,6 +81,7 @@ export function QuestionPage({ id }: { id: string }) {
               {question.body}
             </h1>
             <Answers id={id} open exact={!waiting} />
+            <Caring id={id} />
             {!waiting && <AroundYou id={id} />}
             {question.by && <AskedBy person={question.by} className="mt-6" />}
             {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
