@@ -368,12 +368,12 @@ test.describe("with a keyboard", () => {
     await expect(page).toHaveURL(next)
   })
 
-  test("the letters on the buttons go while you type, for then they do not answer", async ({ page }) => {
+  test("the letters on the buttons turn pale while you type, for then they do not answer", async ({ page }) => {
     await page.goto("/t/emergencies")
     const letter = current(page).locator("kbd").first()
     await expect(letter).toHaveCSS("opacity", "1")
     await page.keyboard.press("/")
-    await expect(letter).toHaveCSS("opacity", "0")
+    await expect(letter).toHaveCSS("opacity", "0.35")
     await page.keyboard.press("Escape")
     await expect(letter).toHaveCSS("opacity", "1")
   })
