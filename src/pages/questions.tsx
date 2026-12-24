@@ -78,7 +78,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
             </p>
           )}
         </Fold>
-        <div data-list className="-mb-px h-px" />
+        <div id="list" className="-mb-px h-px" />
       </div>
       <Toolbar
         sort={sort}

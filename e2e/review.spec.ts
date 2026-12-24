@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test"
-import { button, idsOf, question, REVIEW_KEY, review, rows, somebody, tally, test } from "./helpers.ts"
+import { button, idsOf, look, question, REVIEW_KEY, review, rows, somebody, tally, test } from "./helpers.ts"
 
 // What people ask waits for an owner. Each test keeps to a topic of its own here as well.
 
@@ -9,7 +9,7 @@ async function ask(page: Page, text: string, topic: string): Promise<string> {
   await expect(page.getByText("We read every question before others get to see it.")).toBeVisible()
   await page.getByLabel("Your question").fill(text)
   await page.getByRole("button", { name: "Send it in" }).click()
-  await expect(page.getByText("Waiting for approval")).toBeVisible()
+  await expect(page.getByText("In review")).toBeVisible()
   return page.url().split("/q/")[1]!
 }
 
@@ -190,6 +190,7 @@ for (const [what, width, size] of [
       ["Same as this", "Join them"],
       ["Decline", "Decline it"],
     ] as const) {
+      await look(page)
       await card(page, text).getByRole("button", { name: opens }).first().click()
       const dialog = page.getByRole("alertdialog")
       for (const name of [decides, "Cancel"]) {

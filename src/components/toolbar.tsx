@@ -4,6 +4,7 @@ import { Tabs } from "@/components/tabs"
 import { SHOWS, type Show, SORTS, type Sort } from "@/lib/arrange"
 import { isWide } from "@/lib/cursor"
 import { plural } from "@/lib/numbers"
+import { listTop } from "@/lib/parts"
 import { type Look, usePresence } from "@/lib/presence"
 import { navigate } from "@/lib/router"
 
@@ -70,13 +71,13 @@ function Bar({ searching, children }: { searching: boolean; children: ReactNode 
     const see = ([entry]: IntersectionObserverEntry[]) =>
       setStuck(entry!.intersectionRatio < 1 && entry!.boundingClientRect.top < top)
     const observer = new IntersectionObserver(see, { rootMargin: `${-top}px 0px 0px`, threshold: 1 })
-    observer.observe(document.querySelector("[data-list]")!)
+    observer.observe(listTop()!)
     return () => observer.disconnect()
   }, [searching])
   return (
     <div
       ref={bar}
-      data-toolbar
+      id="toolbar"
       data-stays="toolbar"
       data-searching={searching || undefined}
       data-stuck={stuck || undefined}

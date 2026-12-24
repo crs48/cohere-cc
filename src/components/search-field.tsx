@@ -1,10 +1,11 @@
 import { Search as Glass, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
-import { focusOn, placeOf } from "@/lib/answering"
+import { focusOn } from "@/lib/answering"
 import { cursor, isWide, lastInput, used } from "@/lib/cursor"
 import { step } from "@/lib/keys"
 import { isMoving } from "@/lib/motion"
+import { placeOf } from "@/lib/parts"
 import { type Look, useComing, usePresence } from "@/lib/presence"
 import type { Search } from "@/lib/searching"
 

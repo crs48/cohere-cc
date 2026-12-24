@@ -1,6 +1,6 @@
 import { Share } from "lucide-react"
 import { useMemo, useRef } from "react"
-import { Answers, titleOf } from "@/components/answers"
+import { Answers } from "@/components/answers"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
@@ -10,6 +10,7 @@ import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
+import { titleOf } from "@/lib/parts"
 import { type Look, usePresence } from "@/lib/presence"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
@@ -53,6 +54,7 @@ export function QuestionPage({ id }: { id: string }) {
       </Header>
       <Column>
         <article
+          id="question"
           data-question={id}
           data-answered={answered || undefined}
           className="px-5 pt-1 pb-8 lg:max-w-2xl lg:pt-9 lg:pb-10"
@@ -171,7 +173,7 @@ function More({ ids }: { ids: string[] }) {
           <QuestionRow key={other} id={other} />
         ))}
       </ol>
-      <div data-moves data-rise data-end className="flex justify-center py-5">
+      <div data-moves data-rise id="end" className="flex justify-center py-5">
         <Link to="/" className={buttonVariants({ size: "main", variant: "outline" })}>
           All questions
         </Link>

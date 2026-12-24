@@ -179,20 +179,25 @@ test("going somewhere else right after an answer takes you to the top of it", as
   expect(await page.evaluate(() => scrollY)).toBe(0)
 })
 
-test("a second tap by accident does not open the question that slides in", async ({ page }) => {
+test("a second tap out of habit does nothing on the page that has come up", async ({ page, isMobile }) => {
   await page.goto("/t/ai-creativity")
-  await rows(page).first().waitFor()
-  // As if the clock had stopped halfway.
-  await page.evaluate(() => {
-    const shield = document.createElement("div")
-    shield.className = "shield"
-    document.body.append(shield)
-  })
-  for (const link of await rows(page).first().getByRole("link").all()) {
-    const { x, y, height } = (await link.boundingBox())!
-    await page.mouse.click(x + 10, y + height / 2)
+  const twice = async (target: Locator) => {
+    const { x, y, width, height } = (await target.boundingBox())!
+    for (let i = 0; i < 2; i++) {
+      if (isMobile) await page.touchscreen.tap(x + width / 2, y + height / 2)
+      else await page.mouse.click(x + width / 2, y + height / 2)
+      await page.waitForTimeout(150)
+    }
   }
+  await twice(rows(page).first().getByRole("heading").getByRole("link"))
+  await expect(page).toHaveURL(/\/q\//)
+  await expect(page.getByRole("article")).not.toHaveAttribute("data-answered")
+  if (!isMobile) return
+  // Where the way back was, there is one to the very beginning now.
+  await page.waitForTimeout(700)
+  await twice(page.getByRole("button", { name: "Back" }))
   await expect(page).toHaveURL(/\/t\/ai-creativity$/)
+  await expect(page.locator(".answers[data-answered]")).toHaveCount(0)
 })
 
 test("you can change your mind", async ({ page }) => {
@@ -300,7 +305,7 @@ test("at the end of a topic there is a next one", async ({ page }) => {
     await expect(page.locator("html[data-gliding]")).toHaveCount(0)
   }
   await expect(page.getByText(`${count} of ${count} answered`)).toHaveCount(2)
-  await expect(page.getByText("That’s all of Space")).toBeInViewport()
+  await expect(page.getByText("You’ve finished Space")).toBeInViewport()
   const next = page.getByRole("link", { name: /^Next: / })
   const id = (await next.getAttribute("href"))!.split("/").pop()!
   await next.click()
@@ -368,7 +373,7 @@ test("search, and ask what is not there yet", async ({ page, browser }, testInfo
   await page.getByLabel("Topic", { exact: true }).selectOption({ label: "Getting around" })
   await page.getByRole("button", { name: "Send it in" }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine)
-  await expect(page.getByText("Waiting for approval")).toBeVisible()
+  await expect(page.getByText("In review")).toBeVisible()
   await review(page.url().split("/q/")[1]!, { action: "publish", body: mine, topicId: "getting-around" })
 
   const other = await browser.newPage()
@@ -667,7 +672,7 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   const text = `Every ${testInfo.project.name} street needs a bench or two`
   await other.getByLabel("Your question").fill(text)
   await other.getByRole("button", { name: "Send it in" }).click()
-  await expect(other.getByText("Waiting for approval")).toBeVisible()
+  await expect(other.getByText("In review")).toBeVisible()
   await review(other.url().split("/q/")[1]!, { action: "publish", body: text, topicId: "housing" })
   const announcement = page.getByRole("button", { name: /new questions?$/ })
   await expect(announcement).toBeVisible()
@@ -922,7 +927,7 @@ test.describe("with a keyboard", () => {
     // The mouse and the keys can take turns, even while the page is still moving.
     await button(rows(page).nth(2), "Agree").evaluate((agree: HTMLElement) => agree.click())
     await expect(page.locator("html[data-gliding]")).toHaveCount(0)
-    const toolbar = (await page.locator("[data-toolbar]").boundingBox())!
+    const toolbar = (await page.locator("#toolbar").boundingBox())!
     const next = (await rows(page).nth(4).boundingBox())!
     expect(next.y, "none of the next question is hidden").toBeGreaterThan(toolbar.y + toolbar.height - 1)
     await page.keyboard.press("d")
@@ -1067,7 +1072,7 @@ test.describe("with a keyboard", () => {
     await page.getByRole("link", { name: "Trending" }).click()
     await expect(page).toHaveURL("/?sort=trending")
     await still(page)
-    const toolbar = (await page.locator("[data-toolbar]").boundingBox())!
+    const toolbar = (await page.locator("#toolbar").boundingBox())!
     const first = (await rows(page).first().boundingBox())!
     expect(Math.abs(first.y - toolbar.y - toolbar.height)).toBeLessThan(8)
   })

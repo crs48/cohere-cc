@@ -6,6 +6,9 @@ import { isGuarded } from "./glide"
  * opened, the order of the list where the arrow back was, or the button that deletes everything.
  */
 const TWICE = { ms: 400, px: 24 }
+/** It takes a little longer to see that another page has come up. Only going back is something one does twice in a row. */
+const ELSEWHERE_MS = 600
+const BACK = "[aria-label=Back]"
 /** A tap on the name of a switch is one on the switch as well, at the same time. */
 const AT_ONCE = 20
 const CONTROLS = "a, button, input, select, textarea, label"
@@ -42,13 +45,19 @@ const isTooSoon = ({ target, at }: Tap): boolean => isGuarded(at) && target.clos
 
 function isSecond(tap: Tap, first: Tap): boolean {
   const passed = tap.at - first.at
-  if (passed < AT_ONCE || passed > TWICE.ms || Math.hypot(tap.x - first.x, tap.y - first.y) > TWICE.px) return false
-  if (tap.path !== first.path) return true
+  const isElsewhere = tap.path !== first.path
+  if (passed < AT_ONCE || passed > (isElsewhere ? ELSEWHERE_MS : TWICE.ms)) return false
+  if (Math.hypot(tap.x - first.x, tap.y - first.y) > TWICE.px) return false
   const [now, was] = [tap.target, first.target]
+  if (isElsewhere) return !(now.closest(BACK) && was.closest(BACK))
   // Within a list, its questions know what a tap on them means.
   if (now.closest(".question-row") && was.closest(".question-row")) return false
-  return now.closest(CONTROLS) !== was.closest(CONTROLS)
+  return !isSame(now.closest(CONTROLS), was.closest(CONTROLS))
 }
+
+/** A link may have been drawn afresh in the meantime. It is the same one if it leads to the same place. */
+const isSame = (one: Element | null, other: Element | null): boolean =>
+  one === other || (one instanceof HTMLAnchorElement && other instanceof HTMLAnchorElement && one.href === other.href)
 
 /** Whether a tap is at the place of the one before it, that long after it at most, in milliseconds. */
 export const isAtPlaceOf = (

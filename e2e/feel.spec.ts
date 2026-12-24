@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test"
-import { button, choose, countOf, middle, press, pull, reach, rows, still, tally, test } from "./helpers.ts"
+import { button, choose, countOf, look, middle, press, pull, reach, rows, still, tally, test } from "./helpers.ts"
 
 // How it feels in a hand that is quick, careless or patient. Each test keeps to a topic of its own here as well.
 
@@ -113,7 +113,7 @@ test.describe("with a finger", () => {
     const tab = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Questions" })
     await tab.tap()
     await still(page)
-    const toolbar = (await page.locator("[data-toolbar]").boundingBox())!
+    const toolbar = (await page.locator("#toolbar").boundingBox())!
     expect(Math.abs((await rows(page).first().boundingBox())!.y - toolbar.y - toolbar.height)).toBeLessThan(8)
     await tab.tap()
     await expect.poll(() => place(page)).toBe(0)
@@ -130,7 +130,7 @@ test.describe("with a finger", () => {
     await still(page)
     await expect(field).toBeInViewport({ ratio: 1 })
     // The words about the order of the list are under it, and do not look out.
-    const [bar, header] = [page.locator("[data-toolbar]"), page.locator("main header")]
+    const [bar, header] = [page.locator("#toolbar"), page.locator("main header")]
     const lower = (what: typeof bar) => what.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
     await expect.poll(async () => (await lower(bar)) - (await lower(header))).toBe(0)
     await page.getByRole("button", { name: "Close search" }).tap()
@@ -155,6 +155,19 @@ test.describe("with a finger", () => {
     await page.setViewportSize({ width, height })
     await expect(here).toBeInViewport({ ratio: 0.99 })
     expect(Math.abs((await here.boundingBox())!.y - before)).toBeLessThan(height / 3)
+  })
+
+  test("while the keyboard covers the list, a question like yours is above the field", async ({ page }) => {
+    await page.goto("/ask")
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport!, "height", { configurable: true, get: () => 320 })
+      visualViewport!.dispatchEvent(new Event("resize"))
+    })
+    await page.getByLabel("Your question").fill("The law should limit how fast rent")
+    const closest = page.getByRole("link", { name: /^Already here: / })
+    await expect(closest).toContainText("rent")
+    await closest.tap()
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("rent")
   })
 
   test("you can send your question off while similar ones are shown below it", async ({ page }) => {
@@ -230,7 +243,7 @@ test("nothing is left behind of whatever has moved", async ({ page }) => {
   await page.getByRole("link", { name: "New", exact: true }).click()
   await expect(page).toHaveURL("/t/pollution?sort=new")
   const marks = ["[data-gliding]", "[data-pulled]", "[data-rolling]", "[data-filling]", "[data-carried]"]
-  const extras = [".shield", ".beside", ".ghost", ".rest", ".filled", ".copy", ".deep", ".tally"]
+  const extras = [".beside", ".ghost", ".rest", ".filled", ".copy", ".deep", ".tally"]
   await expect(page.locator([...marks, ...extras].join())).toHaveCount(0)
   // Nor of what would keep the browser busy.
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0)
@@ -278,8 +291,51 @@ test("in what you are looking for, the letters stand out that you have typed", a
       ),
     )
   await expect.poll(async () => new Set(await marked())).toEqual(new Set(["robot"]))
+  await look(page)
   await page.getByRole("button", { name: "Close search" }).click()
   await expect.poll(async () => (await marked()).length).toBe(0)
+})
+
+test("a search that finds little is in front of you, however far down you were", async ({ page }) => {
+  await page.goto("/")
+  await rows(page).first().waitFor()
+  await page.evaluate(() => scrollBy(0, 1500))
+  await still(page)
+  await page.getByRole("button", { name: "Search", exact: true }).click()
+  await page.getByRole("searchbox").fill("antibiotics cold flu")
+  await expect(rows(page).first()).toContainText("antibiotics")
+  const gap = async () =>
+    (await rows(page).first().boundingBox())!.y -
+    (await page.locator("#toolbar").evaluate((bar) => bar.getBoundingClientRect().bottom))
+  await expect.poll(gap).toBeGreaterThanOrEqual(-1)
+  await expect.poll(gap).toBeLessThan(60)
+})
+
+test("whoever thinks better of it at once gets the numbers for that", async ({ page }) => {
+  await page.goto("/q/frontier-tech-1")
+  const article = page.getByRole("article")
+  await press(button(article, "Agree"))
+  await press(button(article, "Disagree"))
+  await expect(button(article, "Disagree")).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => tally("frontier-tech-1")).toEqual([0, 0, 1])
+  await expect(button(article, "Disagree")).toContainText("100%")
+  await expect(button(article, "Agree")).toContainText("0%")
+  await expect(page.locator(".copy, [data-rolling]")).toHaveCount(0)
+})
+
+test.describe("with a mouse", () => {
+  test.skip(({ isMobile }) => isMobile, "phones have none")
+
+  test("a click that was meant for the words opens the question, though its answers are there now", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    const words = rows(page).nth(2).locator(".meta a")
+    const [x, y] = await center(words)
+    await page.mouse.click(x, y)
+    await expect(page).toHaveURL(/\/q\//)
+    await expect(page.getByRole("article")).not.toHaveAttribute("data-answered")
+  })
 })
 
 test.describe("with a keyboard", () => {
@@ -295,8 +351,23 @@ test.describe("with a keyboard", () => {
       await expect(button(rows(page).nth(i), name)).toHaveAttribute("aria-pressed", "true")
     }
     await still(page)
-    await expect(current(page)).toBeInViewport({ ratio: 0.99 })
-    await expect(page.getByText("That’s all of")).toBeInViewport()
+    await expect(rows(page).nth(count - 1)).toBeInViewport({ ratio: 0.99 })
+    await expect(page.getByText("You’ve finished")).toBeInViewport()
+    // One more key goes on.
+    await expect(page.getByRole("link", { name: /^Next: / })).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page).not.toHaveURL("/t/working-life")
+    await expect(current(page)).toBeInViewport()
+  })
+
+  test("the letters on the buttons go while you type, for then they do not answer", async ({ page }) => {
+    await page.goto("/t/emergencies")
+    const letter = current(page).locator("kbd").first()
+    await expect(letter).toHaveCSS("opacity", "1")
+    await page.keyboard.press("/")
+    await expect(letter).toHaveCSS("opacity", "0")
+    await page.keyboard.press("Escape")
+    await expect(letter).toHaveCSS("opacity", "1")
   })
 
   test("a key that is held down answers once, but goes on moving", async ({ page }) => {

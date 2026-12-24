@@ -140,7 +140,7 @@ export function TabBar() {
   const { home } = usePlace()
   return (
     <nav
-      data-tabs
+      id="tabs"
       aria-label="Main"
       className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >

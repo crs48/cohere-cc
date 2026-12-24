@@ -1,6 +1,7 @@
 import { isWide } from "./cursor"
 import { moveToolbar, places, run, type Place as Spot } from "./glide"
 import { between, isCalm, lasts, play, until } from "./motion"
+import { listTop, toolbar } from "./parts"
 import { leaving, type Place } from "./router"
 import { alikeUpTo, asBefore, isInView, joinAgain, lookAt, type Seen, setApart } from "./seen"
 
@@ -52,7 +53,7 @@ interface Stay {
 /** What comes up when a page opens, from top to bottom. */
 const RISES = ".question-row, article .answers, [data-rise]"
 /** What a page consists of. */
-const PIECES = "article, [data-moves], [data-toolbar], [data-row], .question-row"
+const PIECES = "article, [data-moves], #toolbar, [data-row], .question-row"
 /**
  * How far it comes up, in pixels, and how much of it can be seen at first, so that the page is never
  * blank. Then how long, in seconds, each waits for the one before it, what comes up where something
@@ -78,7 +79,7 @@ leaving.tell = (from, to, shown) => {
   for (const ghost of document.querySelectorAll(".ghost")) ghost.remove()
   if (shown) passage = null
   else if (from.path === to.path) {
-    const edge = document.querySelector("[data-toolbar]")?.getBoundingClientRect().bottom ?? 0
+    const edge = toolbar()?.getBoundingClientRect().bottom ?? 0
     passage = { ...NOTHING, same: true, rows: places(), start: startOfList(), edge }
   } else {
     const [left, picked] = [subject(from), subject(to)]
@@ -104,7 +105,7 @@ const NOTHING: Passage = {
   edge: 0,
 }
 const all = (what: string) => [...document.querySelectorAll<HTMLElement>(what)]
-const startOfList = (): number => document.querySelector("[data-list]")?.getBoundingClientRect().top ?? 0
+const startOfList = (): number => listTop()?.getBoundingClientRect().top ?? 0
 
 /** The name of what a page is about: a question, or a topic. */
 const subject = ({ path }: Place): string => (/^\/[qt]\/[^/]+$/.test(path) ? path.slice(1) : "")
@@ -262,13 +263,13 @@ function around(last: Passage, { was, now }: Both, carried: Carried[], { above, 
   const fits = whenTheyFit({ was, now }, above)
   const steps: Step[] = isNewBar && !isCovered ? fadeIn(all("main header").filter(isInView)) : []
   let by = above
-  for (const element of inOrder([...parts(own, `${RISES}, [data-toolbar]`), ...own])) {
+  for (const element of inOrder([...parts(own, `${RISES}, #toolbar`), ...own])) {
     const mine = carried.find((each) => each.element === element)
     if (mine) {
       by = mine.below
       continue
     }
-    if (element.matches("[data-toolbar]")) {
+    if (element.id === "toolbar") {
       const step = moveToolbar(by.y, "glide")
       if (step) steps.push(step)
       if (step || !isCovered) steps.push(...fadeIn([element], CROSSING))
@@ -360,7 +361,7 @@ function leave({ pieces, seen }: Passage, { was, now }: Both, bars: Piece[], car
     }
   }
 }
-const MARKS = ["id", "data-list", "data-toolbar", "data-moves", "data-shared", "data-question", "data-row", "data-end"]
+const MARKS = ["id", "data-moves", "data-shared", "data-question", "data-row"]
 
 /** Something that has its place on both pages, and goes to where that is now. */
 interface Stayed {
@@ -457,7 +458,7 @@ function again({ rows, start, edge }: Passage): Step[] {
   let order = 0
   // What is below the list may be in the way of all this.
   page.push(
-    ...all("main [data-end]")
+    ...all("#end")
       .filter(isInView)
       .map((each) => appear(each, 0, { waits: true })),
   )
@@ -475,7 +476,7 @@ function again({ rows, start, edge }: Passage): Step[] {
 
 /** Whether something is above the list and goes up and down with the page. */
 function isAboveList(element: HTMLElement): boolean {
-  const bar = document.querySelector("[data-toolbar]")
+  const bar = toolbar()
   const isBefore = bar && element.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING
   return Boolean(isBefore) && getComputedStyle(element).position !== "sticky"
 }
@@ -501,7 +502,7 @@ function nextTo(last: Passage, staying: Stayed[]): Step[] {
       own.push(both.now.element)
     }
   }
-  const shift = staying.find(({ element }) => element.matches("[data-toolbar]"))?.by.y
+  const shift = staying.find(({ element }) => element.id === "toolbar")?.by.y
   return [...steps, ...afresh(last, own, ways, shift)]
 }
 

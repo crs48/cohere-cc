@@ -6,6 +6,7 @@ import { isOnItsWay, rearrange } from "./glide"
 import type { Feel } from "./motion"
 import { say } from "./notice"
 import { shares } from "./numbers"
+import { article, depthOf, listEnd, placeOf, tabs, toolbar } from "./parts"
 import { again, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
 
@@ -17,31 +18,29 @@ let lastAt = Number.NEGATIVE_INFINITY
 
 /** Every question on the page, in order. */
 export const questions = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-question]")]
-export const placeOf = (id: string): HTMLElement | null => document.querySelector(`[data-question="${id}"]`)
 export const idOf = (place: HTMLElement): string => place.dataset.question!
 export const isOpen = (place: HTMLElement): boolean => place.dataset.answered === undefined
 const answersOf = (place: HTMLElement): HTMLElement => place.querySelector<HTMLElement>(".answers")!
 
-/** The next question that is still waiting for an answer. */
-function nextOpen(place: HTMLElement): HTMLElement | undefined {
-  const all = questions()
-  return all.slice(all.indexOf(place) + 1).find(isOpen)
+/** The next question in the list that is still waiting for an answer. */
+function nextOpen(row: HTMLElement): HTMLElement | undefined {
+  let next = row.nextElementSibling as HTMLElement | null
+  while (next && !isOpen(next)) next = next.nextElementSibling as HTMLElement | null
+  return next ?? undefined
 }
 
 /** The part of the screen where questions can be seen: below the toolbar, above the tabs. */
 export function inSight(): { top: number; bottom: number } {
-  const toolbar = document.querySelector<HTMLElement>("[data-toolbar]")
-  const tabs = document.querySelector("[data-tabs]")?.getBoundingClientRect()
-  const stuck = toolbar ? Number.parseFloat(getComputedStyle(toolbar).top) + toolbar.offsetHeight : isWide() ? 56 : 0
-  return { top: stuck, bottom: tabs?.height ? tabs.top : innerHeight - (isWide() ? 8 : 0) }
+  const [above, below] = [toolbar(), tabs()?.getBoundingClientRect()]
+  const stuck = above ? Number.parseFloat(getComputedStyle(above).top) + above.offsetHeight : isWide() ? 56 : 0
+  return { top: stuck, bottom: below?.height ? below.top : innerHeight - (isWide() ? 8 : 0) }
 }
 
-/** Where something is on the screen once it has got there. Whoever is quick answers it while it is still on its way. */
-function whereItGoes(place: HTMLElement): { top: number; height: number } {
-  let top = -scrollY
-  for (let at: Element | null = place; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop
-  return { top, height: place.offsetHeight }
-}
+/** Where a question is on the screen once it has got there. Whoever is quick answers it while it is still on its way. */
+const whereItGoes = (place: HTMLElement): { top: number; height: number } => ({
+  top: depthOf(place) - scrollY,
+  height: place.offsetHeight,
+})
 
 /** The question you are on. If it is out of sight, the first one in view, best of all one that is waiting for an answer. */
 export function onHand(): HTMLElement | null {
@@ -88,7 +87,7 @@ export function lastAnswered(): string | undefined {
 const firsts = new Map<string, number>()
 
 /** What a list leads to once there is nothing left in it. */
-export const wayOn = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-end] a")
+export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
 
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
 export function answer(id: string, choice: Choice, { pulled = false } = {}): Feel {
@@ -120,8 +119,8 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): Fee
     if (first) cursor.set(next ? idOf(next) : isOver ? null : id)
   }
   const scroll = () => {
-    const last = document.querySelector("[data-end] > :last-child")
-    const way = document.querySelector<HTMLElement>("[data-end] [data-goes-on]")
+    const last = listEnd()?.lastElementChild
+    const way = listEnd()?.querySelector<HTMLElement>("[data-goes-on]")
     if (first && inList && !next && last && autoAdvance.get())
       return input === "touch" && way ? wayToThumb(here, way) : toEnd(here, last)
     // If something else had changed the page, it has just been drawn afresh, right where you were.
@@ -198,10 +197,7 @@ export function goTo(place: HTMLElement, { hurried = false, focus = true, stays 
 
 /** After the last question comes what you can do next. The highlight has nowhere to go, so the focus says where you are. */
 export function goToEnd(): void {
-  const [here, last] = [
-    cursor.id === null ? null : placeOf(cursor.id),
-    document.querySelector("[data-end] > :last-child"),
-  ]
+  const [here, last] = [cursor.id === null ? null : placeOf(cursor.id), listEnd()?.lastElementChild]
   const scroll = () => (here && last ? toEnd(here, last) : 0)
   withCue({ delay: 0, feel: "swift" }, () => rearrange(() => cursor.set(null), { feel: "swift", scroll }))
   wayOn()?.focus({ preventScroll: true })
@@ -213,8 +209,7 @@ export function focusOn(place: HTMLElement): void {
 }
 
 /** A page about one question is about that question. It only gives way as far as it has to. */
-const toKeys = (place: HTMLElement, isBelow: boolean): number =>
-  document.querySelector("article[data-question]") ? toEdge(place) : toBand(place, isBelow)
+const toKeys = (place: HTMLElement, isBelow: boolean): number => (article() ? toEdge(place) : toBand(place, isBelow))
 
 /**
  * By keys, you walk down the page as far as this, or up, and from there on the page comes to you.
@@ -243,7 +238,7 @@ function wayToThumb(here: HTMLElement, way: HTMLElement): number {
   const [answers, box] = [answersOf(here).getBoundingClientRect(), way.getBoundingClientRect()]
   // But what came of the last one has to stay in view.
   const distance = Math.max(0, Math.min(box.top - answers.top, answers.top - top - 24))
-  const end = way.closest<HTMLElement>("[data-end]")!
+  const end = listEnd()!
   const missing = scrollY + distance + innerHeight - document.documentElement.scrollHeight
   if (missing > 0) end.style.minHeight = `${end.offsetHeight + missing}px`
   return distance
@@ -256,7 +251,7 @@ function toEdge(place: HTMLElement): number {
   const after = isWide() && place.matches(".question-row") ? box.height : 0
   const distance = Math.min(Math.max(0, box.bottom + after - bottom), box.top - top)
   // What a page is about is there as a whole, or not at all. Half of its words would look like a mistake.
-  const heading = document.querySelector("article h1")?.getBoundingClientRect()
+  const heading = article()?.querySelector("h1")?.getBoundingClientRect()
   const isCut = heading && distance > 0 && heading.top - distance < top && heading.bottom - distance > top
   return isCut ? Math.min(heading.bottom - top, box.top - top) : distance
 }
@@ -269,11 +264,7 @@ let thumb = 0
  * can go through dozens of questions without moving it, from the very first one on.
  */
 function toThumb(here: HTMLElement, next: HTMLElement): number {
-  // A result sits a little closer to its question than the buttons did, so the gap above them counts as well.
-  const [then, now] = [here, next].map((place) => {
-    const answers = answersOf(place)
-    return answers.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(answers).marginTop)
-  })
+  const [then, now] = [here, next].map(buttonsAt)
   const { top, bottom } = inSight()
   const box = next.getBoundingClientRect()
   const wanted = now! - (Math.abs(then! - thumb) < 1 ? thumb : then!)
@@ -282,6 +273,16 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
   const distance = Math.max(0, box.bottom - bottom, Math.min(wanted, box.top - top, then! - top))
   thumb = now! - distance
   return distance
+}
+
+/** Where the buttons of a question are, or were until its results took their place. */
+function buttonsAt(place: HTMLElement): number {
+  const box = place.getBoundingClientRect()
+  // On one line with their question, they are in the middle of it.
+  if (isWide()) return box.top + box.height / 2
+  // A result sits a little closer to its question than they did, so the gap above it counts as well.
+  const answers = answersOf(place)
+  return answers.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(answers).marginTop)
 }
 
 /** You have answered the question you left the list for. This is that one, until the list has moved on from it. */

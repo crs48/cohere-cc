@@ -119,7 +119,7 @@
     color: var(--foreground);
     transition: none;
   }
-  .tab:active:not([aria-current], [data-tabs] > *) {
+  .tab:active:not([aria-current], .tab-bar > *) {
     background: var(--lens);
   }
   .tab svg {
@@ -383,7 +383,7 @@
     outline: 2px solid;
     outline-offset: -2px;
   }
-  [data-tabs] [aria-current] {
+  .tab-bar [aria-current] {
     text-decoration: underline;
   }
 }

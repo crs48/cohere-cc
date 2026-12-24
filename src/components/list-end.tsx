@@ -123,7 +123,7 @@ function nextTopic(id: string): Topic | undefined {
 /** `part` is how far you have got with all of it. */
 function End({ title, part, children }: { title: string; part?: number; children: ReactNode }) {
   return (
-    <div data-moves data-end className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
+    <div data-moves id="end" className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
       {part !== undefined && <Finish part={part} />}
       <p className="mb-4 text-lg font-semibold tracking-[-0.014em] text-balance text-foreground">{title}</p>
       {typeof children === "string" ? (

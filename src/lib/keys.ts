@@ -1,8 +1,9 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, placeOf, questions, wayOn } from "./answering"
+import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, questions, wayOn } from "./answering"
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
+import { listEnd, placeOf } from "./parts"
 import { giveWay } from "./reveal"
 import { back, navigate } from "./router"
 
@@ -63,6 +64,8 @@ const BUSY = "input, textarea, select, [role=dialog]:not([data-shortcuts]), [rol
 const isBusy = (target: Element): boolean => target.closest(BUSY) !== null && target.closest("[data-closed]") === null
 
 export function listenToKeys(): void {
+  addEventListener("focusin", noticeTyping)
+  addEventListener("focusout", noticeTyping)
   addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.isComposing) return
     const key = event.key.toLowerCase()
@@ -76,6 +79,15 @@ export function listenToKeys(): void {
     if (isBusy(event.target as Element) || event.metaKey || event.ctrlKey || event.altKey) return
     if (overlay.get() === "menu" ? typeAhead(event.key) : press(key, event)) event.preventDefault()
   })
+}
+
+/**
+ * While somebody types, the letters on the buttons are not shown, since they do not answer then. The style sheet could
+ * find that out by itself, but it would search the whole page for a field after every answer.
+ */
+function noticeTyping({ type, target }: FocusEvent): void {
+  const isTyping = type === "focusin" && (target as Element).matches("input, textarea")
+  document.documentElement.toggleAttribute("data-typing", isTyping)
 }
 
 /** Where a question is written, the first Esc leaves the field, and the next one the page. With nothing in it, one is enough. */
@@ -196,7 +208,7 @@ export function step(by: 1 | -1, hurried = false): boolean {
 }
 
 /** Whether the keys are on what comes after the last question. */
-const isAtEnd = (): boolean => document.activeElement?.closest("[data-end]") != null
+const isAtEnd = (): boolean => listEnd()?.contains(document.activeElement) ?? false
 
 function choose(choice: Choice): boolean {
   if (isAtEnd()) {

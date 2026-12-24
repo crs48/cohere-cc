@@ -1,8 +1,10 @@
 import { flushSync } from "react-dom"
-import { goTo, idOf, inSight, isOpen, open, placeOf, questions } from "./answering"
+import { goTo, idOf, inSight, isOpen, open, questions } from "./answering"
 import { cursor, isWide, lastInput, used } from "./cursor"
 import { measureAll } from "./far-away"
 import { isGuarded, isUnderway, isWherePut } from "./glide"
+import { play, still } from "./motion"
+import { placeOf } from "./parts"
 import { withCue } from "./reveal"
 
 /**
@@ -84,7 +86,11 @@ function hover(target: Element | null): void {
   else if (atAnswers?.of !== list) atAnswers = { of: list, since: now }
   if (!row || idOf(row) !== spent) spent = null
   if (!row || idOf(row) === cursor.id || idOf(row) === spent) return
+  const last = cursor.id === null ? null : placeOf(cursor.id)?.querySelector(".lens")
   withCue({ delay: 0, feel: "swift", hover: true }, () => flushSync(() => cursor.set(idOf(row))))
+  // A mouse leaves the highlight behind. Otherwise it is one that goes from question to question.
+  if (last) play(last, { opacity: (left) => left }, "swift")
+  still(row.querySelector(".lens")!)
   if (atAnswers && now - atAnswers.since < SURPRISE_MS) surprised(answers!)
 }
 

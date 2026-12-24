@@ -1,6 +1,7 @@
-import { answer, idOf, inSight, meantBy, placeOf } from "./answering"
+import { answer, idOf, inSight, meantBy } from "./answering"
 import { cursor } from "./cursor"
 import { between, type Feel, isCalm, type Playing, play } from "./motion"
+import { placeOf } from "./parts"
 import { choiceOf, type Side } from "./reveal"
 
 /**

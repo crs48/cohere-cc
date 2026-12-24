@@ -1,9 +1,10 @@
 import { type RefObject, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { focusOn, placeOf } from "./answering"
+import { focusOn } from "./answering"
 import { cursor, lastInput } from "./cursor"
 import { headerTop, joinIn, moveList, stop as stopGlide, toolbarTop } from "./glide"
 import { search as searchKeys } from "./keys"
+import { placeOf } from "./parts"
 
 interface SearchState {
   /** The entry in the browser's history that it belongs to. */

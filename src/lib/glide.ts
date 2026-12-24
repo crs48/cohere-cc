@@ -1,15 +1,14 @@
 import { flushSync } from "react-dom"
-import { isWide } from "./cursor"
+import { cursor, isWide } from "./cursor"
 import { slideFrom } from "./highlight"
 import { between, type Feel, isCalm, lasts, type Playing, play } from "./motion"
+import { depthOf, listTop, placeOf, toolbar } from "./parts"
 
-/**
- * The list never moves by halves. Whatever happens, everything takes its new place at once, and
- * is then shown on its way there from where you last saw it. So a finger always hits what is
- * really there, one change can begin in the middle of another, and the browser can do all the
- * drawing without this page's help.
- */
-const MOVES = ".question-row, [data-moves]"
+// The list never moves by halves. Whatever happens, everything takes its new place at once, and
+// is then shown on its way there from where you last saw it. So a finger always hits what is
+// really there, one change can begin in the middle of another, and the browser can do all the
+// drawing without this page's help.
+
 /** For so long after an answer, in milliseconds, a second tap by accident must not hit the question that slides in. */
 const GUARD_MS = 260
 
@@ -57,10 +56,10 @@ export function rearrange(change: () => void, options: Options): void {
   const { feel, scroll, delay = 0, guarded = false, lens, aside, hurried = false } = options
   const calm = isCalm()
   const before = calm ? new Map<HTMLElement, Place>() : places()
-  const left = document.querySelector(LENS)
+  const left = lensNow()
   const lensBefore = lens ?? left
   const lensWas = lensBefore && whereIs(lensBefore, before)
-  const toolbarBefore = document.querySelector("[data-list]")?.getBoundingClientRect()
+  const toolbarBefore = listTop()?.getBoundingClientRect()
 
   if (!calm) dataset.gliding = ""
   flushSync(change)
@@ -95,14 +94,14 @@ export function rearrange(change: () => void, options: Options): void {
       steps.push(() => run(face, { clipPath }, feel, { delay, enough }))
     }
   }
-  const list = document.querySelector<HTMLElement>("[data-list]")
+  const list = listTop()
   const by = list && toolbarBefore ? toolbarBefore.top - list.getBoundingClientRect().top : 0
   const speed = list ? before.get(list.closest<HTMLElement>("[data-moves]")!)?.speed : 0
-  const toolbar = moveToolbar(by, feel, { delay, speed })
-  const current = document.querySelector(LENS)
+  const bar = moveToolbar(by, feel, { delay, speed })
+  const current = lensNow()
   const goesOn = !hurried && !aside && lensWas ? lensBefore : null
   const highlight = goesOn ? moveLens(goesOn, lensWas!, before, feel, delay) : undefined
-  for (const step of [...steps, toolbar, highlight]) step?.()
+  for (const step of [...steps, bar, highlight]) step?.()
   if (aside && current && current !== left) run(current, comingUp(current, before), feel, { delay })
   // What has nowhere to go fades where it is.
   for (const each of new Set([left, aside]))
@@ -146,12 +145,21 @@ export function run(element: Element, ...how: [Parameters<typeof play>[1], Feel,
 }
 
 /** The highlight, where there is one. */
-const LENS = ".question-row[data-current] .lens"
+const lensNow = (): HTMLElement | null =>
+  (cursor.id !== null && placeOf(cursor.id)?.querySelector<HTMLElement>("[data-current] > * > .lens")) || null
+
+/** Everything that moves by itself, in order. There may be hundreds of questions, so this does not look into them. */
+function movers(within = document.querySelector("main")): HTMLElement[] {
+  return ([...(within?.children ?? [])] as HTMLElement[]).flatMap((each) => {
+    if (each.matches("[data-moves]")) return each
+    return each.matches(".question-list") ? ([...each.children] as HTMLElement[]) : movers(each)
+  })
+}
 
 /** Where everything is right now, as far as you can see and a screenful beyond it. */
 export function places(): Map<HTMLElement, Place> {
   const found = new Map<HTMLElement, Place>()
-  const all = document.querySelectorAll<HTMLElement>(MOVES)
+  const all = movers()
   const near = (element: HTMLElement) => {
     const { top, height, bottom } = element.getBoundingClientRect()
     if (bottom < -innerHeight) return -1
@@ -175,8 +183,7 @@ export function places(): Map<HTMLElement, Place> {
  * `by` is how far from here the list was.
  */
 export function moveToolbar(by: number, feel: Feel, options: { delay?: number; speed?: number } = {}) {
-  const bar = document.querySelector<HTMLElement>("[data-toolbar]")
-  const list = document.querySelector<HTMLElement>("[data-list]")
+  const [bar, list] = [toolbar(), listTop()]
   if (!bar || !list) return
   const [now, natural] = [bar.getBoundingClientRect().top, list.getBoundingClientRect().top]
   const top = Number.parseFloat(getComputedStyle(bar).top)
@@ -186,7 +193,7 @@ export function moveToolbar(by: number, feel: Feel, options: { delay?: number; s
 }
 
 /** Where the toolbar can be seen on the screen. The list comes out from below it. */
-export const toolbarTop = (): number => document.querySelector("[data-toolbar]")?.getBoundingClientRect().top ?? 0
+export const toolbarTop = (): number => toolbar()?.getBoundingClientRect().top ?? 0
 
 const header = () => document.querySelector<HTMLElement>("main header")
 /** Where the bar across the top is on the screen. On a phone it may have gone up with the page. */
@@ -197,14 +204,13 @@ export const headerTop = (): number => header()?.getBoundingClientRect().top ?? 
  * but it goes along as one, from where it was on the screen. `top` is where the toolbar was, and `head` the header.
  */
 export function moveList(top: number, head: number): void {
-  const bar = document.querySelector("[data-toolbar]")
+  const bar = toolbar()
   if (!bar) return
   const down = head - headerTop()
   if (Math.abs(down) > 0.4) run(header()!, { transform: (left) => `translateY(${left}px)` }, "glide", { from: down })
   const by = top - toolbarTop()
   const below = belowOf(bar, by)
-  const toolbar = moveToolbar(by, "glide")
-  toolbar?.()
+  moveToolbar(by, "glide")?.()
   for (const element of below) {
     if (Math.abs(by) > 0.4) run(element, { transform: (left) => `translateY(${left}px)` }, "glide", { from: by })
     play(element, { opacity: (left) => 1 - left * 0.35 }, "swift")
@@ -213,7 +219,7 @@ export function moveList(top: number, head: number): void {
 
 /** What comes after the toolbar and can be seen, or could be seen where it was. */
 function belowOf(bar: Element, by: number): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(MOVES)].filter((element) => {
+  return movers().filter((element) => {
     if (!(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
     const { top, bottom } = element.getBoundingClientRect()
     return Math.max(bottom, bottom + by) > 0 && Math.min(top, top + by) < innerHeight
@@ -222,7 +228,7 @@ function belowOf(bar: Element, by: number): HTMLElement[] {
 
 /** Something new has come into a list that is on its way as one. It goes the rest of the way with the others. */
 export function joinIn(): void {
-  const bar = document.querySelector("[data-toolbar]")
+  const bar = toolbar()
   const { left = 0, speed = 0 } = (bar && moving.get(bar)?.now()) ?? {}
   if (!bar || Math.abs(left) < 1) return
   for (const element of belowOf(bar, left)) {
@@ -237,9 +243,9 @@ export function joinIn(): void {
  * `from` is where you were before the list became what it is.
  */
 export function listStart(from = scrollY): number {
-  const [bar, list] = [document.querySelector("[data-toolbar]"), document.querySelector("[data-list]")]
+  const [bar, list] = [toolbar(), listTop()]
   if (!bar || !list) return 0
-  const start = scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top)
+  const start = depthOf(list) - Number.parseFloat(getComputedStyle(bar).top)
   const furthest = document.documentElement.scrollHeight - innerHeight
   return from < start ? Math.min(from, furthest) : start <= furthest ? start : 0
 }
@@ -273,7 +279,7 @@ function moveLens(
   feel: Feel,
   delay: number,
 ) {
-  const lens = document.querySelector<HTMLElement>(LENS)
+  const lens = lensNow()
   // With nowhere to go, it fades.
   if (!lens) return () => run(last, { opacity: (left) => left }, "swift", { delay })
   const now = lens.getBoundingClientRect()
