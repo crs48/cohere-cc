@@ -15,7 +15,7 @@ import { firstNameOf, nameOf, relationOf } from "@/lib/people"
 import { Link, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
-import { store, useMe, useProfile, useSubject } from "@/sync/client"
+import { store, useConnection, useMe, useProfile, useSubject } from "@/sync/client"
 import { ENOUGH, type Profile as Known } from "../../shared/people.ts"
 import type { Person } from "../../shared/protocol.ts"
 
@@ -37,6 +37,10 @@ export function Profile({ did }: { did: string }) {
 
 function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
   const { state, profile } = useProfile(did)
+  const { caughtUp, online } = useConnection()
+  // On a first visit, what somebody thinks can be here before the questions are, and before your own answers. The page
+  // is put together only once, so it has to wait for them.
+  const isComplete = caughtUp || store.questions.size > 0
   useTitle(profile && nameOf(profile.person))
   if (state === "missing") {
     return (
@@ -45,14 +49,21 @@ function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
       </Nowhere>
     )
   }
-  if (!profile && state !== "loading") {
+  if (!profile && state === "limit") {
     return (
-      <Nowhere title={state === "limit" ? "That’s a lot of people in a short time" : "Can’t reach Cohere"}>
-        {state === "limit" ? "Take a break, and look at them later." : "This will load once you’re back online."}
+      <Nowhere isLate title="That’s a lot of people in a short time">
+        Take a break, and look at them later.
       </Nowhere>
     )
   }
-  if (!profile) {
+  if (!profile && state === "offline") {
+    return (
+      <Nowhere isLate title={online ? "This is taking a while" : "Can’t reach Cohere"}>
+        {online ? "It will show up here by itself." : "This will load once you’re back online."}
+      </Nowhere>
+    )
+  }
+  if (!profile || !isComplete) {
     return (
       <>
         <Header back />
@@ -63,13 +74,16 @@ function Portrait({ did, isMe }: { did: string; isMe: boolean }) {
   return isMe ? <Yourself profile={profile} /> : <Somebody profile={profile} />
 }
 
-/** Who it is, at the top of the page. What you tapped in the list becomes the heading. */
+/**
+ * Who it is, at the top of the page. What you tapped in the list becomes the heading. It goes below the picture if
+ * there is no room for a name beside it, as with large letters on a phone.
+ */
 function Head({ person, children }: { person: Person; children: ReactNode }) {
   const { did, handle } = person
   return (
-    <div data-moves data-rise className="flex items-center gap-4 px-5 pt-2 pb-5 lg:pt-9">
+    <div data-moves data-rise className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-2 pb-5 lg:pt-9">
       <Avatar person={person} className="size-16 text-xl" />
-      <div className="min-w-0">
+      <div className="min-w-0 shrink grow basis-32">
         <h1 data-shared={`u/${did}`} className={cn(PAGE_TITLE, "max-w-max truncate")}>
           {nameOf(person)}
         </h1>
@@ -95,8 +109,8 @@ function Somebody({ profile }: { profile: Known }) {
   const name = firstNameOf(person)
   const said = useMemo(() => new Map(profile.answers), [profile])
   const relation = relationOf(profile)
-  const lists = useLists(profile)
   const { key } = usePlace()
+  const lists = listsFor(key, profile)
   useStart(
     key,
     useMemo(() => [...lists.differ, ...lists.open, ...lists.same], [lists]),
@@ -184,10 +198,13 @@ interface Lists {
   same: string[]
 }
 
-/** Put together once. A question must not jump from one list to another while you answer it. */
-function useLists(profile: Known): Lists {
-  const [made, setMade] = useState<{ of: Known; lists: Lists }>()
-  if (made?.of === profile) return made.lists
+/** How the page was put together, for every time somebody has opened one. They find it like that when they come back. */
+const made = new Map<string, { of: Known; lists: Lists }>()
+
+/** Put together once. A question must not jump from one list to another because you have answered it. */
+function listsFor(key: string, profile: Known): Lists {
+  const before = made.get(key)
+  if (before?.of === profile) return before.lists
   const lists: Lists = { differ: [], open: [], same: [] }
   const said = new Map(profile.answers)
   const passed: string[] = []
@@ -199,14 +216,18 @@ function useLists(profile: Known): Lists {
   }
   // There is nothing to compare, and nothing left to find out either.
   lists.open.push(...passed)
-  setMade({ of: profile, lists })
+  made.set(key, { of: profile, lists })
   return lists
 }
 
 const AT_FIRST = 8
+/** The lists that somebody has opened in full, for when they come back. */
+const unfolded = new Set<string>()
 
 function Questions({ title, hint, ids }: { title: string; hint?: string; ids: string[] }) {
-  const [all, setAll] = useState(false)
+  const { key } = usePlace()
+  const name = `${key} ${title}`
+  const [all, setAll] = useState(unfolded.has(name))
   if (ids.length === 0) return null
   const shown = all ? ids : ids.slice(0, AT_FIRST)
   return (
@@ -227,7 +248,14 @@ function Questions({ title, hint, ids }: { title: string; hint?: string; ids: st
       </ol>
       {shown.length < ids.length && (
         <div data-moves data-rise className="flex justify-center pt-2 pb-5">
-          <Button variant="outline" size="lg" onClick={() => setAll(true)}>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => {
+              unfolded.add(name)
+              setAll(true)
+            }}
+          >
             {`Show all ${formatCount(ids.length)}`}
           </Button>
         </div>

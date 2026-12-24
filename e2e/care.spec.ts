@@ -283,6 +283,7 @@ test.describe("with a keyboard", () => {
 
   test("what you have not used only shows where you are, and you can still reach it", async ({ page }) => {
     await page.goto("/t/thinking-together")
+    await rows(page).first().waitFor()
     for (const key of "ass") await page.keyboard.press(key)
     await still(page)
     const seen = (row: Locator) => revisiting(row).evaluate((sign) => getComputedStyle(sign).opacity === "1")
@@ -299,6 +300,7 @@ test.describe("with a keyboard", () => {
   test("the command menu says it as well", async ({ page }) => {
     await page.goto("/q/profit-planet-1")
     const article = page.getByRole("article")
+    await article.waitFor()
     await page.keyboard.press("a")
     await expect(button(article, "Agree")).toHaveAttribute("aria-pressed", "true")
     const menu = page.getByRole("dialog")

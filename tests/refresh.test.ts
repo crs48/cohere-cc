@@ -60,7 +60,7 @@ const wait = (time: string) => server.sql`
                    gone_at = gone_at - ${time}::interval`
 /** A Bluesky that has only one thing to say. */
 async function pretend(answer: (res: ServerResponse) => void) {
-  const there = createServer((_req, res) => answer(res)).listen(0, "localhost")
+  const there = createServer((_req, res) => answer(res)).listen(0, "127.0.0.1")
   await once(there, "listening")
   const url = `http://localhost:${(there.address() as AddressInfo).port}`
   const close = () => {

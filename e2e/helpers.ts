@@ -152,15 +152,41 @@ export async function press(target: Locator): Promise<void> {
   await (hasTouch ? target.tap() : target.click())
 }
 
+/**
+ * Taps twice in the same place, as people do out of habit: the second one does not wait until the page has done what the
+ * first one asked for. If the computer that runs the tests needs longer than that for it, in milliseconds, somebody must
+ * have meant both, and there is nothing to test.
+ */
+export async function twice(page: Page, x: number, y: number, { pause, within }: { pause: number; within: number }) {
+  const times = await page.evaluateHandle(() => {
+    const times: number[] = []
+    addEventListener("click", ({ timeStamp }) => times.push(timeStamp), true)
+    return times
+  })
+  const hasTouch = await page.evaluate(() => "ontouchstart" in window)
+  if (hasTouch) {
+    const tap = () => page.touchscreen.tap(x, y)
+    await Promise.all([tap(), page.waitForTimeout(pause).then(tap)])
+  } else await page.mouse.dblclick(x, y, { delay: pause / 4 })
+  const [first = 0, second = 0] = await times.jsonValue()
+  test.skip(second - first > within, "this computer is too busy to tap twice in a row")
+}
+
 /** People look before they tap on the same place again. Whatever comes sooner counts as one half of a double tap. */
 export const look = (page: Page): Promise<void> => page.waitForTimeout(450)
 
 /** Goes to a question in a list, which then shows its three answers. */
 export async function reach(row: Locator): Promise<void> {
-  if (await row.evaluate((it) => it.matches("[data-current], [data-answered]"))) return
+  const isOpen = () => row.evaluate((it) => it.matches("[data-current], [data-answered]"))
+  if (await isOpen()) return
   // Where every question is one line, the mouse is enough.
   if (await row.evaluate(() => matchMedia("(min-width: 64rem)").matches)) await row.hover()
-  else await press(row.getByRole("heading").getByRole("link"))
+  else {
+    // It can open by itself once it has been scrolled to, and then a tap on its title would go to its own page.
+    await row.scrollIntoViewIfNeeded()
+    await still(row.page())
+    if (!(await isOpen())) await press(row.getByRole("heading").getByRole("link"))
+  }
   await expect(row).toHaveAttribute("data-current")
   await still(row.page())
 }

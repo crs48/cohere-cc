@@ -108,6 +108,10 @@ function Entrance({ asked }: { asked: Asking }) {
   const [problem, setProblem] = useState<Obstacle | null>(null)
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  // Safari itself only brings the cursor into view. With very large letters, half of the field would be cut off.
+  useLayoutEffect(() => {
+    if (typing) input.current!.scrollIntoView({ block: "nearest" })
+  }, [typing])
 
   const leave = async (which: NonNullable<typeof busy>, how: { handle?: string; create?: true } = {}) => {
     if (busy) return
@@ -154,7 +158,7 @@ function Entrance({ asked }: { asked: Asking }) {
             autoFocus
             aria-invalid={problem === "handle" || undefined}
             aria-describedby={`${id}-problem`}
-            className="h-12 w-full rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:px-3 lg:text-sm"
+            className="h-12 w-full scroll-mt-10 scroll-mb-4 rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:px-3 lg:text-sm"
           />
           <Trouble id={`${id}-problem`} problem={problem} />
           <Main type="submit" busy={busy === "main"}>

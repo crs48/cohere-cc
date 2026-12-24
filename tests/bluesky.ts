@@ -298,7 +298,8 @@ export async function startBluesky(people: Somebody[] = [], port = 0) {
       res.end(JSON.stringify(known ? { error: error.message, message: error.why } : { error: "InternalServerError" }))
     })
   })
-  server.listen(port, "localhost")
+  // Where there is no IPv6, as in many containers, "localhost" would be a place to listen where nobody looks.
+  server.listen(port, "127.0.0.1")
   await once(server, "listening")
   // To a browser, "localhost" and "127.0.0.1" are two different sites, just as the real two are.
   fake.url = `http://localhost:${(server.address() as AddressInfo).port}`

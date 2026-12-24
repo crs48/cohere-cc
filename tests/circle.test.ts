@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
-import { after, afterEach, before, beforeEach, describe, test } from "node:test"
+import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test"
 import { createBluesky } from "../server/bluesky.ts"
 import { pullShared } from "../server/sync.ts"
+import { ENOUGH } from "../shared/people.ts"
 import type { Choice } from "../shared/protocol.ts"
 import { Circle } from "../src/sync/circle.ts"
 import { People } from "../src/sync/people.ts"
@@ -320,10 +321,15 @@ describe("the people around you", () => {
     const people = new People(ann.engine)
     assert.deepEqual(people.around.get(), { state: "loading", people: [] })
 
+    // The server does not know yet whom she follows, and it takes a while to find out.
+    fake.trouble = () => 503
+    const log = mock.method(console, "error", () => {})
     await setReady(null)
     await people.refresh()
     const [state, names] = [() => people.around.get().state, () => people.around.get().people.map(({ did }) => did)]
     assert.deepEqual([state(), names()], ["loading", [friend.did]], "there may be more")
+    await until(() => log.mock.callCount() > 0, "it has given up for now")
+    log.mock.restore()
     await setReady(new Date())
     await people.refresh()
     assert.deepEqual([state(), names()], ["ready", [friend.did]])
@@ -341,13 +347,37 @@ describe("the people around you", () => {
     assert.deepEqual([state(), names().sort()], ["ready", [fan.did, friend.did].sort()])
   })
 
+  test("are compared with you, and what you have only just said counts as well", async () => {
+    const ann = await browser()
+    const ids = await addQuestions(server.sql, ENOUGH, "compared")
+    const friend = await somebody(Object.fromEntries(ids.map((id) => [id, 1])))
+    await follow(ann.account, friend)
+    await ann.engine.flush()
+    const people = new People(ann.engine)
+    const inCommon = () => people.around.get().people.map(({ both, same }) => [both, same])
+    await people.refresh()
+    assert.deepEqual(inCommon(), [[0, 0]])
+    for (const id of ids) ann.engine.answer(id, 1)
+    await people.refresh()
+    assert.deepEqual(inCommon(), [[ENOUGH, ENOUGH]])
+
+    // If the server has asked for patience, it hears of the next one when it said so, and not before.
+    ann.connect(async () => Response.json({ error: "slow down" }, { status: 429, headers: { "Retry-After": "300" } }))
+    ann.engine.answer(ids[0]!, -1)
+    await ann.engine.flush()
+    ann.connect(online)
+    await people.refresh()
+    assert.deepEqual([inCommon(), ann.store.pending], [[[ENOUGH, ENOUGH]], 1])
+  })
+
   test("can each be looked at, without asking about the same one again and again", async () => {
     const ann = await browser()
     const bob = await somebody({ [one]: 1, [two]: 0 })
     let [now, requests] = [0, 0]
     const count = (network: typeof online): typeof online => {
       return (path, init, go) => {
-        requests++
+        // Not the one that finds out whether there is a connection.
+        if (path.startsWith("/api/people/")) requests++
         return network(path, init, go)
       }
     }
@@ -410,6 +440,28 @@ describe("the people around you", () => {
     ann.connect(online)
     await people.look(eve.did)
     assert.equal(people.portrait(eve.did).get().state, "ready")
+  })
+
+  test("tell the page that there is no connection, so that it knows when to ask again", async () => {
+    const ann = await browser()
+    const bob = await somebody()
+    const people = new People(ann.engine)
+    const isOnline = () => ann.store.connection.online
+    for (const ask of [() => people.look(bob.did), () => people.refresh()]) {
+      await ann.engine.flush()
+      ann.connect(offline)
+      await ask()
+      await until(() => !isOnline(), "it has noticed")
+      ann.connect(online)
+      await until(isOnline, "it is back by itself")
+    }
+
+    // One that is not here says nothing about the connection.
+    await ann.engine.flush()
+    const { requests } = ann.state
+    await people.look("did:plc:nobody")
+    await pause(30)
+    assert.deepEqual([isOnline(), ann.state.requests], [true, requests + 1])
   })
 
   test("are nothing for a page that is signed out", async () => {

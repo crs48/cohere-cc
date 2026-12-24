@@ -22,7 +22,7 @@ import { Link, navigate, usePlace } from "@/lib/router"
 import { useRows } from "@/lib/rows"
 import { shareSite } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
-import { useCircleSize, useMe, usePeople } from "@/sync/client"
+import { useCircleSize, useConnection, useMe, usePeople } from "@/sync/client"
 import { ENOUGH } from "../../shared/people.ts"
 
 const GROUP_NAMES: Record<Group, string> = { everyone: "All", following: "Following", followers: "Followers" }
@@ -74,7 +74,7 @@ function Around() {
         <PageTitle>People</PageTitle>
       </div>
       {people.length === 0 ? (
-        <Nobody isLooking={isLooking} isOffline={state === "offline"} />
+        <Nobody isLooking={isLooking} isLate={state === "offline"} />
       ) : (
         <>
           <div
@@ -85,6 +85,8 @@ function Around() {
               label="Who"
               current={group}
               choices={GROUPS.map((each) => ({ value: each, name: GROUP_NAMES[each], to: address({ who: each }) }))}
+              // With large letters they take two lines, so far apart that a finger finds the right one.
+              className="flex-wrap gap-y-2"
             />
             <Tabs
               label="Order"
@@ -120,8 +122,9 @@ function Around() {
   )
 }
 
+/** With large letters there may be no room for a name beside the numbers. Then they go below it. */
 const ROW =
-  "relative isolate mx-2 flex min-h-16 items-center gap-3 rounded-xl px-3 py-2 outline-none active:bg-lens lg:min-h-11 lg:rounded-lg lg:py-1.5 scroll-my-20 lg:scroll-mt-16 lg:scroll-mb-8"
+  "relative isolate mx-2 flex min-h-16 flex-wrap content-center items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 outline-none active:bg-lens lg:min-h-11 lg:flex-nowrap lg:rounded-lg lg:py-1.5 scroll-my-20 lg:scroll-mt-16 lg:scroll-mb-8"
 
 function PersonRow({ person, current }: { person: Matched; current: boolean }) {
   const { did, handle, match, both } = person
@@ -132,7 +135,7 @@ function PersonRow({ person, current }: { person: Matched; current: boolean }) {
       <Link to={to} data-row={to} className={ROW}>
         {current && <span className="pill -z-1" aria-hidden />}
         <Avatar person={person} className="size-10 lg:size-7 lg:text-[0.6875rem]" />
-        <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
+        <span className="min-w-0 shrink grow basis-16 lg:flex lg:items-baseline lg:gap-2">
           <span data-shared={`u/${did}`} className="block max-w-max truncate text-md leading-5 font-medium lg:text-2sm">
             {nameOf(person)}
           </span>
@@ -142,7 +145,7 @@ function PersonRow({ person, current }: { person: Matched; current: boolean }) {
           <span className="hidden min-w-0 truncate text-2sm text-muted-foreground lg:block">{`@${handle}`}</span>
         </span>
         <span className="hidden w-38 shrink-0 text-2sm text-muted-foreground lg:block">{relation}</span>
-        <span className="flex shrink-0 flex-col items-end text-2sm leading-4.5 text-muted-foreground tabular-nums lg:w-64 lg:flex-row lg:items-center lg:gap-3">
+        <span className="ml-auto flex shrink-0 flex-col items-end text-2sm leading-4.5 text-muted-foreground tabular-nums lg:w-64 lg:flex-row lg:items-center lg:gap-3">
           <span className="order-2 lg:order-none lg:mr-auto">
             {match === null ? "Too early to say" : plural(both, "question")}
           </span>
@@ -166,8 +169,10 @@ const Note = ({ children }: { children: string }) => (
   </p>
 )
 
-function Nobody({ isLooking, isOffline }: { isLooking: boolean; isOffline: boolean }) {
-  if (isOffline) return <Empty title="Can’t reach Cohere">They will show up as soon as you’re back online.</Empty>
+function Nobody({ isLooking, isLate }: { isLooking: boolean; isLate: boolean }) {
+  const { online } = useConnection()
+  if (isLate && online) return <Empty title="This is taking a while">They will show up here by themselves.</Empty>
+  if (isLate) return <Empty title="Can’t reach Cohere">They will show up as soon as you’re back online.</Empty>
   if (isLooking) return <Empty title="Looking around…">We’re finding out who you follow on Bluesky.</Empty>
   return (
     <Empty

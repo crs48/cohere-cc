@@ -31,7 +31,8 @@ export function Tabs({
           className="tab roomy relative isolate flex h-7.5 shrink-0 items-center rounded-full px-[0.3125rem] pb-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring-soft min-[24.375rem]:px-[0.4375rem] sm:px-2.5 lg:h-7 lg:pb-0"
         >
           {value === current && <span className="pill" aria-hidden />}
-          {name}
+          {/* Not beside the others on its own: a browser that translates the page puts something else in its place. */}
+          <span>{name}</span>
           <News text={news} />
         </Link>
       ))}

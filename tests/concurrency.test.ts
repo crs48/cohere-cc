@@ -96,7 +96,7 @@ test("when somebody deletes everything, nothing that was still on its way is lef
       Array.from({ length: 30 }, async (_, n) => {
         const someone = person(server.app)
         const send = (id: string) =>
-          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [[id, 1, Date.now()]], questions: [] })
+          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [said(id, 1)], questions: [] })
         // Half of them have never answered anything before.
         if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
         const replies = await Promise.all([...ids.slice(0, 6).map(send), someone.forget(), ...ids.slice(6).map(send)])
