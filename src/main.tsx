@@ -50,8 +50,10 @@ function welcomeBack(): void {
     if (location.pathname === "/ask") moveDraft(place)
   }
   const problem = signInProblem.get()
-  if (problem === "cancelled") notify("You’re not signed in.")
-  else if (problem) notify(PROBLEMS[problem], { label: "Try again", run: () => asking.set({}) })
+  if (problem === "cancelled") {
+    // Somebody may have signed in on another tab in the meantime.
+    if (!store.who) notify("You’re not signed in.")
+  } else if (problem) notify(PROBLEMS[problem], { label: "Try again", run: () => asking.set({}) })
   // If they are not signed in after all, what they had tapped is gone.
   if (!back) return
   if (back.answer) landLater(back.answer)
