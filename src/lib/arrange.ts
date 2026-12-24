@@ -1,13 +1,19 @@
+import { askedByVisitor } from "../../shared/ask.ts"
 import type { Question, Topic } from "../../shared/protocol.ts"
 import type { Store } from "../sync/store.ts"
 
 export const SORTS = ["popular", "trending", "new", "shuffle"] as const
 export const SHOWS = ["unanswered", "all", "answered"] as const
+/** The questions the site began with, and those that people have asked since. */
+export const FROMS = ["starter", "visitors"] as const
 export type Sort = (typeof SORTS)[number]
 export type Show = (typeof SHOWS)[number]
+export type From = (typeof FROMS)[number]
 
 export interface Wanted {
   topicId: string | null
+  /** Both, if it is left out. */
+  from?: From | undefined
   sort: Sort
   show: Show
   search: string
@@ -22,14 +28,16 @@ export interface Arranged {
   close: boolean
 }
 
-export function arrange(store: Store, { topicId, sort, show, search, seed }: Wanted): Arranged {
+export function arrange(store: Store, { topicId, from, sort, show, search, seed }: Wanted): Arranged {
   const all = [...store.questions.values()]
   // Your own that nobody else can see yet.
   for (const { question, status } of store.asked.values())
     if (status !== "rejected" && !store.questions.has(question.id)) all.push(question)
 
   const inTopic = topicId === null ? null : withDescendants(store.topics, topicId)
-  const here = inTopic ? all.filter((question) => inTopic.has(question.topicId)) : all
+  const here = all.filter(
+    ({ id, topicId }) => (!inTopic || inTopic.has(topicId)) && (!from || askedByVisitor(id) === (from === "visitors")),
+  )
   // What a search finds does not depend on what you have answered.
   const { matches, close } = find(search, here, store.topics)
   const chosen = here.filter(
@@ -127,12 +135,17 @@ const wordsOf = (text: string): Word[] =>
     .map(rootOf)
 
 /** Taking a question apart is most of the work, and whoever is typing needs all of them again with every letter. */
-const taken = new WeakMap<Question, Word[]>()
-function wordsIn(question: Question): Word[] {
-  const words = taken.get(question) ?? wordsOf(question.body)
-  taken.set(question, words)
-  return words
+function once<T extends object | string>(take: (question: Question) => T): (question: Question) => T {
+  const taken = new WeakMap<Question, T>()
+  return (question) => {
+    const known = taken.get(question) ?? take(question)
+    taken.set(question, known)
+    return known
+  }
 }
+const wordsIn = once((question) => wordsOf(question.body))
+const keywordsIn = once((question) => keywords(wordsIn(question)))
+const simplified = once((question) => simplify(question.body))
 
 /** Takes off the ending. Good enough for English. */
 function rootOf(word: string): Word {
@@ -232,11 +245,11 @@ export function similar(questions: Iterable<Question>, text: string, limit = 3):
   const same = simplify(text)
   const matches: { question: Question; score: number }[] = []
   for (const question of questions) {
-    if (simplify(question.body) === same) {
+    if (simplified(question) === same) {
       matches.push({ question, score: 2 })
       continue
     }
-    const words = keywords(wordsIn(question))
+    const words = keywordsIn(question)
     let shared = 0
     for (const word of typed) if (words.has(word)) shared++
     const score = shared / Math.min(typed.size, words.size || 1)

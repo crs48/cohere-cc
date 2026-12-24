@@ -72,6 +72,18 @@ describe("lists", () => {
     assert.deepEqual(list({ topicId: "tech" }), ["q2", "q1"])
     assert.deepEqual(list({ topicId: "chips" }), ["q2"])
   })
+  test("the starter questions and what visitors have asked are two sets", () => {
+    const own = fixture()
+    own.questions.set("u_1", question("u_1", "chips", "Do visitors like chips?", 5))
+    own.questions.set("u_2", question("u_2", "food", "Is a visitor always hungry?", 0))
+    const from = (wanted: Partial<Wanted>) => arrange(own, { ...everything, sort: "new", ...wanted }).ids
+    assert.deepEqual(from({}), ["u_1", "q2", "q3", "q4", "q1", "u_2"])
+    assert.deepEqual(from({ from: "visitors" }), ["u_1", "u_2"])
+    assert.deepEqual(from({ from: "starter" }), ["q2", "q3", "q4", "q1"])
+    assert.deepEqual(from({ from: "visitors", topicId: "tech" }), ["u_1"])
+    assert.deepEqual(from({ from: "visitors", search: "hungry" }), ["u_2"])
+    assert.deepEqual(from({ from: "starter", search: "visitor" }), [])
+  })
   test("search looks at the start of words, in questions and topic names, and forgives accents", () => {
     assert.deepEqual(list({ search: "art" }), ["q1"])
     assert.deepEqual(list({ search: "CAFE party" }), ["q2"])

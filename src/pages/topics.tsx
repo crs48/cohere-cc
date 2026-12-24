@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Header } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
@@ -5,6 +6,7 @@ import { Link } from "@/lib/router"
 import { summarize } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
 import { store, useSubject } from "@/sync/client"
+import { askedByVisitor } from "../../shared/ask.ts"
 
 /** Everything there is to talk about, and how far you have got. */
 export function Topics() {
@@ -15,6 +17,7 @@ export function Topics() {
   const { byTopic } = summarize(store)
   const areas = childrenOf(store.topics, null)
   const comparable = areas.some((area) => byTopic.get(area.id)?.coherence != null)
+  const visitors = [...store.questions.keys()].filter(askedByVisitor)
 
   return (
     <>
@@ -29,6 +32,17 @@ export function Topics() {
         )}
       </div>
       {areas.length === 0 && <SkeletonRows />}
+      {visitors.length > 0 && (
+        <div className="border-t py-2">
+          <Row
+            to="/?from=visitors"
+            answered={visitors.filter((id) => store.votes.has(id)).length}
+            questions={visitors.length}
+          >
+            Asked by visitors
+          </Row>
+        </div>
+      )}
       {areas.map((area) => {
         const { answered = 0, questions = 0, coherence = null } = byTopic.get(area.id) ?? {}
         return (
@@ -47,21 +61,9 @@ export function Topics() {
                 const { answered = 0, questions = 0 } = byTopic.get(topic.id) ?? {}
                 return (
                   <li key={topic.id}>
-                    <Link
-                      to={`/t/${topic.id}`}
-                      className="flex h-11 items-center gap-3 px-4 text-[0.9375rem] outline-none hover:bg-muted focus-visible:bg-muted lg:px-5"
-                    >
-                      <span className="min-w-0 flex-1 truncate">{topic.name}</span>
-                      <span className="h-1 w-16 overflow-hidden rounded-full bg-muted" aria-hidden>
-                        <span
-                          className="block h-full rounded-full bg-foreground"
-                          style={{ width: `${questions ? (answered / questions) * 100 : 0}%` }}
-                        />
-                      </span>
-                      <span className="w-10 text-right text-[0.8125rem] text-muted-foreground tabular-nums">
-                        {`${answered}/${questions}`}
-                      </span>
-                    </Link>
+                    <Row to={`/t/${topic.id}`} answered={answered} questions={questions}>
+                      {topic.name}
+                    </Row>
                   </li>
                 )
               })}
@@ -70,5 +72,36 @@ export function Topics() {
         )
       })}
     </>
+  )
+}
+
+/** Some questions, and how many of them you have answered. */
+function Row({
+  to,
+  answered,
+  questions,
+  children,
+}: {
+  to: string
+  answered: number
+  questions: number
+  children: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      className="flex h-11 items-center gap-3 px-4 text-[0.9375rem] outline-none hover:bg-muted focus-visible:bg-muted lg:px-5"
+    >
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="h-1 w-16 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <span
+          className="block h-full rounded-full bg-foreground"
+          style={{ width: `${questions ? (answered / questions) * 100 : 0}%` }}
+        />
+      </span>
+      <span className="w-10 text-right text-[0.8125rem] text-muted-foreground tabular-nums">
+        {`${answered}/${questions}`}
+      </span>
+    </Link>
   )
 }

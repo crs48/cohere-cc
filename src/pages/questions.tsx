@@ -8,6 +8,7 @@ import {
   type Arranged,
   arrange,
   childrenOf,
+  FROMS,
   SHOWS,
   type Show,
   SORTS,
@@ -37,8 +38,9 @@ export function Questions({ topicId }: { topicId: string | null }) {
   const chosen = SHOWS.find((each) => each === query.get("show"))
   // Somebody who searches is looking for a question, whether or not they have answered it.
   const show = chosen ?? (term ? "all" : "unanswered")
+  const from = FROMS.find((each) => each === query.get("from"))
   const address = (change: Record<string, string>, base = path) => {
-    const next = new URLSearchParams({ sort, show: chosen ?? "", q: search.text.trim(), ...change })
+    const next = new URLSearchParams({ from: from ?? "", sort, show: chosen ?? "", q: search.text.trim(), ...change })
     // What you get anyway goes without saying.
     if (next.get("sort") === "popular") next.delete("sort")
     if (next.get("show") === "unanswered" && !search.open) next.delete("show")
@@ -50,7 +52,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
   const [newcomer] = useState(() => store.votes.size === 0)
   // A search looks everywhere, wherever you start it.
   const within = term ? null : topicId
-  const wanted = { topicId: within, sort, show, search: term }
+  const wanted = { topicId: within, from: term ? undefined : from, sort, show, search: term }
   const { ids, close, shown, showMore, fresh, refresh } = useArrangement(key, wanted)
   const topic = topicId === null ? null : store.topics.get(topicId)
   useTitle(topic?.name)
@@ -91,6 +93,15 @@ export function Questions({ topicId }: { topicId: string | null }) {
         </p>
       )}
       {!term && <TopicPicker topicId={topicId} address={address} />}
+      {!term && from && (
+        <p className="px-4 pb-2.5 text-sm text-muted-foreground lg:px-5">
+          {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
+          {" · "}
+          <Link to={address({ from: "" })} className="font-medium text-foreground underline">
+            Show the others, too
+          </Link>
+        </p>
+      )}
 
       <div data-list />
       <div
@@ -155,7 +166,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
       )}
       <QuestionList ids={ids} shown={shown} onMore={showMore} within={within} />
       {shown >= ids.length && (
-        <ListEnd ids={ids} search={term} show={show} everything={address({ show: "" })} topicId={topicId} />
+        <ListEnd ids={ids} search={term} show={show} from={from} everything={address({ show: "" })} topicId={topicId} />
       )}
     </>
   )
@@ -367,12 +378,14 @@ function ListEnd({
   ids,
   search,
   show,
+  from,
   everything,
   topicId,
 }: {
   ids: string[]
   search: string
   show: Show
+  from: Wanted["from"]
   /** The address of the same list with every question in it, answered or not. */
   everything: string
   topicId: string | null
@@ -434,7 +447,7 @@ function ListEnd({
     )
   }
   return (
-    <End title={topic ? `That’s all of ${topic.name}` : "That’s every question"}>
+    <End title={from ? "That’s all of them" : topic ? `That’s all of ${topic.name}` : "That’s every question"}>
       {next ? (
         <Link to={`/t/${next.id}`} className={buttonVariants({ size: "lg" })}>
           {`Next: ${next.name}`}
