@@ -128,7 +128,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
           label="Sort"
           current={sort}
           choices={SORTS.map((each) => ({ value: each, name: SORT_NAMES[each], to: address({ sort: each }) }))}
-          className="no-scrollbar min-w-0 overflow-x-auto"
+          className="tabs-scroll no-scrollbar"
         />
         <Tabs
           label="Show"

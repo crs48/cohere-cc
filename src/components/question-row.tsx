@@ -67,7 +67,7 @@ export function Trail({ topicId, within }: { topicId: string; within: string | n
   const shown = path.slice(path.findIndex((topic) => topic.id === within) + 1)
   if (shown.length === 0) return null
   return (
-    <span className="min-w-0 truncate">
+    <span className="block min-w-0 truncate">
       {shown.map((topic, i) => (
         <Fragment key={topic.id}>
           {i > 0 && <span aria-hidden> › </span>}

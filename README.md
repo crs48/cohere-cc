@@ -8,6 +8,12 @@ Cohere is a fast, phone-first site for going through a lot of questions and find
 
 <sub>The numbers in the picture are made up (`npm run demo`).</sub>
 
+## Fast hands
+
+- **On a phone**, only the question you are on shows its buttons. Tap one, and the next question comes to where your thumb already is. Or pull a question aside: to the right to agree, to the left to disagree.
+- **On a keyboard**, <kbd>A</kbd> agrees, <kbd>S</kbd> passes and <kbd>D</kbd> disagrees, in the order of the buttons. <kbd>J</kbd> and <kbd>K</kbd> go down and up, <kbd>Z</kbd> goes back to your last answer, <kbd>Enter</kbd> opens a question and <kbd>Esc</kbd> leaves it again.
+- <kbd>⌘</kbd> <kbd>K</kbd> (or <kbd>Ctrl</kbd> <kbd>K</kbd>) finds questions, topics and everything there is to do. <kbd>?</kbd> shows all shortcuts, and stays open while you try them.
+
 ## Run it on your computer
 
 You need [Node](https://nodejs.org) 22.18 or newer and [Docker](https://www.docker.com).
@@ -42,12 +48,14 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 - **Everything is local.** Topics, questions and tallies live in IndexedDB. Lists, filters, search and counts are worked out in the browser, so they work offline too. A first visit gets its questions together with the page.
 - **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again.
+- **Everything moves on a few springs** ([Motion](https://motion.dev)). The page is in its final state at once, and is then shown on its way there. So a tap always hits what is really there, one change can begin in the middle of another, and the browser can play it all without this page's help. Whoever has asked their device for less motion gets short fades instead.
 - **People are anonymous.** A browser makes up a random key with its first answer, and the database only has a hash of it. Other people only ever see totals, although on a quiet day somebody who watches those closely can tell which answers came together. Whoever deletes their answers takes them out of every total. Only the hash stays, so that the key can never be used again.
 
 | Where                         | What                                                                                |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
 | `src/sync`                    | The sync engine: `store.ts` (memory), `local.ts` (IndexedDB), `engine.ts` (network) |
 | `src/pages`, `src/components` | The screens (React, Tailwind, shadcn/ui)                                            |
+| `src/lib`                     | Lists, keys, swiping, and how things move: `motion.ts`, `glide.ts`, `reveal.ts`     |
 | `server`                      | API, live updates and page rendering (Hono)                                         |
 | `shared`                      | The messages both sides exchange, and the rules for a good question                 |
 | `migrations`                  | The database. Triggers keep the tallies right and announce every change             |

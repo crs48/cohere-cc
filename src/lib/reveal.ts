@@ -79,13 +79,16 @@ export function press(block: HTMLElement, side: number): Pressed {
 export function perform(block: HTMLElement, look: Look): void {
   const last = looks.get(block)
   looks.set(block, look)
-  if (!last) return
+  if (!last || !isWhole(block)) return
   const answered = look.view.choice !== null
   if (answered && last.view.choice === null) reveal(block, look.view)
   else if (answered) adjust(block, last.view, look.view)
   else if (look.open && !last.open) enter(block)
   else if (!look.open && last.open) leave(block)
 }
+
+/** Extensions and translators change pages as they please. Then it is about to be drawn afresh, without any ado. */
+const isWhole = (block: HTMLElement): boolean => block.querySelectorAll(".mark, .word").length === 2 * SIDES.length
 
 /** Where a question is one line, the buttons take the place of what it says there otherwise. */
 const instead = (block: HTMLElement): HTMLElement | null =>

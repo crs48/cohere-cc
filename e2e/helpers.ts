@@ -12,7 +12,7 @@ const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.
 /** What the owners type in to approve questions. Made up for each run. */
 export const REVIEW_KEY = randomBytes(24).toString("base64")
 
-export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { site: string }>({
+export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcomer: boolean }, { site: string }>({
   /**
    * The real server on a new database, for each of Playwright's workers. A test that fails is
    * tried again by a new worker, so the second attempt does not find the answers of the first.
@@ -56,6 +56,17 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { sit
     address = site
     return use(site)
   },
+  /** Whether it is the very first visit. On a phone, the first question then shows that it can be pulled aside. */
+  newcomer: [false, { option: true }],
+  context: async ({ context, newcomer }, use) => {
+    if (!newcomer) {
+      await context.addInitScript(() => {
+        // An empty page has no storage, and says so with an error.
+        if (location.protocol !== "about:") localStorage.setItem("cohere:swipes", "yes")
+      })
+    }
+    await use(context)
+  },
   /** The errors of a test that breaks something on purpose. */
   expected: [/(?!)/, { option: true }],
   /** Whatever else it checks, a test fails if a page throws an error or breaks the site's own security policy. */
@@ -92,8 +103,69 @@ export async function idsOf(rows: Locator): Promise<string[]> {
   const links = rows.getByRole("heading").getByRole("link")
   return links.evaluateAll((all) => all.map((link) => link.getAttribute("href")!.split("/").pop()!))
 }
-export const button = (within: Locator, name: "Agree" | "Pass" | "Disagree"): Locator =>
+type Answer = "Agree" | "Pass" | "Disagree"
+export const button = (within: Locator, name: Answer): Locator =>
   within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
+
+/** With a finger where there is one, with the mouse everywhere else. */
+export async function press(target: Locator): Promise<void> {
+  const hasTouch = await target.evaluate(() => "ontouchstart" in window)
+  await (hasTouch ? target.tap() : target.click())
+}
+
+/** Goes to a question in a list, which then shows its three answers. */
+export async function reach(row: Locator): Promise<void> {
+  if (await row.evaluate((it) => it.matches("[data-current], [data-answered]"))) return
+  // Where every question is one line, the mouse is enough.
+  if (await row.evaluate(() => matchMedia("(min-width: 64rem)").matches)) await row.hover()
+  else await press(row.getByRole("heading").getByRole("link"))
+  await expect(row).toHaveAttribute("data-current")
+  await still(row.page())
+}
+
+/** Answers a question in a list, whichever one you are on. */
+export async function choose(row: Locator, name: Answer): Promise<void> {
+  await reach(row)
+  await press(button(row, name))
+}
+
+/** Which questions the list shows: a menu on a phone, and three tabs where there is more room. */
+type Shown = "Unanswered" | "All" | "Answered"
+const showMenu = (page: Page) => page.locator("label", { hasText: "Show" }).getByRole("combobox")
+const showTabs = (page: Page) => page.getByRole("navigation", { name: "Show" })
+export async function show(page: Page, what: Shown): Promise<void> {
+  if (await showMenu(page).isVisible()) await showMenu(page).selectOption(what)
+  else await showTabs(page).getByRole("link", { name: what, exact: true }).click()
+}
+export async function expectShown(page: Page, what: Shown): Promise<void> {
+  if (await showMenu(page).isVisible()) await expect(showMenu(page)).toHaveValue(what.toLowerCase())
+  else await expect(showTabs(page).locator("[aria-current]")).toHaveText(what)
+}
+
+/** Waits until the page has come to rest. Once you stop scrolling, the question in front of you opens. */
+export async function still(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { dataset } = document.documentElement
+    let [place, since] = [scrollY, performance.now()]
+    while (performance.now() - since < 250) {
+      await new Promise(requestAnimationFrame)
+      if (scrollY !== place || dataset.gliding !== undefined) [place, since] = [scrollY, performance.now()]
+    }
+  })
+}
+
+/** Pulls a question aside with a finger, so many pixels to the right or to the left, and lets go of it. */
+export async function pull(row: Locator, by: number, { hold = 0 } = {}): Promise<void> {
+  const box = (await row.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + 24]
+  const at = (dx: number) => [{ identifier: 1, clientX: x + dx, clientY: y }]
+  const touch = (type: string, dx: number, touches = at(dx)) =>
+    row.dispatchEvent(type, { touches, targetTouches: touches, changedTouches: at(dx) })
+  await touch("touchstart", 0)
+  for (let step = 1; step <= 10; step++) await touch("touchmove", (by * step) / 10)
+  if (hold) await row.page().waitForTimeout(hold)
+  await touch("touchend", by, [])
+}
 
 let address = ""
 const api = async <T = SyncResponse>(path: string, init: RequestInit = {}): Promise<T> => {

@@ -67,7 +67,8 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): voi
     if (first) cursor.set(next ? idOf(next) : input === "touch" && inList ? null : id)
   }
   const scroll = () => {
-    if (!next) return 0
+    // If something else had changed the page, it has just been drawn afresh, right where you were.
+    if (!next?.isConnected) return 0
     if (!autoAdvance.get()) return input === "keys" ? toEdge(next) : 0
     return input === "keys" ? toBand(next) : toThumb(here, next)
   }
@@ -147,9 +148,13 @@ let thumb = 0
  * page, and out of its reach: then the list stays, and you come down to where it is comfortable.
  */
 function toThumb(here: HTMLElement, next: HTMLElement): number {
-  const [then, now] = [here, next].map((place) => answersOf(place).getBoundingClientRect().top)
+  // A result sits a little closer to its question than the buttons did, so the gap above them counts as well.
+  const [then, now] = [here, next].map((place) => {
+    const answers = answersOf(place)
+    return answers.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(answers).marginTop)
+  })
   const { top, bottom } = inSight()
-  const line = lastInput() === "mouse" ? 0 : top + (bottom - top) * 0.58
+  const line = lastInput() === "mouse" ? 0 : top + (bottom - top) * 0.56
   const y = Math.abs(then! - thumb) < 1 ? thumb : then!
   thumb = Math.max(y, Math.min(now!, line))
   // A long question must not start above the top of the screen.

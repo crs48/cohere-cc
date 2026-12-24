@@ -59,6 +59,16 @@
     stroke-dashoffset: 0;
   }
 
+  /* With very large text there is more than fits. It fades out at the end, which says that it goes on. */
+  .tabs-scroll {
+    min-width: 0;
+    margin-right: -0.5rem;
+    padding-right: 0.75rem;
+    overflow-x: auto;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 0.75rem);
+    mask-image: linear-gradient(to left, transparent, #000 0.75rem);
+  }
+
   /* What reacts to a mouse does so at once, and takes its time to let go. */
   .tab,
   .nav-item {

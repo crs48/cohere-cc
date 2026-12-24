@@ -20,7 +20,8 @@ export function Review() {
   useTitle("Review")
   return (
     <>
-      <Header title={<Title>Review</Title>} />
+      {/* The list has a heading of its own, and a page has only one. */}
+      <Header title={key ? <p className="font-medium">Review</p> : <Title>Review</Title>} />
       <div className="mx-auto max-w-2xl lg:pt-8">{key ? <Queue /> : <KeyForm />}</div>
     </>
   )
