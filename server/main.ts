@@ -33,6 +33,8 @@ const address = URL.canParse(given) ? new URL(given) : null
 if (given && address?.protocol !== "https:" && address?.hostname !== "127.0.0.1")
   throw new Error("PUBLIC_URL has to be the address of the site, like https://example.com or http://127.0.0.1:3000")
 const origin = () => address?.origin ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+const behindProxy = env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1"
+if (behindProxy && !address) console.log("Nobody can sign in until PUBLIC_URL says where the site is.")
 
 const standIn = env.BLUESKY_API ? new URL(env.BLUESKY_API).origin : null
 if (standIn) console.log(`Something else plays Bluesky here, at ${standIn}. Anybody can be anybody.`)
@@ -58,7 +60,7 @@ const app = createApp({
   site: existsSync(join(site, "index.html")) ? site : undefined,
   reviewQuestions,
   reviewKey: canReview ? reviewKey : null,
-  behindProxy: env.RAILWAY_ENVIRONMENT_ID !== undefined || env.BEHIND_PROXY === "1",
+  behindProxy,
   contact: env.CONTACT?.trim() || null,
 })
 

@@ -108,6 +108,9 @@ test("Bluesky is told where the site is", async () => {
   await at({ RAILWAY_PUBLIC_DOMAIN: "polls.up.railway.app", PUBLIC_URL: " https://polls.test/ " }, "https://polls.test")
   for (const settings of [{}, { PUBLIC_URL: "http://127.0.0.1:5173" }] as Record<string, string>[])
     await run(settings, async (site) => assert.equal(await describe(site), 404))
+  // Whoever finds the site through a proxy is not on this computer, so that is not where to send them back to.
+  const lost = await run({ BEHIND_PROXY: "1" }, async () => {})
+  assert.match(lost, /Nobody can sign in until PUBLIC_URL says where the site is\./)
   for (const PUBLIC_URL of ["http://polls.test", "polls.test", "http://localhost:3000"])
     await assert.rejects(
       run({ PUBLIC_URL }, async () => {}),
