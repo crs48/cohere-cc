@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
-import { network, rateLimit } from "../server/ratelimit.ts"
+import { network, oneByOne, rateLimit } from "../server/ratelimit.ts"
 import { tidyBody } from "../shared/ask.ts"
 import { type Choice, PROTOCOL, type SyncResponse, whoIs } from "../shared/protocol.ts"
 import {
@@ -531,6 +531,36 @@ describe("requests that should not work", () => {
     now += 1_000
     assert.ok(limit.take("ann"))
     assert.ok(limit.take("bob"), "nobody else has to")
+  })
+
+  test("whoever asks for a lot of work waits for themselves, and nobody else does", async () => {
+    const inTurn = oneByOne(3)
+    const begun: string[] = []
+    const ends: (() => void)[] = []
+    const work = (name: string) => () => {
+      begun.push(name)
+      return new Promise<string>((end) => ends.push(() => end(name)))
+    }
+    const anns = ["a1", "a2", "a3", "a4"].map((name) => inTurn("ann", work(name)))
+    const bobs = inTurn("bob", work("b1"))
+    assert.equal(await anns[3], null, "that is one too many")
+    assert.deepEqual(begun, ["a1", "b1"])
+    ends[0]!()
+    assert.equal(await anns[0], "a1")
+    const broken = inTurn("ann", () => Promise.reject(new Error("broken")))
+    await new Promise(setImmediate)
+    assert.deepEqual(begun, ["a1", "b1", "a2"])
+    ends[2]!()
+    await new Promise(setImmediate)
+    ends[3]!()
+    assert.deepEqual([await anns[1], await anns[2]], ["a2", "a3"])
+    await assert.rejects(broken, /broken/)
+    const last = inTurn("ann", work("a5"))
+    await new Promise(setImmediate)
+    ends[4]!()
+    assert.equal(await last, "a5", "whatever went wrong before")
+    ends[1]!()
+    assert.equal(await bobs, "b1")
   })
 
   test("one network is one caller, however many addresses it has", () => {

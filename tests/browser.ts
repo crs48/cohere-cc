@@ -34,7 +34,7 @@ const open = new Set<Tab>()
 /** One person's browser: the real store, engine and storage, talking to the real server. Somebody is signed in. */
 export function browser(app: Hono, network: Network = online, gatherMs = 0, storageMs = 5_000) {
   const profile = randomUUID()
-  const state = { network, requests: 0, visible: true, onOutdated: () => {} }
+  const state = { network, requests: 0, visible: true, completeMs: 60_000, onOutdated: () => {} }
   const ip = `172.16.${++browsers >> 8}.${browsers & 255}`
   const cookies = new Cookies()
   let ready: Promise<unknown> = Promise.resolve()
@@ -98,6 +98,9 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
     channel.onmessage = (event) => engine.hear((event as MessageEvent<TabMessage>).data)
     const circle = new CircleKeeper({
       ...{ store, engine, local, quietMs: 60, retryMs: 10 },
+      get completeMs() {
+        return state.completeMs
+      },
       isVisible: () => state.visible && open.has(tab),
     })
     const tab: Tab = {

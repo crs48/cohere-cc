@@ -122,6 +122,7 @@ export async function startBluesky(people: Somebody[] = [], port = 0) {
 
   const find = (did: string | null) => fake.people.find((each) => each.did === did)
   const isHere = (did: string) => !find(did)?.gone
+  const blocks = (one: string, other: string) => find(one)?.blocks?.includes(other)
   /** Bluesky makes up nothing about people it does not know, but a test need not describe everybody. */
   const profile = (did: string) => {
     const { handle = `${did.slice(-6)}.test`, name, avatar, labels = [], follows = [] } = find(did) ?? {}
@@ -150,7 +151,7 @@ export async function startBluesky(people: Somebody[] = [], port = 0) {
         const [from, limit] = [Number(params.get("cursor") ?? 0), Number(params.get("limit") ?? 50)]
         const end = from + limit
         // First it takes a page, and then it leaves people out. So a page can be short, or even empty.
-        const page = follows.slice(from, end).filter(isHere)
+        const page = follows.slice(from, end).filter((did) => isHere(did) && !blocks(actor, did) && !blocks(did, actor))
         return {
           subject: profile(actor),
           follows: page.map(profile),
@@ -164,8 +165,8 @@ export async function startBluesky(people: Somebody[] = [], port = 0) {
             did,
             ...(somebody?.follows?.includes(did) && { following: `at://${actor}/app.bsky.graph.follow/1` }),
             ...(find(did)?.follows?.includes(actor) && { followedBy: `at://${did}/app.bsky.graph.follow/1` }),
-            ...(somebody?.blocks?.includes(did) && { blocking: `at://${actor}/app.bsky.graph.block/1` }),
-            ...(find(did)?.blocks?.includes(actor) && { blockedBy: `at://${did}/app.bsky.graph.block/1` }),
+            ...(blocks(actor, did) && { blocking: `at://${actor}/app.bsky.graph.block/1` }),
+            ...(blocks(did, actor) && { blockedBy: `at://${did}/app.bsky.graph.block/1` }),
           })),
         }
     }

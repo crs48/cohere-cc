@@ -60,7 +60,8 @@ async function browser() {
   const asked: ("all" | "news")[] = []
   let network = online
   phone.state.network = (path, init, go) => {
-    if (path.startsWith("/api/circle")) asked.push(path.includes("since=0") ? "all" : "news")
+    if (path.startsWith("/api/circle"))
+      asked.push(path.includes("since=0") || !path.includes("epoch=") ? "all" : "news")
     return network(path, init, go)
   }
   const connect = (to: typeof online) => {
@@ -85,12 +86,7 @@ async function browser() {
   }
   return Object.assign(phone, { asked, connect, hold })
 }
-const all = (agree: number, pass: number, disagree: number) => ({
-  agree,
-  pass,
-  disagree,
-  total: agree + pass + disagree,
-})
+const all = (agree: number, disagree: number) => ({ agree, disagree, total: agree + disagree })
 /** The stream brings what others have answered. */
 const hear = async ({ store, engine }: Tab) => engine.receive(await pullShared(server.sql, store.meta.cursor))
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
@@ -109,9 +105,9 @@ describe("what the people around you say", () => {
     await ann.circle.open()
     const { circle } = ann.store
     const size = { ready: true, following: 1, followers: 2 }
-    const around = { following: all(1, 0, 0), followers: all(1, 0, 1) }
+    const around = { following: all(1, 0), followers: all(1, 1) }
     assert.deepEqual([circle.size, circle.around(one)], [size, around])
-    assert.deepEqual(circle.around(two), { following: all(0, 1, 0), followers: all(0, 1, 0) })
+    assert.deepEqual(circle.around(two), { following: null, followers: null }, "that somebody passed is theirs alone")
     assert.deepEqual(circle.around("another"), { following: null, followers: null })
     assert.deepEqual(ann.asked, ["all"])
 
@@ -142,13 +138,50 @@ describe("what the people around you say", () => {
     // Nobody looks at the page.
     ann.state.visible = false
     ann.circle.plan()
-    await friend.say({ [one]: null })
+    await friend.say({ [one]: 1 })
     await hear(ann)
     await pause(80)
     assert.equal(ann.asked.length, requests)
     ann.state.visible = true
     ann.circle.plan()
-    await until(() => ann.store.circle.around(one).following === null, "it has caught up")
+    await until(() => ann.store.circle.around(one).following?.agree === 1, "it has caught up")
+  })
+
+  test("comes in one piece once in a while, because nothing tells when an answer has gone", async () => {
+    const ann = await browser()
+    const friend = await somebody({ [one]: 1, [two]: 1 })
+    await follow(ann.account, friend)
+    await ann.engine.flush()
+    await ann.circle.open()
+    const says = () => [one, two].map((id) => ann.store.circle.around(id).following?.agree ?? null)
+    assert.deepEqual(says(), [1, 1])
+
+    await friend.say({ [one]: null, [two]: 0 })
+    await hear(ann)
+    await until(() => ann.asked.length === 2, "it has asked for the news")
+    await pause(20)
+    assert.deepEqual(
+      [ann.asked, says()],
+      [
+        ["all", "news"],
+        [1, 1],
+      ],
+      "it is not told",
+    )
+
+    ann.state.completeMs = 0
+    await friend.say({ [one]: 0 })
+    await hear(ann)
+    await until(() => ann.store.circle.around(one).following === null, "everything has come again")
+    assert.deepEqual(
+      [ann.asked, says()],
+      [
+        ["all", "news", "all"],
+        [null, null],
+      ],
+    )
+    const later = await ann.visit()
+    assert.deepEqual(later.store.circle.around(one), { following: null, followers: null })
   })
 
   test("comes in one piece after somebody has come or gone", async () => {
@@ -162,14 +195,18 @@ describe("what the people around you say", () => {
     await follow(fan, ann.account)
     await friend.say({ [one]: -1 })
     await hear(ann)
-    await until(() => ann.asked.lastIndexOf("all") > 0, "it asks for everything")
     await until(() => ann.store.circle.around(two).followers !== null, "what the new one said long ago is here")
-    assert.deepEqual(ann.store.circle.around(one), { following: all(0, 0, 1), followers: all(1, 0, 0) })
+    assert.deepEqual(ann.store.circle.around(one), { following: all(0, 1), followers: all(1, 0) })
 
+    // As many as before, but not the same. The fan has deleted everything, and is back with something else to say.
     await server.sql`delete from users where id = ${fan.id}::bigint`
-    await friend.say({ [one]: 1 })
+    const again = signIn(server.sql, { did: fan.did })
+    await again.ready
+    await follow(again, ann.account)
+    await person(server.app, again).push({ [one]: -1 })
     await hear(ann)
-    await until(() => ann.store.circle.around(two).followers === null, "nothing is left of them")
+    await until(() => ann.store.circle.around(two).followers === null, "nothing is left of what they said")
+    assert.deepEqual(ann.store.circle.around(one), { following: all(0, 1), followers: all(0, 1) })
     const later = await ann.visit()
     assert.deepEqual(later.store.circle.around(two), { following: null, followers: null })
   })
@@ -393,14 +430,14 @@ describe("the people around you", () => {
 test("what stays the same is not drawn again", () => {
   const circle = new Circle()
   const size = { ready: true, following: 1, followers: 1 }
-  circle.take({ reset: true, ...size, rows: [["a", 1, 0, 0, 0, 0, 0]] })
+  circle.take({ reset: true, ...size, rows: [["a", 1, 0, 0, 0]] })
   const [around, before] = [circle.around("a"), circle.size]
   let calls = 0
   const stop = circle.watch(() => calls++)
-  circle.take({ reset: true, ...size, rows: [["a", 1, 0, 0, 0, 0, 0]] })
+  circle.take({ reset: true, ...size, rows: [["a", 1, 0, 0, 0]] })
   assert.equal(circle.around("a"), around)
   assert.equal(circle.size, before)
-  circle.take({ reset: false, ...size, followers: 2, rows: [["a", 1, 0, 0, 1, 0, 0]] })
+  circle.take({ reset: false, ...size, followers: 2, rows: [["a", 1, 0, 1, 0]] })
   assert.notEqual(circle.around("a"), around)
   assert.notEqual(circle.size, before)
   assert.equal(calls, 2)
