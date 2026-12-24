@@ -1,5 +1,5 @@
 import { type FormEvent, useDeferredValue, useEffect, useId, useMemo, useState } from "react"
-import { Header } from "@/components/chrome"
+import { Header, Title } from "@/components/chrome"
 import { leafTopic, TopicSelect } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -45,9 +45,11 @@ export function Ask() {
 
   return (
     <>
-      <Header />
+      <Header title={<Title>Ask a question</Title>} />
       <form onSubmit={submit} className="px-4 pt-1 pb-6 lg:px-5" noValidate>
-        <h1 className="mb-1 text-2xl font-bold tracking-tight">Ask a question</h1>
+        <h1 className="mb-1 text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">
+          Ask a question
+        </h1>
         <p id={`${id}-hint`} className="mb-4 text-sm text-pretty text-muted-foreground">
           Write something people can agree or disagree with. Keep it short, fair and about one thing.
         </p>

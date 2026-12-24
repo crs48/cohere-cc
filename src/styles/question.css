@@ -1,0 +1,540 @@
+/*
+ * A question in a list. The one you are on lies under a lens and shows its three answers. Once
+ * answered, the same three buttons are the legend of the result, so changing your mind is one
+ * more tap. How it gets from one state to the next is told in src/lib/reveal.ts.
+ */
+@layer components {
+  .question-list {
+    /* The page scrolls exactly as far as it is told to (see src/lib/glide.ts). */
+    overflow-anchor: none;
+    padding-block: 0.25rem;
+    --edge: 1.25rem;
+    --icon: 1.125rem;
+    --space: 0.75rem;
+    --lens-radius: 0.75rem;
+  }
+
+  .question-row {
+    /* What happens in a row stays in that row. It keeps long lists quick. */
+    contain: layout style;
+    position: relative;
+    touch-action: pan-y pinch-zoom;
+    cursor: pointer;
+  }
+  /* A thin line between two questions, from where the words begin. */
+  .question-row + .question-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--edge) auto calc(var(--edge) + var(--icon) + var(--space));
+    height: 1px;
+    background: var(--border);
+    /* It waits until the lens has moved on. */
+    transition: opacity 200ms 160ms;
+  }
+  .question-row[data-current]::before,
+  .question-row[data-current] + .question-row::before {
+    opacity: 0;
+    transition: opacity 80ms;
+  }
+  /* While the list settles after an answer, a second tap must not answer or open something unread. */
+  html[data-guard] .question-row {
+    pointer-events: none;
+  }
+
+  .card {
+    position: relative;
+  }
+  .lens {
+    position: absolute;
+    inset: 0 0.5rem;
+    height: 100%;
+    border-radius: var(--lens-radius);
+    background: var(--lens);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms;
+  }
+  .question-row[data-current] .lens {
+    opacity: 1;
+    transition: none;
+  }
+  /* It is one lens that goes from question to question, so it must not stay behind. */
+  html[data-gliding] .lens {
+    transition: none;
+  }
+  /* Whoever goes by keys sees by its edge where they are. */
+  html[data-input="keys"] .question-row[data-current] .lens {
+    box-shadow: inset 0 0 0 1px var(--lens-edge);
+  }
+
+  .face {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--icon) minmax(0, 1fr);
+    column-gap: var(--space);
+    padding: 0.875rem var(--edge);
+  }
+  .face > h3 {
+    font-size: 1rem;
+    line-height: 1.375rem;
+    font-weight: 500;
+    letter-spacing: -0.011em;
+    text-wrap: pretty;
+  }
+  .face > h3 a {
+    outline: none;
+    border-radius: 0.25rem;
+  }
+  .face > h3 a:focus-visible {
+    box-shadow: 0 0 0 3px var(--ring-soft);
+  }
+  html[data-input="keys"] .question-row[data-current] h3 a:focus-visible {
+    box-shadow: none;
+  }
+
+  .meta {
+    grid-column: 2;
+    display: flex;
+    min-width: 0;
+    gap: 0.375rem;
+    margin-top: 0.1875rem;
+    /* As high without words as with them: nothing may move when you become the first to answer. */
+    min-height: 1.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--muted-foreground);
+  }
+  .meta a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 150ms;
+  }
+  .meta a:hover {
+    color: var(--foreground);
+    transition: none;
+  }
+  .meta a + span:not(:empty)::before {
+    content: "·";
+    margin-right: 0.375rem;
+  }
+  /* On a question that is not open yet, a tap opens it, wherever it lands. */
+  .question-row:not([data-current]) .meta a {
+    pointer-events: none;
+  }
+
+  /* The circle in front: empty as long as it is waiting for you. */
+  .status {
+    width: var(--icon);
+    height: var(--icon);
+    margin-top: 0.125rem;
+    overflow: visible;
+  }
+  .status .ring {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+    transition: stroke 150ms;
+  }
+  .question-row[data-current] .status .ring {
+    stroke: var(--muted-foreground);
+  }
+  .question-row .status[data-side] .ring {
+    stroke: var(--tint);
+    transition: none;
+  }
+  .status .disc {
+    fill: var(--tint);
+    opacity: 0;
+    transform-origin: center;
+  }
+  .status[data-side] .disc {
+    opacity: 1;
+  }
+  .status .tick {
+    stroke: #fff;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+  }
+  [data-side="disagree"] {
+    --tint: var(--disagree);
+  }
+  [data-side="pass"] {
+    --tint: var(--pass);
+  }
+  [data-side="agree"] {
+    --tint: var(--agree);
+  }
+
+  .answers {
+    grid-column: 1 / -1;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  /* Out of sight and out of the way, but in the very place where they will be. */
+  .question-row .answers:not([data-open], [data-answered]) {
+    position: absolute;
+    inset: calc(100% - 0.875rem) 0 auto;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .answer {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    border-radius: 0.625rem;
+    background: var(--raised);
+    box-shadow: var(--raised-edge);
+    font-size: 0.9375rem;
+    line-height: normal;
+    font-weight: 500;
+    letter-spacing: -0.011em;
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform 120ms;
+  }
+  .answer:focus-visible {
+    box-shadow:
+      var(--raised-edge),
+      0 0 0 3px var(--ring-soft);
+  }
+  .answer kbd {
+    display: none;
+  }
+  .mark {
+    position: relative;
+    display: grid;
+    grid-template: 100% / 100%;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    margin-left: -0.125rem;
+    color: var(--tint);
+    transform-origin: 0 0;
+  }
+  .mark > * {
+    grid-area: 1 / 1;
+  }
+  .glyph {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .glyph path {
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .dot {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 99px;
+    background: var(--tint);
+    opacity: 0;
+  }
+  .word {
+    display: inline-block;
+    transform-origin: 0 0;
+  }
+
+  /* The answer to a tap is immediate: this needs no script at all. */
+  .answers:not([data-answered]) .answer:active {
+    background: var(--tint);
+    box-shadow: none;
+    color: #fff;
+    transform: scale(0.97);
+  }
+  .answers:not([data-answered]) .answer:active .mark {
+    color: #fff;
+  }
+
+  .answers[data-answered] {
+    /* As wide as what they say, so that with large text the number goes above the word before anything overlaps. */
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0.625rem 0 -0.625rem;
+  }
+  .answers[data-answered] .answer {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: 0.25rem;
+    row-gap: 0;
+    min-height: 0;
+    /* Room for the bar above, and for a finger below. */
+    padding: 0.8125rem 0 0.625rem;
+    border-radius: 0.25rem;
+    background: none;
+    box-shadow: none;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    font-weight: 400;
+    letter-spacing: -0.005em;
+    color: var(--muted-foreground);
+  }
+  .answers[data-answered] .answer:focus-visible {
+    box-shadow: 0 0 0 3px var(--ring-soft);
+  }
+  .answers[data-answered] .answer[aria-pressed="true"] {
+    font-weight: 550;
+    color: var(--foreground);
+  }
+  @media (hover: hover) {
+    .answers[data-answered] .answer:hover {
+      color: var(--foreground);
+    }
+  }
+  .answers[data-answered] .mark {
+    width: 0.4375rem;
+    margin: 0 0.125rem 0 0;
+  }
+  .answers[data-answered] .glyph {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  .answers[data-answered] .dot {
+    opacity: 1;
+  }
+
+  .share {
+    position: relative;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* The number is there all the time. While it counts, its digits are drawn over it. */
+  .share[data-rolling] .value {
+    opacity: 0;
+  }
+  .roll {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
+    mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
+  }
+  .share[data-rolling] .roll::after {
+    content: "%";
+  }
+  .roll > span {
+    display: inline-block;
+    vertical-align: top;
+    white-space: pre;
+  }
+
+  .bar {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 0.375rem;
+    pointer-events: none;
+  }
+  .part {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background: var(--tint);
+    clip-path: var(--clip);
+  }
+  /* The words on the button you have just pressed, in white on its colour. */
+  .part > .copy {
+    position: absolute;
+    margin: 0;
+    line-height: normal;
+    font-weight: 500;
+    letter-spacing: -0.011em;
+    white-space: nowrap;
+    color: #fff;
+  }
+  .part > .copy.mark {
+    width: 1rem;
+  }
+  .part > .copy .glyph {
+    opacity: 1;
+    transform: none;
+  }
+  .part > .copy .dot {
+    opacity: 0;
+  }
+
+  /*
+   * With room for it, a question is one line, and its answers are at the end of it, in the same
+   * place on every line. Nothing changes its height, so the list can follow the mouse.
+   */
+  @media (min-width: 64rem) {
+    .question-list {
+      --edge: 1.25rem;
+      --icon: 1rem;
+      --lens-radius: 0.5rem;
+    }
+    .question-row .face {
+      grid-template-columns: var(--icon) minmax(0, 1fr) 19rem;
+      align-items: center;
+      min-height: 3rem;
+      padding-block: 0.5rem;
+    }
+    .question-row .status {
+      margin: 0;
+    }
+    .question-row .face > h3 {
+      font-size: 0.9375rem;
+      line-height: 1.3125rem;
+    }
+    .question-row .meta {
+      grid-area: 1 / 3;
+      justify-content: flex-end;
+      margin: 0;
+    }
+    .question-row[data-current] .meta,
+    .question-row[data-answered] .meta {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .question-row .answers:not([data-open], [data-answered]) {
+      position: relative;
+      inset: auto;
+    }
+    .question-row .answers {
+      grid-area: 1 / 3;
+      grid-template-columns: repeat(3, auto);
+      gap: 0.375rem;
+      margin: 0;
+    }
+    .question-row .answer {
+      min-height: 1.875rem;
+      padding-inline: 0.5rem;
+      gap: 0.25rem;
+      border-radius: 0.4375rem;
+      font-size: 0.8125rem;
+      letter-spacing: -0.006em;
+    }
+    .question-row .answers[data-answered] .answer {
+      padding: 0.6875rem 0 0.125rem;
+      font-size: 0.75rem;
+      line-height: 1rem;
+      letter-spacing: 0;
+    }
+    .question-row .bar {
+      height: 0.3125rem;
+    }
+  }
+  /* The key that does the same. */
+  @media (min-width: 64rem) and (pointer: fine) {
+    .question-row .answers:not([data-answered]) kbd {
+      display: block;
+      margin-left: 0.125rem;
+      font: inherit;
+      font-size: 0.6875rem;
+      color: var(--muted-foreground);
+    }
+    .question-row .answers:not([data-answered]) kbd::before {
+      content: attr(data-key);
+    }
+    .question-row .answers:not([data-answered]) .answer:hover {
+      background: var(--raised-hover);
+    }
+    .question-row .answers:not([data-answered]) .answer:active {
+      background: var(--tint);
+    }
+    .question-row .answers:not([data-answered]) .answer:active kbd {
+      color: inherit;
+    }
+  }
+  /* A finger needs more room than a mouse, on a large screen as well. */
+  @media (min-width: 64rem) and (pointer: coarse) {
+    .question-row .face {
+      min-height: 3.75rem;
+    }
+    .question-row .answers:not([data-answered]) .answer {
+      min-height: 2.5rem;
+    }
+    .question-row .answers[data-answered] .answer {
+      padding-block: 0.875rem 0.5rem;
+    }
+  }
+  /* And with even more, everything has a place of its own. */
+  @media (min-width: 87.5rem) {
+    .question-row .face {
+      grid-template-columns: var(--icon) minmax(0, 1fr) fit-content(18rem) 19rem;
+    }
+    .question-row[data-current] .meta,
+    .question-row[data-answered] .meta {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .question-row .answers {
+      grid-area: 1 / 4;
+      margin-left: 0.5rem;
+    }
+    .question-row .answers[data-answered] {
+      margin-left: 0.5rem;
+    }
+  }
+}
+
+/* What appears beside a question while you pull it aside. */
+@layer components {
+  .question-row[data-pulled] {
+    overflow-x: clip;
+  }
+  .question-row[data-pulled="aside"] .lens {
+    opacity: 1;
+    transition: none;
+  }
+  .question-row[data-pulled]::before,
+  .question-row[data-pulled] + .question-row::before {
+    opacity: 0;
+    transition: opacity 80ms;
+  }
+  .beside {
+    position: absolute;
+    top: 0;
+    width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    overflow: hidden;
+    border-radius: var(--lens-radius);
+    background: var(--lens);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 550;
+    white-space: nowrap;
+    pointer-events: none;
+    transition:
+      background-color 120ms,
+      color 120ms;
+  }
+  .beside[data-side="agree"] {
+    left: 0.5rem;
+  }
+  .beside[data-side="disagree"] {
+    right: 0.5rem;
+  }
+  .beside > * {
+    flex: none;
+    opacity: var(--shown);
+  }
+  .beside > .glyph {
+    width: 1.625rem;
+    height: 1.625rem;
+  }
+  .beside[data-counts] {
+    background: var(--tint);
+    color: #fff;
+    transition: none;
+  }
+  .beside[data-counts] > .glyph {
+    transform: scale(1.2);
+  }
+}

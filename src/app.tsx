@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { Header, Sidebar, Status, TabBar } from "@/components/chrome"
 import { buttonVariants } from "@/components/ui/button"
-import { stop as stopGlide } from "@/lib/advance"
+import { stop as stopGlide } from "@/lib/glide"
 import { Link, savedScroll, usePlace } from "@/lib/router"
 import { Ask } from "@/pages/ask"
 import { QuestionPage } from "@/pages/question"
@@ -32,16 +32,17 @@ export function App() {
 
   return (
     <>
-      <div className="mx-auto flex max-w-2xl lg:max-w-[56rem] lg:gap-6">
+      <div className="mx-auto flex max-w-2xl lg:max-w-[90rem]">
         <Sidebar />
         <main
           ref={main}
           tabIndex={-1}
-          className="relative min-h-dvh min-w-0 flex-1 pb-[calc(3.25rem+env(safe-area-inset-bottom))] outline-none lg:border-x lg:pb-0"
+          className="relative min-h-dvh min-w-0 flex-1 pb-[calc(3.25rem+env(safe-area-inset-bottom))] outline-none lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:bg-background lg:pb-0"
         >
           <Page path={path} />
         </main>
       </div>
+      <div className="frame" aria-hidden />
       <TabBar />
       <Status />
     </>

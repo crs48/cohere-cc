@@ -1,9 +1,11 @@
-import { ChevronDown, Search, X } from "lucide-react"
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDown, ChevronRight, Search, X } from "lucide-react"
+import { Fragment, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Header } from "@/components/chrome"
+import { Header, Title } from "@/components/chrome"
 import { QuestionList, SkeletonRows } from "@/components/question-list"
+import { Tabs } from "@/components/tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { useStart } from "@/lib/answering"
 import {
   type Arranged,
   arrange,
@@ -18,11 +20,11 @@ import {
   withDescendants,
 } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
-import { useListKeys } from "@/lib/keys"
+import { search as searchKey } from "@/lib/keys"
 import { plural } from "@/lib/numbers"
 import { describe, Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
-import { store, useConnection, useSubject } from "@/sync/client"
+import { store, useConnection, useSubject, useSubjectLater } from "@/sync/client"
 import type { Topic } from "../../shared/protocol.ts"
 
 const SORT_NAMES: Record<Sort, string> = { popular: "Popular", trending: "Trending", new: "New", shuffle: "Shuffle" }
@@ -54,9 +56,21 @@ export function Questions({ topicId }: { topicId: string | null }) {
   const within = term ? null : topicId
   const wanted = { topicId: within, from: term ? undefined : from, sort, show, search: term }
   const { ids, close, shown, showMore, fresh, refresh } = useArrangement(key, wanted)
+  useStart(key, ids)
   const topic = topicId === null ? null : store.topics.get(topicId)
   useTitle(topic?.name)
-  useListKeys(() => setSearch({ open: true }))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it always opens the search of the latest place
+  useEffect(() => {
+    const open = () => {
+      const field = document.querySelector<HTMLElement>("input[type=search]")
+      if (field) field.focus()
+      else setSearch({ open: true })
+    }
+    searchKey.open = open
+    return () => {
+      if (searchKey.open === open) searchKey.open = null
+    }
+  }, [])
 
   // Keep the address right for sharing, reloading and coming back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the search changes by itself
@@ -64,7 +78,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
 
   return (
     <>
-      <Header>
+      <Header title={<Where topicId={topic?.id ?? null} address={address} />}>
         {search.open ? (
           <SearchField
             value={search.text}
@@ -80,56 +94,51 @@ export function Questions({ topicId }: { topicId: string | null }) {
             variant="ghost"
             size="icon-lg"
             aria-label="Search"
-            className="size-11"
+            title="Search questions (/)"
+            className="size-11 text-foreground lg:size-8 lg:text-muted-foreground"
             onClick={() => setSearch({ open: true })}
           >
-            <Search className="size-5.5" />
+            <Search className="size-5 lg:size-4" strokeWidth={1.75} />
           </Button>
         )}
       </Header>
-      {newcomer && !term && topicId === null && (
-        <p className="px-4 pb-4 text-[1.3125rem] leading-snug font-semibold tracking-tight text-balance lg:px-5">
-          Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>
-        </p>
-      )}
-      {!term && <TopicPicker topicId={topicId} address={address} />}
-      {!term && from && (
-        <p className="px-4 pb-2.5 text-sm text-muted-foreground lg:px-5">
-          {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
-          {" · "}
-          <Link to={address({ from: "" })} className="font-medium text-foreground underline">
-            Show the others, too
-          </Link>
-        </p>
-      )}
-
-      <div data-list />
-      <div
-        data-toolbar
-        className="sticky top-0 z-10 flex h-12 items-stretch justify-between gap-1 border-b bg-background pr-2 pl-4 text-sm font-medium text-muted-foreground min-[24.375rem]:text-[0.9375rem] lg:pl-5"
-      >
-        <nav
-          aria-label="Sort"
-          className="no-scrollbar flex max-w-64 min-w-0 flex-1 justify-between gap-2 overflow-x-auto"
-        >
-          {SORTS.map((each) => (
-            <Link
-              key={each}
-              to={address({ sort: each })}
-              replace
-              aria-current={each === sort ? "true" : undefined}
-              className="flex items-center border-y-2 border-transparent outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline aria-[current]:border-b-foreground aria-[current]:text-foreground"
-            >
-              {SORT_NAMES[each]}
+      <div data-moves>
+        {newcomer && !term && topicId === null && (
+          <p className="px-4 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:px-5 lg:pt-6 lg:pb-5">
+            Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>
+          </p>
+        )}
+        {!term && <TopicPicker topicId={topicId} address={address} />}
+        {!term && from && (
+          <p className="px-4 pb-2.5 text-sm text-muted-foreground lg:px-5">
+            {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
+            {" · "}
+            <Link to={address({ from: "" })} className="font-medium text-foreground underline">
+              Show the others, too
             </Link>
-          ))}
-        </nav>
-        <label className="relative flex shrink-0 items-center font-normal hover:text-foreground">
+          </p>
+        )}
+        <div data-list />
+      </div>
+      <Toolbar>
+        <Tabs
+          label="Sort"
+          current={sort}
+          choices={SORTS.map((each) => ({ value: each, name: SORT_NAMES[each], to: address({ sort: each }) }))}
+          className="no-scrollbar min-w-0 overflow-x-auto"
+        />
+        <Tabs
+          label="Show"
+          current={show}
+          choices={SHOWS.map((each) => ({ value: each, name: SHOW_NAMES[each], to: address({ show: each }) }))}
+          className="max-lg:hidden"
+        />
+        <label className="relative flex h-full shrink-0 items-center hover:text-foreground lg:hidden">
           <span className="sr-only">Show</span>
           <select
             value={show}
             onChange={(event) => navigate(address({ show: event.target.value }), { replace: true })}
-            className="h-full appearance-none rounded-md bg-transparent pr-6 pl-2 text-right outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-full appearance-none rounded-md bg-transparent pr-5.5 pl-2 text-right outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
           >
             {SHOWS.map((each) => (
               <option key={each} value={each}>
@@ -137,12 +146,12 @@ export function Questions({ topicId }: { topicId: string | null }) {
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-1.5 size-4" aria-hidden />
+          <ChevronDown className="pointer-events-none absolute right-1.5 size-3.5" aria-hidden />
         </label>
-      </div>
+      </Toolbar>
 
       {fresh.length > 0 && (
-        <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center">
+        <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center lg:top-27">
           <Button
             size="sm"
             className="pointer-events-auto h-8 rounded-full px-4 shadow-md"
@@ -157,7 +166,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>
       {close && (
-        <p className="border-b px-4 py-2.5 text-[0.8125rem] text-muted-foreground lg:px-5">
+        <p className="px-5 py-2.5 text-[0.8125rem] text-muted-foreground">
           No question has all of these words.{" "}
           <Link to={askPath({ text: term })} className="font-medium text-foreground underline">
             Ask it yourself
@@ -263,8 +272,8 @@ function SearchField({
     if (value === "") input.current?.focus()
   }, [])
   return (
-    <search className="flex flex-1 items-center gap-2 max-lg:absolute max-lg:inset-x-0 max-lg:top-0 max-lg:z-20 max-lg:h-14 max-lg:bg-background max-lg:px-4">
-      <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+    <search className="absolute inset-0 z-20 flex items-center gap-2.5 bg-background px-4 max-lg:h-14 lg:gap-2 lg:pr-3 lg:pl-5">
+      <Search className="size-5 shrink-0 text-muted-foreground lg:size-4" strokeWidth={1.75} aria-hidden />
       <input
         ref={input}
         type="search"
@@ -278,16 +287,78 @@ function SearchField({
           if (event.key === "Escape") onClose()
           if (event.key === "Enter") event.currentTarget.blur()
         }}
-        className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground lg:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
-      <Button variant="ghost" size="icon-lg" aria-label="Close search" className="-mr-2 size-11" onClick={onClose}>
-        <X className="size-5.5" />
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        aria-label="Close search"
+        className="-mr-2 size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground"
+        onClick={onClose}
+      >
+        <X className="size-5 lg:size-4" strokeWidth={1.75} />
       </Button>
     </search>
   )
 }
 
-/** Breadcrumbs for where you are, and one tap to anywhere next to it or below it. */
+/** Stays at the top while the list goes by below it, and is only set apart from it once there is something below it. */
+function Toolbar({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const top = Number.parseFloat(getComputedStyle(bar.current!).top)
+    const observer = new IntersectionObserver(([entry]) => setStuck(entry!.boundingClientRect.top < top), {
+      rootMargin: `${-top - 1}px 0px 0px`,
+      threshold: [0, 1],
+    })
+    observer.observe(document.querySelector("[data-list]")!)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div
+      ref={bar}
+      data-toolbar
+      data-stuck={stuck || undefined}
+      className="toolbar sticky top-0 z-10 flex h-12 items-center justify-between gap-1 bg-background px-2 text-[0.8125rem] font-medium text-muted-foreground min-[24.375rem]:text-sm lg:top-14 lg:h-11 lg:px-3 lg:text-[0.8125rem]"
+    >
+      {children}
+    </div>
+  )
+}
+
+/** On a wide screen: where you are, with a way up, and how far you have got. */
+function Where({
+  topicId,
+  address,
+}: {
+  topicId: string | null
+  address: (change: Record<string, string>, base: string) => string
+}) {
+  useSubject("catalogue")
+  const path = topicId === null ? [] : trail(store.topics, topicId)
+  if (path.length === 0) return <Title>Questions</Title>
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+        {path.slice(0, -1).map(({ id, name }) => (
+          <Fragment key={id}>
+            <Link to={address({}, `/t/${id}`)} className="rounded hover:text-foreground">
+              {name}
+            </Link>
+            <ChevronRight className="size-3.5 opacity-60" aria-hidden />
+          </Fragment>
+        ))}
+      </nav>
+      <Title>{path.at(-1)!.name}</Title>
+      <span className="ml-1.5 shrink-0">
+        <Progress topicId={topicId!} />
+      </span>
+    </>
+  )
+}
+
+/** On a phone: breadcrumbs for where you are, and one tap to anywhere next to it or below it. */
 function TopicPicker({
   topicId,
   address,
@@ -302,9 +373,9 @@ function TopicPicker({
   const choices = below.length > 0 ? below : childrenOf(store.topics, topic?.parentId ?? null)
 
   return (
-    <div className="pb-2.5">
+    <div className="pb-1 lg:hidden">
       {topic ? (
-        <div className="px-4 pb-2.5 lg:px-5">
+        <div className="px-4 pb-2.5">
           <nav aria-label="Breadcrumb" className="text-[0.8125rem] text-muted-foreground">
             {[{ id: null, name: "All topics" }, ...path.slice(0, -1)].map(({ id, name }) => (
               <span key={id}>
@@ -319,7 +390,7 @@ function TopicPicker({
             ))}
           </nav>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h1 className="text-2xl font-bold tracking-tight">{topic.name}</h1>
+            <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{topic.name}</h1>
             <Progress topicId={topic.id} />
           </div>
         </div>
@@ -332,7 +403,7 @@ function TopicPicker({
             key={id}
             to={address({}, id === topicId ? (topic?.parentId ? `/t/${topic.parentId}` : "/") : `/t/${id}`)}
             aria-current={id === topicId ? "page" : undefined}
-            className="flex h-9 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current]:border-foreground aria-[current]:bg-foreground aria-[current]:text-background"
+            className="flex h-8 shrink-0 items-center rounded-full border px-3 text-[0.8125rem] font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring-soft aria-[current]:border-foreground aria-[current]:bg-foreground aria-[current]:text-background"
           >
             {name}
           </Link>
@@ -353,7 +424,7 @@ function Chips({ children }: { children: ReactNode }) {
     <nav
       ref={row}
       aria-label="Topics"
-      className="no-scrollbar relative flex min-h-9 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:flex-wrap lg:px-5"
+      className="no-scrollbar relative flex min-h-8 gap-1.5 overflow-x-auto overscroll-x-contain px-4"
     >
       {children}
     </nav>
@@ -361,7 +432,7 @@ function Chips({ children }: { children: ReactNode }) {
 }
 
 function Progress({ topicId }: { topicId: string }) {
-  useSubject("answers")
+  useSubjectLater("answers")
   useSubject("catalogue")
   const inTopic = withDescendants(store.topics, topicId)
   const questions = [...store.questions.values()].filter((question) => inTopic.has(question.topicId))
@@ -479,7 +550,7 @@ function nextTopic(id: string): Topic | undefined {
 
 function End({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
+    <div data-moves className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
       <p className="mb-4 text-lg font-semibold text-foreground">{title}</p>
       <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>

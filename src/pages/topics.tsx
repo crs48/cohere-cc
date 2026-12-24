@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Header } from "@/components/chrome"
+import { Header, Title } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
 import { Link } from "@/lib/router"
@@ -21,9 +21,9 @@ export function Topics() {
 
   return (
     <>
-      <Header />
+      <Header title={<Title>Topics</Title>} />
       <div className="px-4 pt-1 pb-5 lg:px-5">
-        <h1 className="text-2xl font-bold tracking-tight">Topics</h1>
+        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">Topics</h1>
         {comparable && (
           <p className="mt-1 text-sm text-pretty text-muted-foreground">
             Coherence says how much people agree with each other: 100% when everybody is on the same side, 0% when it is

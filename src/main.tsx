@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client"
 import type { SyncResponse } from "../shared/protocol.ts"
 import { App } from "./app.tsx"
 import { Recover } from "./components/recover.tsx"
+import { follow } from "./lib/follow.ts"
+import { listenToKeys } from "./lib/keys.ts"
+import { listenToSwipes } from "./lib/swipe.ts"
 import { keepCopy } from "./lib/updates.ts"
 import { engine } from "./sync/client.ts"
 
@@ -19,6 +22,9 @@ createRoot(document.getElementById("root")!).render(
     </Recover>
   </StrictMode>,
 )
+follow()
+listenToKeys()
+listenToSwipes()
 engine.start()
 keepCopy()
 

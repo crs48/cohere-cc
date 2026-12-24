@@ -1,30 +1,65 @@
-import { Fragment, memo } from "react"
+import { Fragment, type MouseEvent, memo } from "react"
 import { Answers } from "@/components/answers"
+import { Status } from "@/components/glyph"
+import { open } from "@/lib/answering"
 import { trail } from "@/lib/arrange"
+import { useIsCurrent } from "@/lib/cursor"
 import { plural } from "@/lib/numbers"
-import { Link } from "@/lib/router"
+import { Link, navigate } from "@/lib/router"
 import { store, useQuestion, useView } from "@/sync/client"
 
-/** One question in a list. Each row follows only its own question, so an answer redraws one row. */
+/** One question in a list. Each row follows only its own question, so an answer redraws two rows, not the list. */
 export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id: string; within?: string | null }) {
   const question = useQuestion(id)
+  const { choice } = useView(id)
+  const current = useIsCurrent(id)
   if (!question) return null
+  const waiting = choice === null
+
+  const click = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as Element
+    if (event.defaultPrevented || target.closest(".answers, .meta a")) return
+    // Whoever listens to the page or goes by keys gets what the link says it is.
+    const byHand = event.detail > 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey
+    if (byHand && waiting && !current) {
+      event.preventDefault()
+      open(id)
+    } else if (!target.closest("a") && getSelection()?.isCollapsed) navigate(`/q/${id}`)
+  }
+
   return (
-    <li className="question-row border-b px-4 pt-3.5 pb-4 lg:px-5">
-      {/* As high without words as with them: nothing may move when you become the first to answer. */}
-      <div className="mb-1 flex min-h-5 items-baseline justify-between gap-3 text-[0.8125rem] leading-5 text-muted-foreground">
-        <Trail topicId={question.topicId} within={within} />
-        <Count id={id} />
+    // biome-ignore lint/a11y/useKeyWithClickEvents: it has a link in it, which does the same for the keyboard
+    <li
+      className="question-row"
+      data-question={id}
+      data-current={current || undefined}
+      data-answered={!waiting || undefined}
+      onClickCapture={click}
+    >
+      <div className="card">
+        <span className="lens" aria-hidden />
+        <div className="face">
+          <Status choice={choice} />
+          <h3>
+            <Link to={`/q/${id}`}>{question.body}</Link>
+          </h3>
+          <p className="meta">
+            <Topic topicId={question.topicId} within={within} />
+            <Count id={id} />
+          </p>
+          <Answers id={id} open={current} />
+        </div>
       </div>
-      <h3 className="mb-3 text-[1.0625rem] leading-snug font-medium text-pretty">
-        <Link to={`/q/${id}`} className="rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          {question.body}
-        </Link>
-      </h3>
-      <Answers id={id} />
     </li>
   )
 })
+
+/** The topic a question belongs to, unless you are in it already. */
+function Topic({ topicId, within }: { topicId: string; within: string | null }) {
+  const topic = store.topics.get(topicId)
+  if (!topic || topicId === within) return null
+  return <Link to={`/t/${topicId}`}>{topic.name}</Link>
+}
 
 /** Breadcrumbs, leaving out what the page you are on already says. */
 export function Trail({ topicId, within }: { topicId: string; within: string | null }) {
