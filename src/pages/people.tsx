@@ -85,6 +85,8 @@ function Around() {
               label="Who"
               current={group}
               choices={GROUPS.map((each) => ({ value: each, name: GROUP_NAMES[each], to: address({ who: each }) }))}
+              // With large letters they take two lines, so far apart that a finger finds the right one.
+              className="flex-wrap gap-y-2"
             />
             <Tabs
               label="Order"
