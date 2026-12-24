@@ -222,7 +222,7 @@ test("topics lead to subtopics, breadcrumbs lead back", async ({ page }) => {
   await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "Rules for AI" }).click()
   await expect(page).toHaveURL("/t/ai-governance")
   await expect(page).toHaveTitle("Rules for AI · Cohere")
-  await expect(rows(page)).toHaveCount(8)
+  await expect(rows(page)).toHaveCount(9)
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "All topics" }).click()
   await expect(page).toHaveURL("/")
 })
