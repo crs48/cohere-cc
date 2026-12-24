@@ -217,13 +217,13 @@ test("a second tap out of habit does nothing on the page that has come up", asyn
   })
   const twice = async (target: Locator) => {
     const { x, y, width, height } = (await target.boundingBox())!
-    for (let i = 0; i < 2; i++) {
-      if (isMobile) await page.touchscreen.tap(x + width / 2, y + height / 2)
-      else await page.mouse.click(x + width / 2, y + height / 2)
-      await page.waitForTimeout(150)
-    }
+    const tap = () =>
+      isMobile ? page.touchscreen.tap(x + width / 2, y + height / 2) : page.mouse.click(x + width / 2, y + height / 2)
+    // The second one does not wait until the page has done what the first one asked for.
+    await Promise.all([tap(), page.waitForTimeout(150).then(tap)])
     // Whoever takes that long has seen the other page, and means it.
     test.skip((await passed.evaluate((ms) => ms())) > 550, "this computer is too busy to tap twice in a row")
+    await page.waitForTimeout(150)
   }
   await twice(rows(page).first().getByRole("heading").getByRole("link"))
   await expect(page).toHaveURL(/\/q\//)
