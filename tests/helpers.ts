@@ -34,7 +34,9 @@ export interface TestServer {
  */
 export async function startServer(options: Partial<AppOptions> = {}, connections = 6): Promise<TestServer> {
   const name = `test_${randomBytes(6).toString("hex")}`
-  const admin = connect(SERVER, { max: 1 })
+  // On a busy computer it can take a while to make a database, and even longer to delete one.
+  const admin = connect(SERVER, { max: 1, patient: true })
+  await admin`set statement_timeout = 0`
   await admin.unsafe(`create database ${name}`)
   const url = new URL(SERVER)
   url.pathname = `/${name}`
