@@ -762,12 +762,13 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page).toHaveURL("/")
   await you.click()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  // There is nothing left of them here, not even who they are.
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
   expect(await tally(ids[0]!)).toEqual([6, 0, 0])
 
   await page.goBack()
   await page.goBack()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
 })
 
 test("a page that opens before the questions are there fills in all the same", async ({ page }) => {
@@ -809,7 +810,7 @@ test("if everything is deleted and only the reply gets lost, every tab finds out
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
   await page.getByRole("button", { name: "Delete everything" }).click()
   await page.getByRole("button", { name: "Delete", exact: true }).click()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
   await expect(elsewhere).toHaveAttribute("aria-pressed", "false")
   expect(await tally(id)).toEqual(before)
 
