@@ -114,7 +114,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
                     action="Join them"
                     onConfirm={() => void send({ action: "merge", into: other.id })}
                   >
-                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and their answer moves there. This can’t be undone.`}
+                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and can answer that one. This can’t be undone.`}
                   </Confirm>
                 </li>
               ))}

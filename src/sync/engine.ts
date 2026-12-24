@@ -355,9 +355,8 @@ export class Engine {
 
   receive(message: LiveMessage): void {
     if (this.#stopped) return
-    const { patch, complete, accepted } = this.store.applyLive(message)
+    const { patch, complete } = this.store.applyLive(message)
     if (patch) void this.#local.save(patch)
-    if (accepted.length > 0) this.#options.onAccepted?.(accepted)
     if (complete) return
     this.#missed = { epoch: message.epoch, cursor: message.cursor }
     // If a request is under way, its reply most likely has this too. So does the one to an

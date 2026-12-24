@@ -54,6 +54,8 @@ async function heldUp(): Promise<number> {
   return row!.count
 }
 const newsOf = ({ asked }: SyncResponse, id: string) => asked.find((each) => each.id === id)
+/** What somebody hears of their own answer. Null is that they have none, and undefined is nothing at all. */
+const choiceIn = ({ votes }: SyncResponse, id: string) => votes.find((row) => row[0] === id)?.[1]
 
 /** A deployment that brings these starter questions. */
 async function deploy(questions: { id: string; body: string }[]): Promise<void> {
@@ -181,7 +183,7 @@ describe("what waits", () => {
 })
 
 describe("publishing", () => {
-  test("everybody sees the edited question, on top of the new ones, with its author's answer", async () => {
+  test("everybody sees the edited question, on top of the new ones, and its author is asked again", async () => {
     const { author, id } = await ask("is this one ok like taht??", -1)
     await server.sql`update questions set created_at = now() - interval '3 days' where id = ${id}`
     const bob = person(server.app)
@@ -196,12 +198,60 @@ describe("publishing", () => {
     const seen = questions.find((question) => question.id === id)!
     assert.deepEqual([seen.body, seen.topicId], ["This one is fine like that.", "topic-b"])
     assert.ok(Math.abs(seen.createdAt - Date.now()) < 10_000)
-    assert.deepEqual(stats.find((row) => row[0] === id)?.slice(1, 4), [0, 0, 1])
+    assert.deepEqual(stats.find((row) => row[0] === id)?.slice(1, 4), [0, 0, 0], "they never said that about this")
 
     const news = await author.sync()
     assert.ok(news.questions.some((question) => question.id === id && question.body === seen.body))
     assert.equal(newsOf(news, id), undefined, "being live says it all")
+    assert.equal(choiceIn(news, id), null)
     assert.ok(!(await owner().queue()).waiting.some((question) => question.id === id))
+  })
+
+  test("in the same words, it keeps what its author said, but nobody learns that they passed", async () => {
+    for (const [name, choice, tally] of [
+      ["before", 1, [1, 0, 0]],
+      ["the last one", -1, [0, 0, 1]],
+      ["both of them", 0, [0, 0, 0]],
+    ] as const) {
+      const { author, id } = await ask(`is this said in the same words as ${name}`, choice)
+      // Neither the answer of somebody whose clock is ahead gets in the way, nor what they say next.
+      await author.push([[id, choice, Date.now() + 60_000]])
+      const body = `Is this said in the same words as ${name}?`
+      await owner().settle(id, { action: "publish", body, topicId: "topic-a" })
+      const { stats } = await person(server.app, null).sync()
+      assert.deepEqual(stats.find((row) => row[0] === id)?.slice(1, 4), tally)
+      const news = await author.sync()
+      if (choice !== 0) continue
+      assert.equal(choiceIn(news, id), null, "they hear of it")
+      await author.push([[id, 0, news.votes.find((row) => row[0] === id)![2] + 1]])
+      assert.deepEqual(await tallyOf(id), [0, 1, 0], "from now on it could be anybody's")
+    }
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+
+  test("an answer that was given to the words from before does not count for the new ones when it comes late", async () => {
+    const body = "Is this about something else by now?"
+    const publish = (id: string) => owner().settle(id, { action: "publish", body: `${body} ${id}`, topicId: "topic-a" })
+    // It is just coming in.
+    const first = await ask("Is this about what I have asked, one?", null)
+    const publishing = await server.sql.begin(async (tx) => {
+      await tx`
+        insert into votes (user_id, question_id, choice, answered_at)
+        select author_id, id, 1, now() from questions where id = ${first.id}`
+      const publishing = publish(first.id)
+      await until(async () => (await heldUp()) === 1, "the owner waits for it")
+      return { publishing }
+    })
+    assert.deepEqual(await publishing.publishing, { done: "live", already: false })
+    // They were out of reach when they gave it.
+    const second = await ask("Is this about what I have asked, two?", null)
+    const at = Date.now()
+    await until(() => Date.now() > at, "it is later")
+    await publish(second.id)
+    assert.equal(choiceIn(await second.author.push([[second.id, -1, at]]), second.id), null)
+    for (const { id } of [first, second])
+      assert.deepEqual([await answersTo(id), await tallyOf(id)], [[null], [0, 0, 0]])
+    assert.equal(await countMismatches(server.sql), 0)
   })
 
   test("the rules for a good question hold here, too", async () => {
@@ -239,7 +289,6 @@ describe("publishing", () => {
       done: "merged",
       already: false,
     })
-    assert.deepEqual(await tallyOf("starter-001"), [1, 0, 0])
   })
 
   test("a deployment in the middle of it waits, and then leaves the question to whoever asked it", async () => {
@@ -261,28 +310,17 @@ describe("publishing", () => {
 })
 
 describe("joining it with another question", () => {
-  test("takes its author's answer along, exactly as it was", async () => {
+  test("sends whoever asked it there, but not with an answer they gave to other words", async () => {
     const [live] = (await addQuestions(server.sql, 1, "join")) as [string]
     const { author, id } = await ask("Is this the join-001 question as well?", -1)
     await person(server.app).push({ [live]: 1 })
-    // They answered it three days ago.
-    await server.sql`update votes set day = day - 3, answered_at = answered_at - interval '3 days' where question_id = ${id}`
-    await server.sql`update question_stats set heat = heat - 3 where question_id = ${id}`
-    const [before] = await server.sql`select answered_at, day from votes where question_id = ${id}`
-
     assert.deepEqual(await owner().settle(id, { action: "merge", into: live }), { done: "merged", already: false })
-    const moved = await server.sql`select answered_at, day from votes where question_id = ${live} and choice = -1`
-    assert.deepEqual([...moved], [before])
-    assert.deepEqual(await tallyOf(live), [1, 0, 1])
-    assert.deepEqual(await tallyOf(id), [0, 0, 0])
+    assert.deepEqual(await tallyOf(live), [1, 0, 0])
     assert.equal(await countMismatches(server.sql), 0)
-    const [{ score }] = (await server.sql`
-      select heat - today() as score from question_stats where question_id = ${live}`) as unknown as [{ score: number }]
-    assert.ok(Math.abs(score - Math.log2(1 + 1 / 8)) < 0.01, `an old answer weighs as little as before: ${score}`)
 
     const news = await author.sync()
     assert.deepEqual(newsOf(news, id), { id, status: "rejected", problem: "duplicate", into: live })
-    assert.equal(news.votes.find((row) => row[0] === live)?.[1], -1)
+    assert.equal(choiceIn(news, live), undefined)
     const again = await author.push([], [{ ...newQuestion("Is this the join-001 question as well?"), id }])
     assert.deepEqual(
       newsOf(again, id),
@@ -291,16 +329,13 @@ describe("joining it with another question", () => {
     )
   })
 
-  test("an answer they gave to the other one already is the one that counts", async () => {
+  test("an answer they gave to the other one already stays as it is", async () => {
     const [live] = (await addQuestions(server.sql, 1, "both")) as [string]
     const author = person(server.app)
     await author.push({ [live]: 0 })
     const { id } = await ask("Is this the both-001 question as well?", 1, author)
     await owner().settle(id, { action: "merge", into: live })
-    assert.deepEqual(await answersTo(live), [0])
-    assert.deepEqual(await answersTo(id), [])
-    assert.deepEqual(await tallyOf(live), [0, 1, 0])
-    assert.equal(await countMismatches(server.sql), 0)
+    assert.deepEqual([await answersTo(live), await tallyOf(live)], [[0], [0, 1, 0]])
   })
 
   test("its words lead everybody there from now on, for as long as there is one", async () => {
@@ -338,7 +373,7 @@ describe("joining it with another question", () => {
     assert.deepEqual([(await rowOf(first))!.into, (await rowOf(middle))!.into], [last, last])
     const question = { ...newQuestion("Will this one be passed on and on?"), id: first }
     assert.equal(newsOf(await author.push([], [question]), first)!.into, last)
-    assert.deepEqual([(await answersTo(last)).length, await countMismatches(server.sql)], [2, 0])
+    assert.deepEqual(await answersTo(last), [])
   })
 
   test("only with one that everybody can see", async () => {
@@ -350,37 +385,13 @@ describe("joining it with another question", () => {
     assert.equal((await rowOf(id))!.status, "review")
   })
 
-  test("a change of mind that is just coming in goes along", async () => {
-    const [live] = (await addQuestions(server.sql, 1, "mind")) as [string]
-    const { id } = await ask("What if I change my mind right now?", 1)
-    const merging = await server.sql.begin(async (tx) => {
-      await tx`update votes set choice = -1, answered_at = now() where question_id = ${id}`
-      const merging = owner().settle(id, { action: "merge", into: live })
-      await until(async () => (await heldUp()) === 1, "the owner waits for it")
-      return { merging }
-    })
-    assert.deepEqual(await merging.merging, { done: "merged", already: false })
-    assert.deepEqual([await answersTo(live), await answersTo(id)], [[-1], []])
-    assert.equal(await countMismatches(server.sql), 0)
-  })
-
-  test("one that comes in just after it does no harm, and its author hears why", async () => {
+  test("an answer that comes in just after it does no harm, and its author hears why", async () => {
     const [live] = (await addQuestions(server.sql, 1, "slow")) as [string]
-    const { author, id } = await ask("What if I change my mind a moment later?", 1)
-    const { merging, late } = await server.sql.begin(async (tx) => {
-      await tx`lock table questions in share row exclusive mode`
-      const merging = owner().settle(id, { action: "merge", into: live })
-      await until(async () => (await heldUp()) === 1, "the owner is about to do it")
-      const late = author.push([[id, -1, Date.now() + 1]])
-      await until(async () => (await heldUp()) === 2, "the answer has to wait")
-      return { merging, late }
-    })
-    assert.deepEqual(await merging, { done: "merged", already: false })
-    const news = await late
+    const { author, id } = await ask("What if I change my mind a moment later?", null)
+    await owner().settle(id, { action: "merge", into: live })
+    const news = await author.push([[id, -1, Date.now() + 1]])
     assert.deepEqual(newsOf(news, id), { id, status: "rejected", problem: "duplicate", into: live })
-    assert.equal(news.votes.find((row) => row[0] === live)?.[1], 1, "their browser puts that right")
-    assert.deepEqual([await answersTo(live), await answersTo(id)], [[1], []])
-    assert.equal(await countMismatches(server.sql), 0)
+    assert.deepEqual([await answersTo(live), await answersTo(id)], [[], []])
   })
 
   test("while its author deletes everything, none of it comes back", async () => {
@@ -437,7 +448,6 @@ describe("deciding", () => {
       const [after] = await server.sql`select changed_xid::text as xid from questions where id = ${id}`
       assert.equal(after!.xid, xid, "and no browser hears of it again")
     }
-    assert.deepEqual(await tallyOf(live), [1, 0, 0])
   })
 
   test("two who decide at once: the first one has the say, and the other one hears about it", async () => {
@@ -506,9 +516,6 @@ describe("deciding", () => {
     }
     assert.deepEqual(errors, [])
     assert.equal(await countMismatches(server.sql), 0)
-    const [left] = await server.sql`
-      select count(*)::int as votes from votes join questions q on q.id = question_id where q.status = 'hidden' and merged_into is not null`
-    assert.equal(left!.votes, 0, "every answer went along")
   })
 })
 
@@ -533,8 +540,7 @@ describe("asking, while others wait", () => {
     assert.deepEqual(await settle(first.id, { action: "publish", body, topicId }), { done: "live", already: false })
     const duplicate = { problem: "duplicate", into: first.id }
     assert.deepEqual(await settle(second.id, { action: "publish", body, topicId }), duplicate)
-    await settle(second.id, { action: "merge", into: first.id })
-    assert.deepEqual(await tallyOf(first.id), [2, 0, 0])
+    assert.deepEqual(await settle(second.id, { action: "merge", into: first.id }), { done: "merged", already: false })
   })
 
   test("whoever asks their own question again hears that they have", async () => {
