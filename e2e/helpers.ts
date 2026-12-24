@@ -16,8 +16,8 @@ import {
   WHO_HEADER,
 } from "../shared/protocol.ts"
 import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
-import { startBluesky } from "../tests/bluesky.ts"
-import { type SignedIn, signIn } from "../tests/helpers.ts"
+import { type Somebody, startBluesky } from "../tests/bluesky.ts"
+import { handleOf, type SignedIn, signIn } from "../tests/helpers.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 /** What the owners type in to approve questions. Made up for each run. */
@@ -76,6 +76,7 @@ export const test = base.extend<Options, { bluesky: Awaited<ReturnType<typeof st
       // Bluesky sends people back to this address, but never to "localhost".
       const site = `http://127.0.0.1:${await port}`
       database = postgres(url.href, { max: 2 })
+      people = bluesky.people
       await use(site)
       server.kill()
       await once(server, "exit")
@@ -205,9 +206,17 @@ export async function pull(row: Locator, by: number, { hold = 0 } = {}): Promise
 
 let address = ""
 let database: postgres.Sql
+let people: Somebody[]
+
+/** Somebody with an account here and at Bluesky. (The server looks there once in a while, and hides whoever is gone.) */
+export function newAccount(about: Partial<Somebody> = {}): SignedIn {
+  const account = signIn(database)
+  people.push({ did: account.did, handle: handleOf(account.did), ...about })
+  return account
+}
 
 /** Signs somebody in, as if they had just come back from Bluesky. Pages that are open do not notice by themselves. */
-export async function enter(context: BrowserContext, account = signIn(database)): Promise<SignedIn> {
+export async function enter(context: BrowserContext, account = newAccount()): Promise<SignedIn> {
   await account.ready
   const cookies = account.cookie.split("; ").map((each) => each.split("=") as [string, string])
   await context.addCookies(cookies.map(([name, value]) => ({ name, value, url: address })))
@@ -229,7 +238,7 @@ export function review(id: string, verdict: Verdict): Promise<Settled> {
 
 /** Somebody else, who answers and asks through the same door as the app. */
 export function somebody() {
-  const { who, cookie, ready } = signIn(database)
+  const { who, cookie, ready } = newAccount()
   const push = async (votes: VoteRow[], questions: Question[]) => {
     await ready
     const body = { epoch: null, since: 0, votesSince: 0, votes, questions } satisfies PushRequest

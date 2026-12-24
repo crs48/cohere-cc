@@ -16,6 +16,7 @@ import type { Live } from "./live.ts"
 import { createPages, type Reader } from "./pages.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
 import { network, rateLimit } from "./ratelimit.ts"
+import type { Refresher } from "./refresh.ts"
 import { createReview } from "./review.ts"
 import { createSessions, signedOut } from "./sessions.ts"
 import { ABOUT_US, createSignIn, WAY_BACK } from "./signin.ts"
@@ -25,6 +26,7 @@ export interface AppOptions {
   sql: Sql
   live: Live
   bluesky: Bluesky
+  refresher: Refresher
   /**
    * Where people find the site: "https://example.com". Bluesky sends them back there, so it comes from the
    * settings. Whoever sends a request can write any address into it.
@@ -52,7 +54,7 @@ if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
 `
 
 export function createApp(options: AppOptions) {
-  const { sql, live, bluesky, origin, site, reviewQuestions: review = true, reviewKey = null } = options
+  const { sql, live, bluesky, refresher, origin, site, reviewQuestions: review = true, reviewKey = null } = options
   const { behindProxy = false, contact = null } = options
   const app = new Hono()
 
@@ -78,7 +80,7 @@ export function createApp(options: AppOptions) {
   }
   const sessions = createSessions(sql, isSecure)
   const allowNew = (c: Context) => newPeople.take(caller(c))
-  const signIn = createSignIn({ sql, bluesky, sessions, origin, isSecure, allowNew, onArrival: () => {} })
+  const signIn = createSignIn({ sql, bluesky, refresher, sessions, origin, isSecure, allowNew })
 
   app.use(
     secureHeaders({

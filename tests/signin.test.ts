@@ -86,6 +86,8 @@ class Visitor {
   }
 }
 
+/** What Bluesky has been asked for by somebody who wants to sign in. */
+const asked = () => fake.log.filter((line) => line.startsWith("par"))
 const count = async (table: "sessions" | "signins") => (await server.sql`select from ${server.sql(table)}`).length
 const row = async ({ did }: Somebody) => (await server.sql`select * from users where did = ${did}`)[0]
 
@@ -94,7 +96,7 @@ describe("signing in", () => {
     const visitor = new Visitor()
     const { url } = await visitor.start({ handle: " @Alice.test ", back: "/q/7?x=1#top", agreed: "first" })
     assert.ok(url?.startsWith(`${fake.url}/oauth/authorize?client_id=http%3A%2F%2Flocalhost%3Fredirect_uri%3D`), url)
-    assert.equal(fake.log.at(-1), "par hint=alice.test prompt=null")
+    assert.deepEqual(asked(), ["par hint=alice.test prompt=null"])
     assert.match(String(visitor.cookies), /^signin=[\w-]{43}$/)
     assert.equal(await row(alice), undefined, "nobody is here before they have come back")
 
@@ -114,8 +116,7 @@ describe("signing in", () => {
     await visitor.start()
     await visitor.start({ create: true })
     await visitor.start({ handle: "bob.test", create: true })
-    const asked = fake.log.filter((line) => line.startsWith("par"))
-    assert.deepEqual(asked, [
+    assert.deepEqual(asked(), [
       "par hint=null prompt=null",
       "par hint=null prompt=create",
       "par hint=bob.test prompt=null",
@@ -155,6 +156,17 @@ describe("signing in", () => {
     await visitor.comeBack(fake.decide(two.url!, bob.did))
     assert.equal((await visitor.me())?.did, bob.did)
     assert.equal(await count("sessions"), 1)
+  })
+
+  test("brings along whom they follow, a moment later", async () => {
+    const people = Array.from({ length: 120 }, newDid)
+    const gina: Somebody = { did: newDid(), handle: "gina.test", follows: people }
+    fake.people.push(gina)
+    await new Visitor().signIn(gina.did)
+    await until(async () => (await row(gina))!.follows_at !== null, "the list has come")
+    const rows = await server.sql<{ subject: string }[]>`
+      select subject from follows f join users u on u.id = f.follower where u.did = ${gina.did}`
+    assert.deepEqual(rows.map(({ subject }) => subject).sort(), people.sort())
   })
 
   test("does not have to wait for a name", async () => {

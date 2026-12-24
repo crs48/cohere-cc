@@ -6,6 +6,7 @@ import { createBluesky } from "../server/bluesky.ts"
 import { connect, type Sql, type Transaction } from "../server/db.ts"
 import { type Live, startLive } from "../server/live.ts"
 import { migrate } from "../server/migrate.ts"
+import { createRefresher, type Refresher } from "../server/refresh.ts"
 import {
   type Choice,
   PROTOCOL,
@@ -48,6 +49,7 @@ export async function newDatabase(): Promise<{ url: string; drop(): Promise<void
 export interface TestServer {
   sql: Sql
   live: Live
+  refresher: Refresher
   app: Hono
   /** Another app on the same database, as if a second server were running. */
   another(options?: Partial<AppOptions>): Hono
@@ -68,8 +70,9 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   await sql`create or replace view sync_meta as select epoch from test_epoch`
   await sql`insert into topics (id, parent_id, name) values ('area', null, 'Area'), ('topic-a', 'area', 'Topic A'), ('topic-b', 'area', 'Topic B')`
   const live = await startLive(sql, { gatherMs: 20 })
-  const bluesky = createBluesky(NOWHERE, { retryMs: 1 })
-  const base = { sql, live, bluesky, origin: () => ORIGIN, reviewQuestions: false, ...options }
+  const { bluesky = createBluesky(NOWHERE, { retryMs: 1 }) } = options
+  const refresher = createRefresher(sql, bluesky, { pauseMs: 0 })
+  const base = { sql, live, bluesky, refresher, origin: () => ORIGIN, reviewQuestions: false, ...options }
   const another = (more: Partial<AppOptions> = {}) => {
     const app = createApp({ ...base, ...more })
     databases.set(app, sql)
@@ -78,10 +81,12 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   return {
     sql,
     live,
+    refresher,
     app: another(),
     another,
     async close() {
       await live.close()
+      await refresher.close()
       await sql.end({ timeout: 5 })
       await drop()
     },

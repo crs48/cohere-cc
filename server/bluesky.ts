@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises"
+import { tidyBody } from "../shared/ask.ts"
 import type { Person } from "../shared/protocol.ts"
 import { takeTurns } from "./ratelimit.ts"
 
@@ -81,7 +82,10 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
       let wait = retryMs * 2 ** (attempt - 1) * (0.75 + Math.random() / 2)
       let problem: string
       try {
-        const { ok, status, body, after } = await inTurn(() => send(address, signal))
+        const { ok, status, body, after } = await orGiveUp(
+          inTurn(() => send(address, signal)),
+          signal,
+        )
         if (ok) return body as T
         if (status >= 400 && status < 500 && status !== 429 && body.error)
           throw new Refused(body.error, body.message ?? "")
@@ -99,36 +103,36 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
   return {
     standIn,
 
-    /** Up to PROFILES_AT_ONCE people. Whoever is not in the reply is gone, or is about to come back (see isGone). */
+    /** Up to PROFILES_AT_ONCE people. Somebody who is not in the reply may be gone, and `profile` knows for sure. */
     async profiles(dids: string[], asking?: Asking): Promise<Account[]> {
       const params = dids.map((did): [string, string] => ["actors", did])
       const { profiles } = await ask<{ profiles: Profile[] }>("actor.getProfiles", params, asking)
       return profiles.map(toAccount)
     },
 
-    /** Whether somebody has deleted their account, or paused it, or whether Bluesky has closed it. */
-    async isGone(did: string): Promise<boolean> {
+    /** One of them, or null if they have deleted or paused their account, or if Bluesky has closed it. */
+    async profile(did: string, asking?: Asking): Promise<Account | null> {
       try {
-        await ask("actor.getProfile", [["actor", did]])
-        return false
+        return toAccount(await ask<Profile>("actor.getProfile", [["actor", did]], asking))
       } catch (error) {
         if (!(error instanceof Refused)) throw error
-        if (["AccountDeactivated", "AccountTakedown"].includes(error.code)) return true
-        if (error.message === "Profile not found") return true
+        const { code, message } = error
+        if (["AccountDeactivated", "AccountTakedown"].includes(code) || message === "Profile not found") return null
         throw error
       }
     },
 
-    /** Everybody whom somebody follows, all of them or none: a list that breaks off half way is an error. */
-    async follows(did: string): Promise<string[]> {
+    /** Everybody whom somebody follows, the newest first. A list that breaks off half way is an error, and not a list. */
+    async follows(did: string, asking?: Asking): Promise<string[]> {
       const people = new Set<string>()
       let cursor: string | undefined
       do {
-        const page = await ask<{ follows: { did: string }[]; cursor?: string }>("graph.getFollows", [
+        const params: [string, string][] = [
           ["actor", did],
           ["limit", "100"],
-          ...(cursor ? [["cursor", cursor] as [string, string]] : []),
-        ])
+        ]
+        if (cursor) params.push(["cursor", cursor])
+        const page = await ask<{ follows: { did: string }[]; cursor?: string }>("graph.getFollows", params, asking)
         for (const each of page.follows) people.add(each.did)
         // People who are gone are left out, so a page can be short, or even empty, and more still to come.
         if (page.cursor && page.cursor === cursor) throw new Error("Bluesky sent the same page twice")
@@ -155,13 +159,23 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
   }
 }
 
+/** Whoever is waiting for this stops waiting when the signal says so, even if it has not had its turn yet. */
+function orGiveUp<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work
+  const over = new Promise<never>((_, fail) => {
+    if (signal.aborted) fail(signal.reason)
+    signal.addEventListener("abort", () => fail(signal.reason), { once: true })
+  })
+  return Promise.race([work, over])
+}
+
 function toAccount({ did, handle, displayName, avatar, labels = [], followsCount = 0 }: Profile): Account {
   const says = (who: string, ...what: string[]) =>
     labels.some(({ src, val, neg }) => src === who && what.includes(val) && !neg)
   return {
     did,
     handle: handle === "handle.invalid" ? null : handle,
-    name: tidyName(displayName ?? "") || null,
+    name: tidyBody((displayName ?? "").replace(CHECK_MARKS, "")) || null,
     avatar: says(MODERATORS, ...NOT_A_PICTURE_TO_SHOW) ? null : smallPicture(avatar),
     private: says(did, "!no-unauthenticated"),
     hidden: says(MODERATORS, "!hide"),
@@ -169,13 +183,8 @@ function toAccount({ did, handle, displayName, avatar, labels = [], followsCount
   }
 }
 
-/** As in Bluesky's own app. A check mark in a name passes for the seal that only some have. */
-const CHECK_MARKS = /[\u2705\u2713\u2714\u2611]/g
-/** Nothing that nobody can see, or that turns the text around it the other way. */
-const CONTROLS = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
-
-export const tidyName = (name: string): string =>
-  name.replace(CHECK_MARKS, "").replace(CONTROLS, "").replace(/\s+/g, " ").trim()
+/** In a name these pass for the seal that only some people have. Bluesky's own app leaves them out as well. */
+const CHECK_MARKS = /[\u2705\u2713\u2714\u2611]\uFE0F?/g
 
 /** The one that Bluesky's own app takes for lists: 3 kB, not 60. No other address is allowed on our pages. */
 const smallPicture = (address = ""): string | null =>

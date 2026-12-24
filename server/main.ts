@@ -9,6 +9,7 @@ import { createBluesky } from "./bluesky.ts"
 import { connect, type Sql } from "./db.ts"
 import { startLive } from "./live.ts"
 import { migrate, seed } from "./migrate.ts"
+import { createRefresher } from "./refresh.ts"
 
 const { env } = process
 const production = env.NODE_ENV === "production"
@@ -45,11 +46,14 @@ await setup.end()
 
 const sql = connect(databaseUrl)
 const live = await startLive(sql)
+const bluesky = createBluesky(standIn)
+const refresher = createRefresher(sql, bluesky)
 const site = join(root, "dist")
 const app = createApp({
   sql,
   live,
-  bluesky: createBluesky(standIn),
+  bluesky,
+  refresher,
   origin,
   site: existsSync(join(site, "index.html")) ? site : undefined,
   reviewQuestions,
@@ -63,6 +67,7 @@ if ("keepAliveTimeout" in server) {
   // Longer than the proxy in front keeps its connections, so it never picks up one we are closing.
   server.keepAliveTimeout = 75_000
 }
+refresher.start()
 
 let stopping = false
 async function stop(): Promise<void> {
@@ -70,6 +75,7 @@ async function stop(): Promise<void> {
   stopping = true
   setTimeout(() => process.exit(1), 10_000).unref()
   await live.close()
+  await refresher.close()
   await new Promise((done) => server.close(done))
   await sql.end({ timeout: 5 })
   process.exit(0)

@@ -17,7 +17,7 @@ import { z } from "zod"
 import type { Me, SignInProblem, SignInReply } from "../shared/protocol.ts"
 import type { Bluesky } from "./bluesky.ts"
 import type { Sql } from "./db.ts"
-import { saveAccount } from "./people.ts"
+import { type Refresher, saveAccount } from "./refresh.ts"
 import type { Sessions } from "./sessions.ts"
 
 /** Bluesky fetches this to see who is asking. */
@@ -48,14 +48,13 @@ interface Started {
 export interface SignInOptions {
   sql: Sql
   bluesky: Bluesky
+  refresher: Refresher
   sessions: Sessions
   /** Where people find the site: "https://example.com". */
   origin: () => string
   isSecure: (c: Context) => boolean
   /** Whether one more new person may come from where this request does. */
   allowNew: (c: Context) => boolean
-  /** Somebody is signed in now. */
-  onArrival: (me: Pick<Me, "did" | "id">) => void
 }
 
 /**
@@ -63,7 +62,7 @@ export interface SignInOptions {
  * They press "Authorize" over there, come back with a code, and the library checks that everything fits.
  */
 export function createSignIn(options: SignInOptions) {
-  const { sql, bluesky, sessions, origin, isSecure, allowNew, onArrival } = options
+  const { sql, bluesky, refresher, sessions, origin, isSecure, allowNew } = options
   const entrance = bluesky.standIn ?? ENTRANCE
 
   let made: Promise<NodeOAuthClient> | undefined
@@ -160,7 +159,8 @@ export function createSignIn(options: SignInOptions) {
         const me = await arrive(c, session.did, agreed)
         if (!me) return goTo(back, "failed")
         await sessions.start(c, me)
-        onArrival(me)
+        // Whom they follow can come while they are looking at the page.
+        void refresher.refresh(me)
         return goTo(back)
       } catch (error) {
         const reply = error instanceof OAuthCallbackError ? error : null
