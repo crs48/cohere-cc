@@ -23,7 +23,7 @@ import {
 
 test.use({ visitor: true })
 // In most of these stories people come and go several times, and every time a page has to load.
-test.describe.configure({ timeout: 60_000 })
+test.describe.configure({ timeout: 120_000 })
 // Nobody can sign in more than 30 times in ten minutes from one address. If a single worker does all of this, that is
 // 28 times. So where it does not matter how somebody came in, `enter` is better than the screens.
 
@@ -623,8 +623,6 @@ test("whatever is in the way to Bluesky, the sheet says so, and nothing is lost 
 })
 
 test("whoever is back without being signed in hears why, and can try again", async ({ page, browser, bluesky }) => {
-  // It goes to Bluesky and back five times.
-  test.slow()
   const ann = newcomer()
   bluesky.people.push(ann)
   const text = "Anybody should be able to begin again"
@@ -759,14 +757,15 @@ test("whoever is signed out by the server is asked to sign in again, and loses n
     ])
 })
 
-for (const [what, width, size] of [
-  ["on a narrow phone", 360, 100],
-  ["zoomed in to 200%", 206, 100],
-  ["with text at twice the size", 360, 200],
+for (const [what, width, height, size] of [
+  ["on a narrow phone", 360, 640, 100],
+  ["zoomed in to 200%", 206, 640, 100],
+  // On a screen as low as this, what they want to type into is out of sight at first.
+  ["with text at twice the size", 360, 560, 200],
 ] as const) {
   test(`${what}, everything on the sheet is within reach`, async ({ page }) => {
     const wordy = "Donaudampfschifffahrtsgesellschaft".repeat(5).slice(0, 140)
-    await page.setViewportSize({ width, height: 640 })
+    await page.setViewportSize({ width, height })
     /** What reaches beyond the sheet or the screen, or can only be seen by scrolling to the side. */
     const tooWide = () =>
       sheet(page).evaluate((sheet) => {

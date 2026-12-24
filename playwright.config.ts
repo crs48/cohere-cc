@@ -15,6 +15,8 @@ export default defineConfig({
   workers: 4,
   retries: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
+  // Only there to end what hangs. On a computer that is busy with something else, a long story can take this long.
+  timeout: 60_000,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { trace: "retain-on-failure" },
   projects: Object.entries(DEVICES).map(([name, device]) => ({ name, use: devices[device] })),

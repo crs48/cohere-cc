@@ -475,7 +475,8 @@ test("somebody's page says how much you agree, where you do and where you don't"
   // From here to a question, and back to the same place.
   const last = (await idsOf(agree.locator(".question-row"))).at(-1)!
   const words = question(page, last).getByRole("heading").getByRole("link")
-  await words.scrollIntoViewIfNeeded()
+  // It may be too far away to be drawn. Safari's own way for tests does nothing then, and does not say so.
+  await words.evaluate((it) => it.scrollIntoView({ block: "center" }))
   await still(page)
   const [text, before] = [(await words.textContent())!, await middle(words)]
   await press(words)
