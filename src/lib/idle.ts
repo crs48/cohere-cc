@@ -2,6 +2,8 @@ import { useEffect, useState } from "react"
 
 /** So long nobody has to touch anything until what is not needed goes away, in milliseconds. */
 const QUIET_MS = 3_000
+/** And so much longer until nobody can see it any more. Until then, a tap on it still means it. */
+const FADING_MS = 600
 const SIGNS = ["pointerdown", "pointermove", "wheel", "keydown", "click"] as const
 
 /**
@@ -12,20 +14,21 @@ export function useIdle(active: boolean): boolean {
   const [idle, setIdle] = useState(false)
   useEffect(() => {
     if (!active) return
-    let isIdle = false
+    let idleSince: number | null = null
     let onlyWoke = false
     let timer: ReturnType<typeof setTimeout>
     const change = (next: boolean) => {
-      isIdle = next
+      idleSince = next ? performance.now() : null
       setIdle(next)
     }
+    const isGone = () => idleSince !== null && performance.now() - idleSince > FADING_MS
     const notice = (event: Event) => {
       const { type } = event
       // Something that moves below a mouse is not a mouse that moves.
       if (type === "pointermove" && !(event as PointerEvent).movementX && !(event as PointerEvent).movementY) return
-      if (type === "pointerdown") onlyWoke = isIdle
+      if (type === "pointerdown") onlyWoke = isGone()
       const { key } = event as KeyboardEvent
-      const isForNothing = type === "click" ? onlyWoke : isIdle && (key === "Enter" || key === " ")
+      const isForNothing = type === "click" ? onlyWoke : isGone() && (key === "Enter" || key === " ")
       if (type === "click") onlyWoke = false
       if (isForNothing) {
         event.preventDefault()
@@ -34,7 +37,7 @@ export function useIdle(active: boolean): boolean {
       begin()
     }
     const begin = () => {
-      if (isIdle) change(false)
+      if (idleSince !== null) change(false)
       clearTimeout(timer)
       timer = setTimeout(change, QUIET_MS, true)
     }

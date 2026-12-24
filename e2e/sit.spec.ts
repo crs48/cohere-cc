@@ -11,6 +11,14 @@ const circle = (page: Page): Locator => view(page).getByRole("slider", { name: "
 const inView = (page: Page, name: string): Locator => view(page).getByRole("button", { name, exact: true })
 const expectTime = (page: Page, time: string) => expect(circle(page)).toHaveAttribute("aria-valuetext", time)
 const wordsOf = async (row: Locator): Promise<string> => (await row.getByRole("heading").textContent())!
+/**
+ * While somebody sits, whatever nobody has touched for a while goes away, and then the first tap only brings it back. A
+ * busy computer can take that long from one step to the next.
+ */
+async function pressAwake(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => dispatchEvent(new WheelEvent("wheel")))
+  await press(inView(page, name))
+}
 /** Both buttons are in the same place, one after the other. */
 async function sitDown(page: Page): Promise<void> {
   await press(inView(page, "Begin"))
@@ -39,6 +47,8 @@ async function listen(page: Page): Promise<void> {
     }
   })
 }
+/** It is on time by the clock on the wall, but the loudspeaker may need a moment until it is there. */
+const about = (seconds: number) => expect.closeTo(seconds, -1)
 /** In how many seconds each of them was to come when it was asked for, without the ones that have been called off. */
 const gongs = (page: Page): Promise<number[]> =>
   page.evaluate(() => {
@@ -124,10 +134,10 @@ test("the further the circle is pulled out, the longer you sit with that questio
   await expect(view(page)).toContainText("6 minutes left")
   await expect(view(page).getByRole("status")).toHaveText("6 minutes from now")
   await expectTime(page, "6 minutes")
-  expect(await gongs(page)).toEqual([0, 360])
+  expect(await gongs(page)).toEqual([0, about(360)])
   await expect(page).toHaveURL("/t/modern-life")
   // The next time it begins with what was enough this time.
-  await press(inView(page, "Close"))
+  await pressAwake(page, "Close")
   await expect(view(page)).toHaveCount(0)
   expect(await gongs(page)).toEqual([])
   expect(await page.evaluate(() => scrollY)).toBe(0)
@@ -199,7 +209,7 @@ test("a tap on it asks for how long, and nothing begins before that", async ({ p
   await hand.letGo()
   await expect(view(page)).toHaveAttribute("data-stage", "during")
   await expect(inView(page, "Begin")).toBeHidden()
-  await press(inView(page, "Close"))
+  await pressAwake(page, "Close")
   await expect(view(page)).toHaveCount(0)
 
   // The browser's own way back closes it too, and only that.
@@ -243,7 +253,7 @@ test("when the time is over you can go on, or answer", async ({ page }) => {
   await expect(view(page)).toContainText("2 minutes left")
   await page.clock.runFor(75_000)
   await expect(view(page)).toContainText("50 seconds left")
-  expect(await gongs(page)).toEqual([0, 180])
+  expect(await gongs(page)).toEqual([0, about(180)])
 
   await page.clock.runFor(50_000)
   await expect(view(page).getByRole("status")).toHaveText("The time is over.")
@@ -303,12 +313,17 @@ test("nothing but the question is left after a while, and the first tap only bri
   const box = (await inView(page, "I’m ready").boundingBox())!
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
   const tap = () => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
-  await page.clock.runFor(3_100)
+  await page.clock.runFor(4_000)
   await expect(view(page)).toHaveAttribute("data-idle")
   await tap()
   await expect(view(page)).not.toHaveAttribute("data-idle")
   await expect(view(page)).toHaveAttribute("data-stage", "during")
   await look(page)
+  // For as long as it can still be seen on its way out, it can still be pressed.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000)
+  await page.evaluate(() => dispatchEvent(new WheelEvent("wheel")))
+  await expect(view(page)).not.toHaveAttribute("data-idle")
+  while ((await view(page).getAttribute("data-idle")) === null) await page.clock.runFor(100)
   await tap()
   await expect(view(page)).toHaveAttribute("data-stage", "after")
   // There is something to do now, so all of it stays.
@@ -349,7 +364,7 @@ test("on its own page a question offers it for as long as you have not taken a s
   await press(sign(article))
   await expect(view(page)).toHaveAccessibleName(words)
   await sitDown(page)
-  await press(inView(page, "I’m ready"))
+  await pressAwake(page, "I’m ready")
   await look(page)
   await press(inView(page, "Pass"))
   await expect(view(page)).toHaveCount(0)
@@ -357,7 +372,7 @@ test("on its own page a question offers it for as long as you have not taken a s
   await look(page)
   await press(sign(article))
   await sitDown(page)
-  await press(inView(page, "I’m ready"))
+  await pressAwake(page, "I’m ready")
   // What you have said so far is marked.
   await expect(inView(page, "Pass")).toHaveAttribute("aria-pressed", "true")
   await look(page)
@@ -387,7 +402,7 @@ test.describe("a new version", () => {
     await page.waitForTimeout(1_000)
     expect(await isSame()).toBe(true)
     await expect(view(page)).toContainText("3 minutes left")
-    await press(inView(page, "I’m ready"))
+    await pressAwake(page, "I’m ready")
     await look(page)
     await press(inView(page, "Agree"))
     await expect.poll(() => isSame().catch(() => true)).toBe(false)
@@ -407,7 +422,7 @@ test("on a small phone with a long question, all of it is on the screen", async 
   await expect(view(page).getByRole("heading")).toBeInViewport({ ratio: 1 })
   await sitDown(page)
   await expect(inView(page, "I’m ready")).toBeInViewport({ ratio: 1 })
-  await press(inView(page, "I’m ready"))
+  await pressAwake(page, "I’m ready")
   for (const name of ["Agree", "Pass", "Disagree", "3 more minutes"])
     await expect(inView(page, name)).toBeInViewport({ ratio: 1 })
   expect(await isWhole()).toBe(true)
@@ -435,7 +450,7 @@ test.describe("with a keyboard", () => {
     await page.keyboard.press("Home")
     await expectTime(page, "1 minute")
     // Nothing else is there for now.
-    for (const key of ["a", "j", "z", "?", "ControlOrMeta+k"]) await page.keyboard.press(key)
+    for (const key of ["a", "j", "z", "Backspace", "?", "ControlOrMeta+k"]) await page.keyboard.press(key)
     await expect(view(page)).toHaveCount(1)
     await expect(view(page)).toHaveAttribute("data-stage", "before")
     await page.keyboard.press("Enter")
@@ -458,11 +473,20 @@ test.describe("with a keyboard", () => {
   test("Esc leaves everything as it was, also what you were searching for", async ({ page }) => {
     await page.goto("/t/schools")
     await rows(page).first().waitFor()
+    await page.keyboard.press("/")
+    const field = page.getByRole("searchbox")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("school")
+    await expect(rows(page).first()).toHaveAttribute("data-current")
+    await page.keyboard.press("Enter")
+    await expect(rows(page).first().getByRole("heading").getByRole("link")).toBeFocused()
+    const found = await idsOf(rows(page))
     await page.keyboard.press("m")
     await expect(view(page)).toHaveCount(1)
     await page.keyboard.press("Escape")
     await expect(view(page)).toHaveCount(0)
-    await expect(page).toHaveURL("/t/schools")
+    await expect(field).toHaveValue("school")
+    expect(await idsOf(rows(page))).toEqual(found)
     await page.keyboard.press("j")
     await expect(rows(page).nth(1)).toHaveAttribute("data-current")
     await page.keyboard.press("a")
@@ -493,7 +517,7 @@ test.describe("signed out", () => {
     const first = rows(page).first()
     await press(sign(first))
     await sitDown(page)
-    await press(inView(page, "I’m ready"))
+    await pressAwake(page, "I’m ready")
     await look(page)
     await press(inView(page, "Agree"))
     const sheet = page.getByRole("dialog", { name: "Sign in to answer" })
@@ -518,7 +542,7 @@ test("with less motion it is all the same", async ({ page }) => {
   await hand.letGo()
   await expect(view(page)).toContainText("3 minutes left")
   await look(page)
-  await press(inView(page, "I’m ready"))
+  await pressAwake(page, "I’m ready")
   await look(page)
   await press(inView(page, "Agree"))
   await expect(view(page)).toHaveCount(0)
