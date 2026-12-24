@@ -307,10 +307,15 @@ export class Engine {
     return response
   }
 
-  /** Asks for something that is not kept in step here, such as who somebody is. Throws if that does not work. */
-  async read<T>(path: string): Promise<T> {
+  /**
+   * Asks for something that is not kept in step here, such as who somebody is. If it `dependsOnYou`, the server first
+   * gets to hear what you have just said, unless there is no way to tell it now. Throws if there is no answer.
+   */
+  async read<T>(path: string, { dependsOnYou = false } = {}): Promise<T> {
     // The server would say the same.
     if (this.#stopped || !this.store.who) throw new HttpError(401, 0)
+    const listens = this.store.connection.online && Date.now() >= this.#notBefore
+    if (dependsOnYou && listens && this.store.pending > 0) await this.flush()
     try {
       const response = await this.request(path)
       return (await response.json()) as T

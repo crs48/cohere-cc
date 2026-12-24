@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { createBluesky } from "../server/bluesky.ts"
 import { pullShared } from "../server/sync.ts"
+import { ENOUGH } from "../shared/people.ts"
 import type { Choice } from "../shared/protocol.ts"
 import { Circle } from "../src/sync/circle.ts"
 import { People } from "../src/sync/people.ts"
@@ -339,6 +340,29 @@ describe("the people around you", () => {
     await people.refresh()
     await release()
     assert.deepEqual([state(), names().sort()], ["ready", [fan.did, friend.did].sort()])
+  })
+
+  test("are compared with you, and what you have only just said counts as well", async () => {
+    const ann = await browser()
+    const ids = await addQuestions(server.sql, ENOUGH, "compared")
+    const friend = await somebody(Object.fromEntries(ids.map((id) => [id, 1])))
+    await follow(ann.account, friend)
+    await ann.engine.flush()
+    const people = new People(ann.engine)
+    const inCommon = () => people.around.get().people.map(({ both, same }) => [both, same])
+    await people.refresh()
+    assert.deepEqual(inCommon(), [[0, 0]])
+    for (const id of ids) ann.engine.answer(id, 1)
+    await people.refresh()
+    assert.deepEqual(inCommon(), [[ENOUGH, ENOUGH]])
+
+    // If the server has asked for patience, it hears of the next one when it said so, and not before.
+    ann.connect(async () => Response.json({ error: "slow down" }, { status: 429, headers: { "Retry-After": "300" } }))
+    ann.engine.answer(ids[0]!, -1)
+    await ann.engine.flush()
+    ann.connect(online)
+    await people.refresh()
+    assert.deepEqual([inCommon(), ann.store.pending], [[[ENOUGH, ENOUGH]], 1])
   })
 
   test("can each be looked at, without asking about the same one again and again", async () => {
