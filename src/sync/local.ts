@@ -1,5 +1,7 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb"
+import type { CircleResponse, CircleRow } from "../../shared/people.ts"
 import type { Question, StatsRow, Topic } from "../../shared/protocol.ts"
+import type { CircleSize } from "./circle.ts"
 import type { Asked, Meta, Patch, Saved, Vote } from "./store.ts"
 
 interface Schema extends DBSchema {
@@ -8,10 +10,11 @@ interface Schema extends DBSchema {
   stats: { key: string; value: StatsRow }
   votes: { key: string; value: Vote }
   asked: { key: string; value: Asked }
-  /** "sync" holds the cursors, "who" says whose answers these are. */
-  meta: { key: string; value: Meta | string }
+  circle: { key: string; value: CircleRow }
+  /** "sync" holds the cursors, "circle" how many people that are, and "who" says whose answers these are. */
+  meta: { key: string; value: Meta | CircleSize | string }
 }
-const STORES = ["topics", "questions", "stats", "votes", "asked", "meta"] as const
+const STORES = ["topics", "questions", "stats", "votes", "asked", "circle", "meta"] as const
 
 /**
  * The copy of everything that this browser keeps in IndexedDB, so that the next visit
@@ -71,13 +74,15 @@ export class Local {
   async load(): Promise<Saved | null> {
     return this.#attempt(async (database) => {
       const tx = database.transaction(STORES)
-      const [topics, questions, stats, votes, asked, meta, who] = await Promise.all([
+      const [topics, questions, stats, votes, asked, rows, meta, size, who] = await Promise.all([
         tx.objectStore("topics").getAll(),
         tx.objectStore("questions").getAll(),
         tx.objectStore("stats").getAll(),
         tx.objectStore("votes").getAll(),
         tx.objectStore("asked").getAll(),
+        tx.objectStore("circle").getAll(),
         tx.objectStore("meta").get("sync"),
+        tx.objectStore("meta").get("circle"),
         tx.objectStore("meta").get("who"),
       ])
       return {
@@ -87,6 +92,7 @@ export class Local {
         votes,
         asked,
         meta: (meta as Meta | undefined) ?? null,
+        circle: size ? { ...(size as CircleSize), rows } : null,
         who: (who as string | undefined) ?? null,
       }
     })
@@ -109,6 +115,21 @@ export class Local {
   /** Save what came from the server. IndexedDB runs writes in the order they were asked for. */
   async save(patch: Patch): Promise<void> {
     await this.#attempt((database) => writePatch(database, patch))
+  }
+
+  /** Save what the people around you say, for as long as this copy is yours. */
+  async saveCircle(who: string, { reset, rows, ready, following, followers }: CircleResponse): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(["circle", "meta"], "readwrite")
+      const [circle, meta] = [tx.objectStore("circle"), tx.objectStore("meta")]
+      const work: Promise<unknown>[] = []
+      if ((await meta.get("who")) === who) {
+        if (reset) work.push(circle.clear())
+        for (const row of rows) work.push(circle.put(row, row[0]))
+        work.push(meta.put({ ready, following, followers }, "circle"))
+      }
+      await Promise.all([...work, tx.done])
+    })
   }
 
   /** From now on this copy is theirs. What they deleted on another device before they came back goes away. */

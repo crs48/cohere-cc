@@ -10,6 +10,7 @@ import type {
   Topic,
   VoteRow,
 } from "../../shared/protocol.ts"
+import { Circle, type SavedCircle } from "./circle.ts"
 
 /** Your answer to one question. */
 export interface Vote {
@@ -78,6 +79,7 @@ export interface Patch {
 export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "votes" | "asked" | "who"> {
   /** Null if the page was closed before the questions were saved. */
   meta: Meta | null
+  circle?: SavedCircle | null
 }
 
 /** What one question shows on screen. Replaced and never changed, so React can compare it by identity. */
@@ -119,6 +121,7 @@ export class Store {
   readonly stats = new Map<string, StatsRow>()
   readonly votes = new Map<string, Vote>()
   readonly asked = new Map<string, Asked>()
+  readonly circle = new Circle()
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
   /** Whose page this is, or null if nobody is signed in. As long as it is open, it is nobody else's. */
   readonly who: string | null
@@ -317,6 +320,7 @@ export class Store {
     for (const vote of saved.votes) this.votes.set(vote.questionId, vote)
     for (const asked of saved.asked) this.asked.set(asked.question.id, asked)
     if (saved.meta) this.meta = saved.meta
+    if (saved.circle) this.circle.take({ reset: true, ...saved.circle })
     this.#announceAll()
   }
 

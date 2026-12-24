@@ -259,6 +259,20 @@ export class Engine {
     return response
   }
 
+  /** Asks for something that is not kept in step here, such as who somebody is. Throws if that does not work. */
+  async read<T>(path: string): Promise<T> {
+    // The server would say the same.
+    if (this.#stopped || !this.store.who) throw new HttpError(401, 0)
+    try {
+      const response = await this.#request(path)
+      return (await response.json()) as T
+    } catch (error) {
+      // This page is not theirs any more, or too old. What to do about that is decided in one place.
+      if (error instanceof HttpError && [401, 403, 409, 410].includes(error.status)) this.sync()
+      throw error
+    }
+  }
+
   #fail(error: unknown): void {
     if (this.#stopped) return
     const http = error instanceof HttpError ? error : null
@@ -429,14 +443,14 @@ export function after(ms: number): AbortSignal {
   return controller.signal
 }
 
-function whenIdle(): Promise<unknown> {
+export function whenIdle(): Promise<unknown> {
   return new Promise((done) => {
     if ("requestIdleCallback" in globalThis) requestIdleCallback(done, { timeout: IDLE_MS })
     else setTimeout(done, 200)
   })
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number
   readonly retryAfter: number
   constructor(status: number, retryAfter: number) {

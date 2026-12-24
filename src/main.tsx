@@ -8,7 +8,7 @@ import { follow } from "./lib/follow.ts"
 import { listenToKeys } from "./lib/keys.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
 import { keepCopy } from "./lib/updates.ts"
-import { engine } from "./sync/client.ts"
+import { circle, engine } from "./sync/client.ts"
 
 await engine.load(sentAlong())
 
@@ -26,6 +26,7 @@ follow()
 listenToKeys()
 listenToSwipes()
 engine.start()
+circle.start()
 keepCopy()
 
 /** The questions that came with the page, unless the connection broke off in the middle of them. */
