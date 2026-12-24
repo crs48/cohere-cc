@@ -23,6 +23,7 @@ import {
   tally,
   test,
   translate,
+  twice,
 } from "./helpers.ts"
 
 // Each test keeps to a topic of its own, because several of them share a server.
@@ -186,12 +187,11 @@ for (const size of [100, 200]) {
   })
 }
 
-test("a second tap by accident does not answer the question that slides in", async ({ page, isMobile }) => {
+test("a second tap by accident does not answer the question that slides in", async ({ page }) => {
   await page.goto("/t/ai-creativity")
   const box = (await button(rows(page).first(), "Agree").boundingBox())!
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  if (isMobile) for (let i = 0; i < 2; i++) await page.touchscreen.tap(x, y)
-  else await page.mouse.dblclick(x, y, { delay: 20 })
+  await twice(page, x, y, { pause: 80, within: 240 })
   await page.waitForTimeout(400)
   await expect(page.locator(".answers[data-answered]")).toHaveCount(1)
 })
@@ -210,28 +210,19 @@ test("going somewhere else right after an answer takes you to the top of it", as
 
 test("a second tap out of habit does nothing on the page that has come up", async ({ page, isMobile }) => {
   await page.goto("/t/ai-creativity")
-  const passed = await page.evaluateHandle(() => {
-    const times: number[] = []
-    addEventListener("click", (tap) => times.push(tap.timeStamp), true)
-    return () => times.at(-1)! - times.at(-2)!
-  })
-  const twice = async (target: Locator) => {
-    const { x, y, width, height } = (await target.boundingBox())!
-    const tap = () =>
-      isMobile ? page.touchscreen.tap(x + width / 2, y + height / 2) : page.mouse.click(x + width / 2, y + height / 2)
-    // The second one does not wait until the page has done what the first one asked for.
-    await Promise.all([tap(), page.waitForTimeout(150).then(tap)])
-    // Whoever takes that long has seen the other page, and means it.
-    test.skip((await passed.evaluate((ms) => ms())) > 550, "this computer is too busy to tap twice in a row")
+  const tapTwice = async (target: Locator) => {
+    const box = (await target.boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await twice(page, x, y, { pause: 150, within: 550 })
     await page.waitForTimeout(150)
   }
-  await twice(rows(page).first().getByRole("heading").getByRole("link"))
+  await tapTwice(rows(page).first().getByRole("heading").getByRole("link"))
   await expect(page).toHaveURL(/\/q\//)
   await expect(page.getByRole("article")).not.toHaveAttribute("data-answered")
   if (!isMobile) return
   // Where the way back was, there is one to the very beginning now.
   await page.waitForTimeout(700)
-  await twice(page.getByRole("button", { name: "Back" }))
+  await tapTwice(page.getByRole("button", { name: "Back" }))
   await expect(page).toHaveURL(/\/t\/ai-creativity$/)
   await expect(page.locator(".answers[data-answered]")).toHaveCount(0)
 })

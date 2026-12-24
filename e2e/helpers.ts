@@ -151,6 +151,26 @@ export async function press(target: Locator): Promise<void> {
   await (hasTouch ? target.tap() : target.click())
 }
 
+/**
+ * Taps twice in the same place, as people do out of habit: the second one does not wait until the page has done what the
+ * first one asked for. If the computer that runs the tests needs longer than that for it, in milliseconds, somebody must
+ * have meant both, and there is nothing to test.
+ */
+export async function twice(page: Page, x: number, y: number, { pause, within }: { pause: number; within: number }) {
+  const times = await page.evaluateHandle(() => {
+    const times: number[] = []
+    addEventListener("click", ({ timeStamp }) => times.push(timeStamp), true)
+    return times
+  })
+  const hasTouch = await page.evaluate(() => "ontouchstart" in window)
+  if (hasTouch) {
+    const tap = () => page.touchscreen.tap(x, y)
+    await Promise.all([tap(), page.waitForTimeout(pause).then(tap)])
+  } else await page.mouse.dblclick(x, y, { delay: pause / 4 })
+  const [first = 0, second = 0] = await times.jsonValue()
+  test.skip(second - first > within, "this computer is too busy to tap twice in a row")
+}
+
 /** People look before they tap on the same place again. Whatever comes sooner counts as one half of a double tap. */
 export const look = (page: Page): Promise<void> => page.waitForTimeout(450)
 
