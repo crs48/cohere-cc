@@ -233,7 +233,7 @@ function PLACES(): Group {
           ]
         : []),
       ...(lastGiven()
-        ? [{ id: "undo", name: "Undo your last answer", icon: drawn(RotateCcw), keys: ["⌘", "Z"], run: undo }]
+        ? [{ id: "undo", name: "Undo your last answer", icon: drawn(RotateCcw), keys: ["⌫"], run: undo }]
         : []),
       { ...ask(""), name: "Ask a question", also: "new write create", keys: ["C"] },
     ],

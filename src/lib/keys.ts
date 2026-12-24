@@ -24,7 +24,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["⇧", "A"]], does: "Agree and care a lot" },
       { keys: [["⇧", "S"]], does: "Pass and revisit" },
       { keys: [["Z"]], does: "Back to your last answer" },
-      { keys: [["⌘", "Z"]], does: "Take it back" },
+      { keys: [["⌫"], ["⌘", "Z"]], does: "Take it back" },
     ],
   },
   {
@@ -132,8 +132,8 @@ function press(key: string, { repeat, target, shiftKey }: KeyboardEvent): boolea
   if (after && PLACES[key]) return go(PLACES[key])
 
   if (key in STEPS) return step(STEPS[key]!, repeat)
-  // A key that is held down must not go on and answer everything there is.
-  if (repeat) return key in CHOICES
+  // A key that is held down must not go on and answer everything there is, or take it all back.
+  if (repeat) return key in CHOICES || key === "backspace"
   if (key in CHOICES) return choose(CHOICES[key]!, shiftKey)
   switch (key) {
     case "g":
@@ -165,6 +165,12 @@ function press(key: string, { repeat, target, shiftKey }: KeyboardEvent): boolea
       used("keys")
       if (last) goTo(placeOf(last)!)
       else if (here) giveWay(here, -1)
+      return true
+    }
+    case "backspace": {
+      used("keys")
+      const here = undo() ? null : onHand()
+      if (here) giveWay(here, -1)
       return true
     }
     case "/":

@@ -17,6 +17,7 @@ import {
   review,
   row,
   rows,
+  saved,
   show,
   somebody,
   still,
@@ -334,7 +335,7 @@ test("at the end of a topic there is a next one", async ({ page }) => {
   await expect(page.getByText(`${count} of ${count} answered`)).toHaveCount(2)
   await expect(page.getByText("You’ve finished Space")).toBeInViewport()
   // One that is taken back is no longer there to be counted.
-  await page.keyboard.press("ControlOrMeta+z")
+  await page.keyboard.press("Backspace")
   await expect(page.getByText("That’s all of Space")).toBeVisible()
   await expect(page.getByText(`${count - 1} of ${count} answered`)).toHaveCount(2)
   await page.keyboard.press("s")
@@ -1015,6 +1016,80 @@ test.describe("with a keyboard", () => {
     // You stay on it: somebody who changes an answer wants to see what came of it.
     await expect(rows(page).nth(1)).toHaveAttribute("data-current")
     await expect(page.locator(".answers[data-answered]")).toHaveCount(2)
+  })
+
+  test("Backspace takes back your last answer, and you are on that question to answer it again", async ({ page }) => {
+    await page.goto("/t/right-wrong?show=all")
+    const [first, second, third, fourth] = [0, 1, 2, 3].map((n) => rows(page).nth(n)) as [
+      Locator,
+      Locator,
+      Locator,
+      Locator,
+    ]
+    const ids = await idsOf(rows(page))
+    const isOpen = async (row: Locator) => {
+      await expect(row).toHaveAttribute("data-current")
+      await expect(row).not.toHaveAttribute("data-answered")
+      await expect(row.getByRole("heading").getByRole("link")).toBeFocused()
+      // What came of it is on its way out for a moment.
+      await still(page)
+      for (const name of ["Agree", "Pass", "Disagree"] as const) await expect(button(row, name)).toBeInViewport()
+    }
+    await page.keyboard.press("a")
+    await page.keyboard.press("d")
+    await expect(third).toHaveAttribute("data-current")
+    await page.keyboard.press("Backspace")
+    await isOpen(second)
+    await expect(button(first, "Agree")).toHaveAttribute("aria-pressed", "true")
+    // Another answer is like a first one: the list goes on.
+    await page.keyboard.press("s")
+    await expect(button(second, "Pass")).toHaveAttribute("aria-pressed", "true")
+    await expect(third).toHaveAttribute("data-current")
+
+    // As quickly as anybody can type, and nothing gets lost or stuck.
+    for (const key of ["d", "Backspace", "s", "Backspace", "a"]) await page.keyboard.press(key)
+    await still(page)
+    await expect(button(third, "Agree")).toHaveAttribute("aria-pressed", "true")
+    await expect(fourth).toHaveAttribute("data-current")
+    // Whoever holds it down still takes back only one.
+    for (let i = 0; i < 4; i++) await page.keyboard.down("Backspace")
+    await page.keyboard.up("Backspace")
+    await isOpen(third)
+    await still(page)
+    await expect(page.locator(".answers[data-answered]")).toHaveCount(2)
+
+    // It does not matter how they have answered.
+    await button(third, "Disagree").click()
+    await expect(third).toHaveAttribute("data-answered")
+    await still(page)
+    await page.keyboard.press("Backspace")
+    await isOpen(third)
+
+    // Where you type, it is about what you have typed.
+    await page.keyboard.press("/")
+    await expect(page.getByRole("searchbox")).toBeFocused()
+    await page.keyboard.type("lies")
+    await page.keyboard.press("Backspace")
+    await expect(page.getByRole("searchbox")).toHaveValue("lie")
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("searchbox")).toHaveCount(0)
+    const said = async () => (await saved(page)).filter((vote) => vote[1] !== null).map((vote) => vote.slice(0, 2))
+    const both = [
+      [ids[0], 1],
+      [ids[1], 0],
+    ]
+    await expect.poll(said).toEqual(expect.arrayContaining(both))
+    await expect.poll(async () => (await said()).length).toBe(2)
+
+    // One after the other, until there is none left from this visit.
+    await page.keyboard.press("Backspace")
+    await isOpen(second)
+    await page.keyboard.press("Backspace")
+    await isOpen(first)
+    await page.keyboard.press("Backspace")
+    await isOpen(first)
+    await expect(page).toHaveURL("/t/right-wrong?show=all")
+    await expect.poll(said).toEqual([])
   })
 
   test("Enter opens a question, and Escape takes you back to it", async ({ page }) => {
