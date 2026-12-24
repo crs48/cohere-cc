@@ -35,7 +35,7 @@ export const engine = new Engine({
     const moved = accepted.find(({ mine, now }) => mine.id !== now.id && location.pathname === `/q/${mine.id}`)
     if (moved) navigate(`/q/${moved.now.id}`, { replace: true })
     const { now } = accepted[0]!
-    const text = welcome(accepted, store.votes.has(now.id))
+    const text = welcome(accepted, store.isAnswered(now.id))
     if (accepted.length > 1) notify(text, link("See them", "/?sort=new&show=all&from=visitors"))
     else notify(text, location.pathname === `/q/${now.id}` ? undefined : link("See it", `/q/${now.id}`))
   },

@@ -3,6 +3,7 @@ import { describe, test } from "node:test"
 import type { Question, StatsRow, Topic } from "../shared/protocol.ts"
 import { arrange, childrenOf, similar, trail, type Wanted } from "../src/lib/arrange.ts"
 import { coherence, formatCount, plural, shares, withMajority } from "../src/lib/numbers.ts"
+import { countTopics, summarize } from "../src/lib/summary.ts"
 import { Store, type Vote } from "../src/sync/store.ts"
 
 const topic = (id: string, parentId: string | null, position = 0): Topic => ({
@@ -67,6 +68,20 @@ describe("lists", () => {
   test("only what you have not answered, or only what you have", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
+  })
+  test("an answer that you have taken back is none, wherever they are counted", () => {
+    const own = fixture()
+    own.answer("q2", -1, 2)
+    const counts = () => [
+      own.answered,
+      arrange(own, { ...everything, show: "answered" }).ids,
+      arrange(own, { ...everything, show: "unanswered" }).ids,
+      countTopics(own).byTopic.get("tech"),
+      summarize(own).all.answered,
+    ]
+    assert.deepEqual(counts(), [2, ["q2", "q3"], ["q1", "q4"], { questions: 2, answered: 1 }, 2])
+    own.answer("q2", null, 3)
+    assert.deepEqual(counts(), [1, ["q3"], ["q2", "q1", "q4"], { questions: 2, answered: 0 }, 1])
   })
   test("a topic includes everything below it", () => {
     assert.deepEqual(list({ topicId: "tech" }), ["q2", "q1"])

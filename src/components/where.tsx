@@ -124,7 +124,7 @@ function Progress({ topicId }: { topicId: string }) {
   useSubject("catalogue")
   const inTopic = withDescendants(store.topics, topicId)
   const questions = [...store.questions.values()].filter((question) => inTopic.has(question.topicId))
-  const answered = questions.filter((question) => store.votes.has(question.id)).length
+  const answered = questions.filter((question) => store.isAnswered(question.id)).length
   return (
     <p className="shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums">
       {`${answered} of ${questions.length} answered`}

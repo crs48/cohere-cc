@@ -150,6 +150,37 @@ describe("when it is joined with another question", () => {
     assert.equal(await countMismatches(server.sql), 0)
   })
 
+  test("so does taking it back", async () => {
+    const into = await live()
+    const { page, id } = await ask("What if I take it back while you join it?", 1)
+    page.engine.takeBack(id)
+    await settle(id, { action: "merge", into })
+    const seen: number[] = []
+    page.store.watch(into, () => seen.push(page.store.view(into).total))
+    await page.engine.flush()
+    assert.ok(seen.length > 0)
+    for (const total of seen) assert.equal(total, 0, "the one that has moved there is not theirs any more")
+    assert.deepEqual(tally(page.store, into), { choice: null, agree: 0, pass: 0, disagree: 0 })
+    assert.deepEqual([page.store.pending, page.store.votes.has(id)], [0, false])
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+
+  test("and one that they have taken back over there does not stand in its way", async () => {
+    const into = await live()
+    const { page, id } = await ask("Does something that I took back count for more?", 1)
+    const { store, engine } = page
+    engine.answer(into, 1)
+    await engine.flush()
+    engine.takeBack(into)
+    await until(() => Date.now() > store.votes.get(into)!.at, "it is later")
+    engine.answer(id, -1)
+    await settle(id, { action: "merge", into })
+    await engine.flush()
+    assert.deepEqual(tally(store, into), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+    assert.deepEqual([store.pending, store.votes.has(id)], [0, false])
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+
   test("so does the first answer to it, when nobody had one to move", async () => {
     const into = await live()
     const { page, id } = await ask("What if I had not answered it myself yet?", null)

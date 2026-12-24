@@ -124,6 +124,101 @@ test("other devices hear of it, also after a restart of the database", async () 
   assert.equal(voteOn(all, id)?.[1], null, "or it would send its old answer once more")
 })
 
+test("it shows at once, also without a connection, and goes out later", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "tunnel")) as [string]
+  await person(server.app).push({ [id]: -1 })
+  const phone = browser(server.app)
+  phone.engine.answer(id, 1)
+  await phone.engine.flush()
+  phone.state.network = offline
+  const seen: unknown[] = []
+  phone.store.watch(id, () => seen.push(tally(phone.store, id)))
+  assert.equal(phone.engine.takeBack(id), true)
+  const without = { choice: null, agree: 0, pass: 0, disagree: 1 }
+  assert.deepEqual(tally(phone.store, id), without)
+  assert.deepEqual([phone.store.isAnswered(id), phone.store.answered, phone.store.pending], [false, 0, 1])
+  phone.close()
+
+  const later = await phone.visit()
+  later.store.watch(id, () => seen.push(tally(later.store, id)))
+  await later.engine.flush()
+  assert.deepEqual([tally(later.store, id), later.store.pending], [without, 1])
+  phone.state.network = online
+  await later.engine.flush()
+  assert.deepEqual([tally(later.store, id), later.store.pending], [without, 0])
+  assert.deepEqual(voteOn(await person(server.app, signIn(server.sql, phone.account)).sync(), id)?.[1], null)
+  for (const step of seen) assert.deepEqual(step, without, "nothing changes on screen when the server confirms")
+
+  // There is nothing to take back any more, and nothing to say about a question that was never answered.
+  const [other] = (await addQuestions(server.sql, 1, "never")) as [string]
+  for (const each of [id, other]) assert.equal(later.engine.takeBack(each), true)
+  assert.deepEqual([later.store.pending, later.store.votes.has(other)], [0, false])
+
+  later.engine.answer(id, -1)
+  assert.deepEqual(tally(later.store, id), { choice: -1, agree: 0, pass: 0, disagree: 2 })
+  await later.engine.flush()
+  assert.deepEqual(tally(later.store, id), { choice: -1, agree: 0, pass: 0, disagree: 2 })
+  assert.deepEqual([later.store.isAnswered(id), later.store.answered], [true, 1])
+})
+
+test("changing your mind about it while it is on its way", async () => {
+  const [one, two] = (await addQuestions(server.sql, 2, "way")) as [string, string]
+  const { store, engine, state } = browser(server.app)
+  engine.answer(two, 1)
+  await engine.flush()
+  let changed = false
+  state.network = async (path, _init, go) => {
+    const response = await go()
+    if (path === "/api/push" && !changed) {
+      changed = true
+      engine.takeBack(one)
+      engine.answer(two, -1)
+    }
+    return response
+  }
+  engine.answer(one, 1)
+  engine.takeBack(two)
+  await engine.flush()
+  await until(() => store.pending === 0, "all of it has arrived")
+  assert.deepEqual(tally(store, one), { choice: null, agree: 0, pass: 0, disagree: 0 })
+  assert.deepEqual(tally(store, two), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+})
+
+test("the other tabs hear of it, and a late one cannot bring it back", async () => {
+  const [id] = (await addQuestions(server.sql, 1, "tabs")) as [string]
+  const one = browser(server.app)
+  one.engine.answer(id, 1)
+  await one.engine.flush()
+  const two = await one.visit()
+  await two.engine.flush()
+  one.engine.takeBack(id)
+  await until(() => !two.store.isAnswered(id), "the other tab has heard")
+  await one.engine.flush()
+  await until(() => two.store.pending === 0, "the other tab knows it has been sent")
+  assert.deepEqual(tally(two.store, id), { choice: null, agree: 0, pass: 0, disagree: 0 })
+
+  // This one hears nothing from the others, and when the reply to its answer comes, that has been taken back.
+  const deaf = await one.visit()
+  deaf.engine.hear = () => {}
+  let step: "sending" | "received" | "replied" = "sending"
+  one.state.network = async (_path, _init, go) => {
+    const response = await go()
+    step = "received"
+    await until(() => step === "replied", "the reply arrives")
+    return response
+  }
+  deaf.engine.answer(id, 1)
+  await until(() => step === "received" && one.store.isAnswered(id), "the first tab knows of the new answer")
+  one.state.network = online
+  one.engine.takeBack(id)
+  await one.engine.flush()
+  step = "replied"
+  await until(() => deaf.store.pending === 0, "the late one believes that all is well")
+  await new Promise((done) => setTimeout(done, 20)) // for it to save that, and to tell the others
+  const next = await one.visit()
+  for (const { store } of [one, next]) assert.deepEqual([store.isAnswered(id), store.pending], [false, 0])
+})
+
 test("a browser that still shows the answer lets go of it, unless it has a newer one", async () => {
   const [id, other] = (await addQuestions(server.sql, 2, "shown")) as [string, string]
   const laptop = browser(server.app)
@@ -153,6 +248,31 @@ test("a browser that still shows the answer lets go of it, unless it has a newer
   for (const { store } of [laptop, later]) {
     assert.deepEqual(tally(store, id), { choice: null, agree: 0, pass: 0, disagree: 0 })
     assert.deepEqual(tally(store, other), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+  }
+})
+
+test("it is taken back once more if the database was restored from before that", async () => {
+  const [id, other] = (await addQuestions(server.sql, 2, "backup")) as [string, string]
+  const phone = browser(server.app)
+  for (const each of [id, other]) phone.engine.answer(each, 1)
+  await phone.engine.flush()
+  const [old] = await server.sql`
+    select user_id, question_id, choice, answered_at from votes where question_id = ${id}`
+  for (const each of [id, other]) phone.engine.takeBack(each)
+  await phone.engine.flush()
+  phone.close()
+
+  // One of them is as it was then, and of the other one there is no trace.
+  await server.sql`delete from votes where question_id in ${server.sql([id, other])}`
+  await server.sql`insert into votes ${server.sql(old!)}`
+  await newEpoch(server.sql)
+  const later = await phone.visit()
+  await later.engine.flush()
+  assert.equal(later.store.pending, 0)
+  for (const each of [id, other]) {
+    assert.deepEqual(tally(later.store, each), { choice: null, agree: 0, pass: 0, disagree: 0 })
+    const all = await person(server.app, signIn(server.sql, phone.account)).sync()
+    assert.equal(voteOn(all, each)?.[1], null)
   }
 })
 

@@ -96,6 +96,15 @@ export class Engine {
 
   /** False if nobody is signed in, because then there is nobody who could answer. */
   answer(id: string, choice: Choice): boolean {
+    return this.#say(id, choice)
+  }
+
+  /** From now on it is as if you had never answered this. */
+  takeBack(id: string): boolean {
+    return this.#say(id, null)
+  }
+
+  #say(id: string, choice: Choice | null): boolean {
     if (!this.store.who) return false
     const patch = this.store.answer(id, choice, Date.now())
     if (!patch) return true
@@ -105,7 +114,7 @@ export class Engine {
     return true
   }
 
-  /** The same goes for asking. */
+  /** False if nobody is signed in, as with an answer. */
   ask(question: Question): boolean {
     if (!this.store.who) return false
     void this.#local.saveOwn(this.store.ask(question))

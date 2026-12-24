@@ -170,7 +170,7 @@ export function useStart(place: string, ids: string[]): void {
   const started = useRef<{ ids: string[]; tell: () => void }>(undefined)
   if (started.current?.ids !== ids) {
     const before = left.get(place)
-    const first = before && ids.includes(before) ? before : ids.find((id) => !store.votes.has(id))
+    const first = before && ids.includes(before) ? before : ids.find((id) => !store.isAnswered(id))
     started.current = { ids, tell: cursor.start(first ?? null) }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for another list

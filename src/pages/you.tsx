@@ -69,6 +69,7 @@ export function You() {
               Cohere doesn’t know who you are. Your answers are tied to a random key that lives in this browser. Other
               people only ever see totals.
             </p>
+            {/* Also if you have taken every one of them back, because the server keeps a note of that. */}
             {store.votes.size > 0 && <DeleteAnswers />}
           </Card>
         </Section>

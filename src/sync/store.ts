@@ -13,7 +13,8 @@ import type {
 /** Your answer to one question. */
 export interface Vote {
   questionId: string
-  choice: Choice
+  /** Null if you have taken it back. This stays all the same, or an older answer could come back from somewhere. */
+  choice: Choice | null
   at: number
   /** What the server's tally already includes for you, or null for nothing. */
   counted: Choice | null
@@ -141,6 +142,11 @@ export class Store {
     return status === "review" || (status === "sending" && this.review)
   }
 
+  /** Whether you have an answer to this question. `votes` also has those that you have taken back. */
+  isAnswered(id: string): boolean {
+    return (this.votes.get(id)?.choice ?? null) !== null
+  }
+
   question(id: string): Question | undefined {
     const asked = this.asked.get(id)
     return this.questions.get(id) ?? (asked?.status === "rejected" ? undefined : asked?.question)
@@ -204,9 +210,10 @@ export class Store {
 
   // ---------------------------------------------------------------- your own changes
 
-  answer(id: string, choice: Choice, now: number): Patch | null {
+  /** Without a choice, you take back what you have said. */
+  answer(id: string, choice: Choice | null, now: number): Patch | null {
     const before = this.votes.get(id)
-    if (before?.choice === choice) return null
+    if ((before?.choice ?? null) === choice) return null
     const vote: Vote = {
       questionId: id,
       choice,
@@ -254,7 +261,7 @@ export class Store {
   /** How many of the questions that are here you have answered. */
   get answered(): number {
     let count = 0
-    for (const id of this.votes.keys()) if (this.questions.has(id)) count++
+    for (const id of this.votes.keys()) if (this.questions.has(id) && this.isAnswered(id)) count++
     return count
   }
 
@@ -315,7 +322,9 @@ export class Store {
       this.votes.delete(mine.id)
       removedVotes.push(mine.id)
       changed.add(mine.id)
-      if (vote.dirty && !this.votes.has(now.id)) late.set(now.id, vote)
+      // As on the server: what you have said about the other one stays, unless you had taken that back by then.
+      const other = this.votes.get(now.id)
+      if (vote.dirty && (!other || (other.choice === null && other.at < vote.at))) late.set(now.id, vote)
     }
 
     // Your answers, as the server has them. They are from the same instant as the tallies above.
@@ -323,18 +332,10 @@ export class Store {
     const sentAt = new Map(sent.map((vote) => [vote.questionId, vote.at]))
     for (const row of response.votes) {
       const [id] = row
-      const mine = this.votes.get(id)
-      const vote = reconcile(mine, row, sentAt.get(id), response.reset)
-      if (vote) votes.set(id, vote)
-      else if (mine) {
-        // It has been taken back on another device.
-        this.votes.delete(id)
-        removedVotes.push(id)
-        changed.add(id)
-      }
+      votes.set(id, reconcile(this.votes.get(id), row, sentAt.get(id), response.reset))
     }
     for (const [id, { choice, at }] of late) {
-      const theirs = votes.get(id)
+      const theirs = votes.get(id) ?? (response.reset ? undefined : this.votes.get(id))
       if (theirs && (theirs.at >= at || theirs.choice === choice)) continue
       votes.set(id, { questionId: id, choice, at, counted: theirs?.counted ?? null, dirty: true })
     }
@@ -549,14 +550,14 @@ const hasWaited = (mine: Asked): boolean => mine.status === "review" || mine.wai
 /**
  * Combine your answer with the server's copy of it. `sentAt` says which answer was just
  * sent, if one was. `reset` means the tallies have been replaced, with only the server's
- * copy counted in them. Null means that there is no answer any more.
+ * copy counted in them.
  */
-function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefined, reset: boolean): Vote | null {
+function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefined, reset: boolean): Vote {
   const [questionId, choice, at] = row
-  const theirs: Vote | null = choice === null ? null : { questionId, choice, at, counted: choice, dirty: false }
+  const theirs: Vote = { questionId, choice, at, counted: choice, dirty: false }
   if (!mine || at >= mine.at) return theirs
   // The server has settled on this for the answer we sent. It may have set the time back, if our clock is fast.
-  if (mine.at === sentAt) return theirs && { ...theirs, at: mine.at }
+  if (mine.at === sentAt) return { ...theirs, at: mine.at }
   // You changed your mind while the last one was on its way.
   if (mine.dirty) return { ...mine, counted: choice }
   // Yours was confirmed, but the database has since gone back to an earlier copy. Send it again.
