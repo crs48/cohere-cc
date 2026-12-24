@@ -3,11 +3,11 @@ import { engine, store } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
 import { cursor, isWide, lastInput } from "./cursor"
 import { isOnItsWay, rearrange } from "./glide"
-import type { Feel } from "./motion"
+import { type Feel, play } from "./motion"
 import { say } from "./notice"
 import { shares } from "./numbers"
 import { article, depthOf, listEnd, placeOf, tabs, toolbar } from "./parts"
-import { again, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
+import { again, linger, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
 import { asking, type Waiting } from "./signin"
 
@@ -94,6 +94,9 @@ export function lastAnswered(): string | undefined {
 }
 /** When you gave your first answer to a question. Changing it later is no reason to move on. */
 const firsts = new Map<string, number>()
+/** What you had said about them before you answered them on this visit. Mostly nothing. */
+const former = new Map<string, Choice | null>()
+const without = (id: string) => answered.splice(0, answered.length, ...answered.filter((each) => each !== id))
 
 /** What a list leads to once there is nothing left in it. */
 export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
@@ -122,7 +125,9 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): Fee
   const next = first && inList && autoAdvance.get() ? nextOpen(here) : undefined
   const input = lastInput()
   if (first) navigator.vibrate?.(8)
-  answered.splice(0, answered.length, ...answered.filter((each) => each !== id).slice(-50), id)
+  without(id)
+  answered.splice(0, answered.length, ...answered.slice(-50), id)
+  former.set(id, store.view(id).choice)
   // With nothing left to answer, the keys go on to what comes after the list, and a finger is on nothing in particular.
   const goesOn = input === "keys" && autoAdvance.get() && wayOn() !== null
   const isOver = first && inList && !next && (goesOn || input === "touch")
@@ -173,6 +178,53 @@ function resultOf(id: string, choice: Choice): string {
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
   return `${said}. ${agree}% agree, ${pass}% pass, ${disagree}% disagree.`
+}
+
+/** It is as if you had never answered this. The question is open again, and you are on it. */
+export function takeBack(id: string): void {
+  const here = placeOf(id)
+  if (!here || store.view(id).choice === null) return
+  without(id)
+  firsts.delete(id)
+  const change = () => {
+    engine.takeBack(id)
+    cursor.set(id)
+  }
+  const isByKeys = lastInput() === "keys"
+  // What you have pressed may be about to go.
+  const stays = isByKeys || here.contains(document.activeElement)
+  const title = here.querySelector<HTMLElement>("h3")
+  const before = title?.offsetTop ?? 0
+  for (const part of here.querySelectorAll<HTMLElement>(".answers, [data-result]")) linger(part)
+  withCue({ feel: "swift" }, () =>
+    rearrange(change, { feel: "swift", scroll: () => (isByKeys ? toKeys(here, false) : 0) }),
+  )
+  // On a wide screen it had moved up a little, for the line about the people around you.
+  if (title && title.offsetTop !== before) {
+    const down = { transform: (left: number) => `translateY(${left}px)` }
+    play(title, down, "swift", { from: before - title.offsetTop })
+  }
+  if (stays) focusOn(here)
+  say("Your answer is taken back.")
+}
+
+/** The last answer you have given here, or the one you are on, if you have given that on this visit as well. */
+export const lastGiven = (): string | undefined =>
+  cursor.id !== null && answered.includes(cursor.id) && placeOf(cursor.id) ? cursor.id : lastAnswered()
+
+/** Undoes that. If you had only changed your mind, it is what it was before. */
+export function undo(): boolean {
+  const id = lastGiven()
+  if (!id) return false
+  const before = former.get(id) ?? null
+  if (before === null) {
+    takeBack(id)
+    return true
+  }
+  if (cursor.id !== id) goTo(placeOf(id)!)
+  answer(id, before)
+  without(id)
+  return true
 }
 
 /** Opens the question under your finger, which then shows its answers. */

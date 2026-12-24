@@ -43,7 +43,7 @@ export function WithYou({ id }: { id: string }) {
   if (companion && said) {
     const side = said === 1 ? "agree" : "disagree"
     return (
-      <p ref={line} className="with">
+      <p ref={line} data-result className="with">
         <span className="with-sign">
           <Glyph side={side} />
         </span>
@@ -52,7 +52,7 @@ export function WithYou({ id }: { id: string }) {
     )
   }
   return (
-    <p ref={line} className="with">
+    <p ref={line} data-result className="with">
       <span>With you:</span>
       {around.map(({ tally: { agree, pass, disagree }, who, text }) => (
         <span
@@ -112,7 +112,7 @@ export function AroundYou({ id }: { id: string }) {
   if (!isThere) return null
 
   return (
-    <section ref={block} data-rise aria-label="People around you" className="mt-9 flex flex-col gap-5">
+    <section ref={block} data-rise data-result aria-label="People around you" className="mt-9 flex flex-col gap-5">
       {here > 0 || following ? <Sum title="People you follow" tally={following} choice={choice} /> : null}
       {there > 0 || followers ? <Sum title="Your followers" tally={followers} choice={choice} /> : null}
       {here + there === 0 && !following && !followers && (

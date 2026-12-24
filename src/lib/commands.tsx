@@ -10,11 +10,13 @@ import {
   ListChecks,
   type LucideIcon,
   Maximize2,
+  RotateCcw,
   Shuffle,
   SquareCheck,
   SquarePen,
   TrendingUp,
   Undo2,
+  UsersRound,
   Zap,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -22,7 +24,7 @@ import { Glyph, Status } from "@/components/glyph"
 import { Ring } from "@/components/progress"
 import { store } from "@/sync/client"
 import type { Choice, Topic } from "../../shared/protocol.ts"
-import { answer, goTo, lastAnswered } from "./answering"
+import { answer, goTo, lastAnswered, lastGiven, takeBack, undo } from "./answering"
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
 import { overlay } from "./overlay"
@@ -136,6 +138,17 @@ function forQuestion(id: string, place: Place): Group {
       say(1, "Agree", "A"),
       say(0, "Pass", "S"),
       say(-1, "Disagree", "D"),
+      ...(choice === null
+        ? []
+        : [
+            {
+              id: "take-back",
+              name: "Take back my answer",
+              also: "undo delete remove",
+              icon: drawn(RotateCcw),
+              run: () => takeBack(id),
+            },
+          ]),
     ],
   }
 }
@@ -147,6 +160,14 @@ function PLACES(): Group {
     commands: [
       { id: "questions", name: "Questions", also: "home all", icon: drawn(ListChecks), keys: ["G", "Q"], run: go("/") },
       { id: "topics", name: "Topics", icon: drawn(LayoutGrid), keys: ["G", "T"], run: go("/topics") },
+      {
+        id: "people",
+        name: "People",
+        also: "following followers friends match",
+        icon: drawn(UsersRound),
+        keys: ["G", "P"],
+        run: go("/people"),
+      },
       {
         id: "you",
         name: "You",
@@ -161,12 +182,14 @@ function PLACES(): Group {
             {
               id: "last",
               name: "Back to your last answer",
-              also: "undo",
               icon: drawn(Undo2),
               keys: ["Z"],
               run: () => goTo(placeOf(last)!),
             },
           ]
+        : []),
+      ...(lastGiven()
+        ? [{ id: "undo", name: "Undo your last answer", icon: drawn(RotateCcw), keys: ["⌘", "Z"], run: undo }]
         : []),
       { ...ask(""), name: "Ask a question", also: "new write create", keys: ["C"] },
     ],

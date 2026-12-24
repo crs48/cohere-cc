@@ -1,5 +1,5 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, questions, wayOn } from "./answering"
+import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, questions, undo, wayOn } from "./answering"
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
@@ -16,6 +16,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["S"]], does: "Pass" },
       { keys: [["D"]], does: "Disagree" },
       { keys: [["Z"]], does: "Back to your last answer" },
+      { keys: [["⌘", "Z"]], does: "Take it back" },
     ],
   },
   {
@@ -35,6 +36,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["C"]], does: "Ask a question" },
       { keys: [["G", "Q"]], does: "Questions" },
       { keys: [["G", "T"]], does: "Topics" },
+      { keys: [["G", "P"]], does: "People" },
       { keys: [["G", "Y"]], does: "You" },
       { keys: [["?"]], does: "Keyboard shortcuts" },
     ],
@@ -42,7 +44,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
 ]
 
 /** Where G takes you, with the key that comes after it. */
-const PLACES: Record<string, string> = { q: "/", t: "/topics", y: "/you" }
+const PLACES: Record<string, string> = { q: "/", t: "/topics", p: "/people", y: "/you" }
 const SEQUENCE_MS = 1200
 let going = Number.NEGATIVE_INFINITY
 
@@ -76,7 +78,13 @@ export function listenToKeys(): void {
       return
     }
     if (key === "escape" && leaveField(event)) return
-    if (isBusy(event.target as Element) || event.metaKey || event.ctrlKey || event.altKey) return
+    if (isBusy(event.target as Element) || event.altKey) return
+    if (event.metaKey || event.ctrlKey) {
+      if (key !== "z" || event.shiftKey || event.repeat || overlay.get() === "menu") return
+      used("keys")
+      if (undo()) event.preventDefault()
+      return
+    }
     if (overlay.get() === "menu" ? typeAhead(event.key) : press(key, event)) event.preventDefault()
   })
 }

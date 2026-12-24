@@ -94,7 +94,8 @@ export function perform(block: HTMLElement, look: Look): void {
   const answered = look.view.choice !== null
   if (answered && last.view.choice === null) reveal(block, look.view)
   else if (answered) adjust(block, last.view, look.view)
-  else if (look.open && !last.open) enter(block)
+  // The buttons come up as well where a result was until just now, because somebody has taken their answer back.
+  else if (look.open && (!last.open || last.view.choice !== null)) enter(block)
   else if (!look.open && last.open) leave(block)
 }
 
@@ -152,6 +153,20 @@ export function again(block: HTMLElement, side: number): void {
 export function giveWay(place: HTMLElement, by: 1 | -1): void {
   const card = place.querySelector<HTMLElement>(".card") ?? place
   if (!isCalm()) play(card, { transform: (left) => `translateY(${left * by * 3}px)` }, "pop")
+}
+
+/** A result that is about to go stays for a moment and fades where it is, while the buttons come up in its place. */
+export function linger(part: HTMLElement): void {
+  const parent = part.offsetParent?.getBoundingClientRect()
+  if (!parent) return
+  const { left, top, width } = part.getBoundingClientRect()
+  const ghost = part.cloneNode(true) as HTMLElement
+  ghost.inert = true
+  const [x, y] = [left - parent.left, top - parent.top]
+  Object.assign(ghost.style, { position: "absolute", margin: 0, left: `${x}px`, top: `${y}px`, width: `${width}px` })
+  part.after(ghost)
+  play(ghost, { opacity: (left) => left }, "vanish", { leaves: true })
+  setTimeout(() => ghost.remove(), lasts("vanish"))
 }
 
 /** The numbers count while they come into view, yours before the others. What is below them comes last. */
