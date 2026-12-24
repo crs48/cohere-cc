@@ -18,6 +18,8 @@ npm run dev     # database, server and website: http://localhost:5173
 npm run demo    # optional: 400 made-up people with opinions
 ```
 
+To try the owners' side as well, start it with `REVIEW_KEY=at-least-twenty-characters npm run dev`.
+
 | Command                                   | What it does                                                                                                                             |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm test`                                | Server, sync engine and list logic, against a real Postgres (`npm run dev` starts it)                                                    |
@@ -58,8 +60,10 @@ One small Node server, one Postgres database, and a browser that does most of th
 - **Add or reword starter questions** in [`seed/questions.json`](seed/questions.json) and push. Votes belong to a question's `id`, so keep the id when you fix the wording, and use a new one when you change the meaning. The search looks at the `description` of a question's topic as well (though not at the one of the area above it), so that is the place for words that people would look for.
 - **Take a question down**: in Railway, open the Postgres service, then Data, then `questions`. Find the question by its id, which is in its address, and change its `status` to `hidden`. It disappears from every screen in about a second, and nobody can ask it again in the same words.
   Deleting the row works as well, but takes the answers with it, and somebody can ask it again.
-- **Anybody can ask a question**, and it goes live at once. To see them first, set `NEW_QUESTIONS=review` on the `cohere` service. New ones then wait in the same table with the status `review`. Change it to `live`, or to `hidden` to turn one down. Whoever asked is told.
-- **See what people have asked** under `/?sort=new&show=all`, the newest first. If you set `CONTACT` to an email address, every question's page shows it to people who find something wrong with the question. Do that before strangers use the site, because otherwise they cannot reach you.
+- **Anybody can ask a question, and you decide what becomes of it.** Until you have read it, only whoever asked it can see it. Make up a long key, set it as `REVIEW_KEY` on the `cohere` service, and open `/review` on your phone or computer. It asks for the key once per device. There you can correct a question and publish it, join it with one that says the same, or decline it. Whoever asked is told, and if you join two, their answer moves along.
+  Everybody with the key can do all of this, so change it if somebody should not any more. `NEW_QUESTIONS=live` lets new questions go live without you.
+- **What visitors have asked** is a list of its own, at the top of Topics. The newest first: `/?from=visitors&sort=new&show=all`.
+- **Let people reach you.** If you set `CONTACT` to an email address, every question's page shows it to people who find something wrong with the question. Do that before strangers use the site, because otherwise they cannot reach you.
 - **Begin from zero**, say after trying it out with friends. This deletes every answer and keeps the questions. Open pages clear themselves with the next answer or visit.
 
   ```sh
@@ -72,13 +76,14 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ### Settings
 
-| Variable        | Default        |                                                          |
-| --------------- | -------------- | -------------------------------------------------------- |
-| `DATABASE_URL`  | none           | Postgres 14 or newer                                     |
-| `NEW_QUESTIONS` | `live`         | `review` holds new questions back until you approve them |
-| `CONTACT`       | none           | An email address that everybody can see on the site      |
-| `PORT`          | `3000`         | Railway sets it                                          |
-| `BEHIND_PROXY`  | on for Railway | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`  |
+| Variable        | Default        |                                                                                                                   |
+| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`  | none           | Postgres 14 or newer                                                                                              |
+| `REVIEW_KEY`    | none           | Opens `/review`, where you approve new questions. At least 20 characters, for example from `openssl rand -hex 16` |
+| `NEW_QUESTIONS` | `review`       | `live` shows new questions to everybody at once                                                                   |
+| `CONTACT`       | none           | An email address that everybody can see on the site                                                               |
+| `PORT`          | `3000`         | Railway sets it                                                                                                   |
+| `BEHIND_PROXY`  | on for Railway | `1` if a proxy sets `X-Real-IP` and `X-Forwarded-Proto`                                                           |
 
 ## Host it on Railway
 
@@ -96,6 +101,12 @@ railway postgres pitr schedule set --daily --weekly --monthly --service Postgres
 railway config plan     # should add the cohere service, and nothing else
 railway config apply
 railway domain --service cohere
+```
+
+Set `REVIEW_KEY` as well, or nobody can approve what people ask. You find it again under Variables in the `cohere` service:
+
+```sh
+railway variable set "REVIEW_KEY=$(openssl rand -hex 16)" --service cohere
 ```
 
 It runs anywhere else that takes a Dockerfile and has a Postgres. The server brings the database up to date and adds the starter questions every time it starts.
@@ -121,7 +132,7 @@ railway postgres pitr enable --service Postgres-restored
 railway postgres pitr schedule set --daily --weekly --monthly --service Postgres-restored
 ```
 
-Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet. Two things they cannot make up for: questions asked since then are gone, and answers that somebody has deleted since then are back.
+Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet. Three things they cannot make up for: questions asked since then are gone, those that you have approved or declined since then wait again, and answers that somebody has deleted since then are back.
 
 Then bring `.railway/railway.ts` up to date. **Do not skip this**: the old file does not know the new database, so the next `railway config apply` would delete it and send the site back to the old one.
 

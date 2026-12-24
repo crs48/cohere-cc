@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react"
 import { Header } from "@/components/chrome"
 import { QuestionRow } from "@/components/question-row"
+import { ToReview } from "@/components/to-review"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -37,6 +38,7 @@ export function You() {
   return (
     <>
       <Header />
+      <ToReview />
       <div className="px-4 pt-1 lg:px-5">
         <h1 className="text-2xl font-bold tracking-tight">You</h1>
         {all.answered === 0 ? (

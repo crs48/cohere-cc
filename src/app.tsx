@@ -6,6 +6,7 @@ import { Link, savedScroll, usePlace } from "@/lib/router"
 import { Ask } from "@/pages/ask"
 import { QuestionPage } from "@/pages/question"
 import { Questions } from "@/pages/questions"
+import { Review } from "@/pages/review"
 import { Topics } from "@/pages/topics"
 import { You } from "@/pages/you"
 
@@ -53,6 +54,7 @@ function Page({ path }: { path: string }) {
   if (path === "/topics") return <Topics />
   if (path === "/you") return <You />
   if (path === "/ask") return <Ask />
+  if (path === "/review") return <Review />
   if (first === "t" && id && !more) return <Questions key={path} topicId={id} />
   if (first === "q" && id && !more) return <QuestionPage key={path} id={id} />
   return (
