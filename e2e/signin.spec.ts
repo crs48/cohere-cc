@@ -87,12 +87,17 @@ test("whoever thinks better of it is back as well, on an old phone too, and has 
   await page.goto("/t/voting?show=all")
   const [id] = (await idsOf(rows(page))) as [string]
   const before = await tally(id)
+  // Unlike a list, this page leaves its address alone, so whatever is in there stays.
+  const form = "/ask?text=Should+we+ask+this%3F&topic=voting"
+  await page.goto(form)
   await leave(page, { answer: { id, choice: -1 } })
   await page.getByRole("button", { name: "Deny access" }).click()
-  await expect(page).toHaveURL("/t/voting?show=all")
-  await expect(button(question(page, id), "Disagree")).toHaveAttribute("aria-pressed", "false")
+  await expect(page).toHaveURL(form)
+  await expect(page.getByLabel("Your question")).toHaveValue("Should we ask this?")
   expect(await who(page)).toBe("nobody")
   expect(await page.evaluate(() => sessionStorage.getItem("cohere:waiting"))).toBe(null)
+  await page.goto("/t/voting?show=all")
+  await expect(button(question(page, id), "Disagree")).toHaveAttribute("aria-pressed", "false")
   expect(await tally(id)).toEqual(before)
 })
 

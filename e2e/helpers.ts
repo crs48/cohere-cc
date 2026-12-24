@@ -110,7 +110,7 @@ export const test = base.extend<Options, { bluesky: Awaited<ReturnType<typeof st
   noErrors: [
     async ({ context, expected }, use) => {
       const errors: string[] = []
-      context.on("weberror", (error) => errors.push(error.error().stack ?? error.error().message))
+      context.on("weberror", (error) => errors.push(error.error().stack || String(error.error())))
       context.on("console", (message) => {
         if (message.type() === "error") errors.push(message.text())
       })
