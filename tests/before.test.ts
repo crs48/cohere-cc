@@ -13,6 +13,7 @@ import {
   type SignedIn,
   startServer,
   type TestServer,
+  until,
 } from "./helpers.ts"
 
 let server: TestServer
@@ -68,8 +69,13 @@ const totals = ({ store }: Tab, id: string) => {
 
 describe("what a browser has answered without a name", () => {
   test("gets one when somebody says that it is theirs, and not before", async () => {
-    const [one, two, three] = (await addQuestions(server.sql, 3, "adopt")) as [string, string, string]
-    const old = await fromBefore({ [one]: { choice: 1 }, [two]: { choice: -1 }, [three]: { choice: 0, sent: false } })
+    const [one, two, three, four] = (await addQuestions(server.sql, 4, "adopt")) as [string, string, string, string]
+    const old = await fromBefore({
+      [one]: { choice: 1 },
+      [two]: { choice: -1 },
+      [three]: { choice: 0, sent: false },
+      [four]: { choice: 1 },
+    })
     const ann = openBrowser(server.app)
     const { before, adopt } = createBefore(ann.engine, old.name)
     await ann.engine.flush()
@@ -78,37 +84,62 @@ describe("what a browser has answered without a name", () => {
     const next = await ann.visit()
     await next.engine.flush()
     assert.deepEqual([await answersOf(ann.account), next.store.votes.size], [{}, 0])
+    // It would send them for her in the end, and here she has to do that herself.
+    next.close()
 
     const rows = [
       [one, 1, LONG_AGO],
       [two, -1, LONG_AGO],
       [three, 0, LONG_AGO],
+      [four, 1, LONG_AGO],
     ]
     assert.deepEqual(await before(), { key: old.key, answers: rows })
 
-    // She has said something else since.
+    // She has said something else since, and on another device something else even earlier.
     ann.engine.answer(two, 1)
+    await server.sql`
+      insert into votes (user_id, question_id, choice, answered_at)
+      values (${ann.account.id}::bigint, ${four}, -1, ${new Date(LONG_AGO - 1)})`
     await ann.engine.flush()
     const shown: number[] = []
-    ann.store.watch(one, () => shown.push(ann.store.view(one).total))
+    for (const id of [one, four]) ann.store.watch(id, () => shown.push(ann.store.view(id).total))
     await adopt()
-    await ann.engine.flush()
+    await until(() => ann.store.pending === 0, "they have been sent without being asked for")
     assert.ok(Math.max(...shown) === 1, `never counted twice: ${shown}`)
     const now = await answersOf(ann.account)
-    assert.deepEqual([now[one], now[two]![0], now[three]], [[1, LONG_AGO], 1, [0, LONG_AGO]])
+    assert.deepEqual([now[one], now[two]![0], now[three], now[four]], [[1, LONG_AGO], 1, [0, LONG_AGO], [1, LONG_AGO]])
     assert.deepEqual(
-      [totals(ann, one), totals(ann, two), totals(ann, three)],
+      [totals(ann, one), totals(ann, two), totals(ann, three), totals(ann, four)],
       [
         [1, 0, 0],
         [1, 0, 0],
         [0, 1, 0],
+        [1, 0, 0],
       ],
     )
-    assert.deepEqual([ann.store.pending, ann.store.answered], [0, 3])
+    assert.equal(ann.store.answered, 4)
     assert.equal(await countMismatches(server.sql), 0)
     assert.deepEqual([await isKnown(old.key), await isThere(old.name), await before()], [false, false, null])
     // Everything that this browser keeps is hers now.
-    assert.equal((await ann.saved(ann.store.who))?.votes.length, 3)
+    assert.equal((await ann.saved(ann.store.who))?.votes.length, 4)
+  })
+
+  test("is there at once, in every tab, and gives way to what has been said since", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "at-once")) as [string, string]
+    const old = await fromBefore({ [one]: { choice: 1 }, [two]: { choice: -1 } })
+    const ann = openBrowser(server.app)
+    await ann.engine.flush()
+    const other = await ann.visit()
+    const shown = ({ store }: Tab) => [one, two].map((id) => store.view(id).choice)
+    assert.deepEqual([shown(ann), shown(other)], [Array(2).fill(null), Array(2).fill(null)])
+
+    // Nothing but the deletion gets through, so all of this happens in her browser.
+    ann.state.network = (path, init, go) => (path === "/api/before" ? go() : offline(path, init, go))
+    ann.engine.answer(two, 1)
+    await createBefore(ann.engine, old.name).adopt()
+    assert.deepEqual(shown(ann), [1, 1])
+    await until(() => shown(other)[0] === 1, "the other tab has heard of them")
+    assert.deepEqual(shown(other), [1, 1])
   })
 
   test("gets lost at no point, wherever that is interrupted", async () => {
