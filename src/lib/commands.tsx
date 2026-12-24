@@ -27,6 +27,7 @@ import { Avatar } from "@/components/avatar"
 import { Bars, Bookmark } from "@/components/caring"
 import { Glyph, Status } from "@/components/glyph"
 import { Ring } from "@/components/progress"
+import { Drop } from "@/components/sit-sign"
 import { store } from "@/sync/client"
 import type { Neighbor } from "../../shared/people.ts"
 import type { Care, Choice, Topic } from "../../shared/protocol.ts"
@@ -39,6 +40,7 @@ import { percent } from "./numbers"
 import { overlay } from "./overlay"
 import { placeOf } from "./parts"
 import { arrangePeople, type Matched, nameOf, pageOf, relationOf } from "./people"
+import { openUp } from "./pull-out"
 import { placeAmong, SIDES } from "./reveal"
 import { reviewKey } from "./review"
 import { navigate, type Place } from "./router"
@@ -162,6 +164,14 @@ function forQuestion(id: string, place: Place): Group {
       say(1, "Agree", "A"),
       say(0, "Pass", "S"),
       say(-1, "Disagree", "D"),
+      {
+        id: "sit",
+        name: "Sit with it",
+        also: "meditate meditation timer gong think time not sure",
+        icon: <Drop />,
+        keys: ["M"],
+        run: () => openUp(id),
+      },
       ...(choice ? [caring(1, "I care a lot about this", ["W"]), caring(-1, "I care a little about this")] : []),
       ...(choice === null
         ? []

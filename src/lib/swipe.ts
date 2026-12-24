@@ -80,6 +80,11 @@ const isZoomed = (): boolean => (visualViewport?.scale ?? 1) > 1.01
 
 function begin({ touches, timeStamp: time }: TouchEvent): void {
   const { target, clientX: x, clientY: y } = touches[0]!
+  // That is pulled as well, but not aside (see src/lib/pull-out.ts).
+  if ((target as Element).closest("[data-sign=sit]")) {
+    letGo(null)
+    return
+  }
   let row = (target as Element).closest<HTMLElement>(".question-row")
   // Whoever swipes again this soon means the next one.
   if (row && row === last?.row && time - last.time < BLIND && cursor.id) row = placeOf(cursor.id)

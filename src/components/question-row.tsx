@@ -4,6 +4,7 @@ import { useHasAround, WithYou } from "@/components/around"
 import { Signs } from "@/components/caring"
 import { Status } from "@/components/glyph"
 import { Tally } from "@/components/progress"
+import { SitSign } from "@/components/sit-sign"
 import { answer, meantBy, open } from "@/lib/answering"
 import { cursor, isWide, useIsCurrent } from "@/lib/cursor"
 import { useFarAway } from "@/lib/far-away"
@@ -107,7 +108,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
           </p>
           <Answers id={id} open={current} />
           <WithYou id={id} />
-          <Signs id={id} />
+          {waiting ? current && <SitSign id={id} /> : <Signs id={id} />}
         </div>
       </div>
     </li>

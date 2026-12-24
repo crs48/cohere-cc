@@ -1,4 +1,9 @@
+import { Signal } from "./signal.ts"
+
 const HOUR = 60 * 60_000
+
+/** Somebody is sitting with a question. However new the next version is, the page waits until they are done. */
+export const undisturbed = new Signal(false)
 
 /**
  * The service worker keeps a copy of the app in the browser, so it opens at once and works
@@ -14,8 +19,9 @@ export function keepCopy(): void {
   let checked = Date.now()
 
   const switchOver = () => {
-    if (outdated && document.hidden) location.reload()
+    if (outdated && document.hidden && !undisturbed.get()) location.reload()
   }
+  undisturbed.watch(switchOver)
   serviceWorker.addEventListener("controllerchange", () => {
     outdated = installed
     installed = true
@@ -57,8 +63,16 @@ export async function updateNow(): Promise<void> {
   } catch {
     // Then an ordinary reload has to do.
   }
+  await quiet()
   location.reload()
 }
+
+const quiet = (): Promise<void> =>
+  new Promise((done) => {
+    const look = () => undisturbed.get() || done()
+    undisturbed.watch(look)
+    look()
+  })
 
 /** Wait until a new worker has taken over, or has given up. */
 function settled(worker: ServiceWorker): Promise<void> {

@@ -5,8 +5,10 @@ import { care, revisit } from "./caring"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
 import { listEnd, placeOf } from "./parts"
+import { openUp } from "./pull-out"
 import { giveWay } from "./reveal"
 import { back, navigate } from "./router"
+import { sitting } from "./sitting"
 
 /** What the keys do, as it says in the list of shortcuts. */
 export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string }[] }[] = [
@@ -18,6 +20,7 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["D"]], does: "Disagree" },
       { keys: [["W"]], does: "Care a lot, or a little" },
       { keys: [["R"]], does: "Revisit later" },
+      { keys: [["M"]], does: "Sit with it" },
       { keys: [["⇧", "A"]], does: "Agree and care a lot" },
       { keys: [["⇧", "S"]], does: "Pass and revisit" },
       { keys: [["Z"]], does: "Back to your last answer" },
@@ -53,7 +56,7 @@ const PLACES: Record<string, string> = { q: "/", t: "/topics", p: "/people", y: 
 const SEQUENCE_MS = 1200
 let going = Number.NEGATIVE_INFINITY
 
-const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
+export const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
 const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 /** What "/" does here. Pages that have a search of their own say so. Closing it returns whether there was one. */
@@ -74,7 +77,8 @@ export function listenToKeys(): void {
   addEventListener("focusin", noticeTyping)
   addEventListener("focusout", noticeTyping)
   addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return
+    // Whoever sits with a question has nothing else in front of them (see src/components/sit.tsx).
+    if (event.defaultPrevented || event.isComposing || sitting.get()) return
     const key = event.key.toLowerCase()
     if (key === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       event.preventDefault()
@@ -148,6 +152,14 @@ function press(key: string, { repeat, target, shiftKey }: KeyboardEvent): boolea
       return sayMore(care)
     case "r":
       return sayMore(revisit)
+    case "m": {
+      const here = isAtEnd() ? null : onHand()
+      if (!here) return false
+      if (!isOnIt(here)) return true
+      used("keys")
+      openUp(idOf(here))
+      return true
+    }
     case "z": {
       const [last, here] = [lastAnswered(), onHand()]
       used("keys")
