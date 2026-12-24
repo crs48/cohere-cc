@@ -1,11 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { SquarePen, X } from "lucide-react"
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { Status } from "@/components/glyph"
 import { Button } from "@/components/ui/button"
-import { isWide } from "@/lib/cursor"
+import { isWide, lastInput } from "@/lib/cursor"
+import { placeOf } from "@/lib/parts"
 import { type Look, useComing } from "@/lib/presence"
 import { usePullDown } from "@/lib/pull-down"
+import { placeAmong } from "@/lib/reveal"
 import { cover, Link } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { type Asking, asking, lastHandle, type Obstacle, signIn } from "@/lib/signin"
@@ -49,10 +51,20 @@ function Sheet({ asked }: { asked: Asking | null }) {
   const way = wide ? {} : ({ coming: "glide", going: "swift", from } as const)
   useComing(shown, veil, VEIL, way)
   useComing(shown, sheet, wide ? CARD : SHEET, way)
+  const before = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (shown) before.current = whereFrom(last.current)
+    else if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true })
+  }, [shown])
   return (
     <>
       <Dialog.Backdrop ref={veil} className="veil" />
-      <Dialog.Popup ref={sheet} className="floating sheet">
+      <Dialog.Popup
+        ref={sheet}
+        // By then the focus is where it was, unless that has gone, like the message that led here.
+        finalFocus={() => !before.current?.isConnected}
+        className="floating sheet"
+      >
         <Dialog.Title className="pr-10 text-lg leading-6 font-semibold lg:text-base">
           {`Sign in to ${answer ? "answer" : question ? "ask" : "Cohere"}`}
         </Dialog.Title>
@@ -66,6 +78,17 @@ function Sheet({ asked }: { asked: Asking | null }) {
       </Dialog.Popup>
     </>
   )
+}
+
+/**
+ * What has the focus, or should have it. Safari does not put it on a button that is pressed, but leaves it on the page
+ * as a whole. The dialog would then give it back to the very first link there.
+ */
+function whereFrom(asked: Asking | null): Element | null {
+  const { activeElement } = document
+  if (!asked?.answer || lastInput() === "keys" || !activeElement?.matches("body, main")) return activeElement
+  const { id, choice } = asked.answer
+  return placeOf(id)?.querySelectorAll(".answer")[placeAmong(choice)] ?? activeElement
 }
 
 const SAID: Record<Choice, string> = { 1: "You agree", 0: "You pass", [-1]: "You disagree" }
