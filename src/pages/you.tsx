@@ -137,7 +137,7 @@ function AdvanceSetting() {
       <label htmlFor={id} className="flex-1">
         <span className="block text-[0.9375rem] font-medium lg:text-[0.8125rem]">Move on after each answer</span>
         <span className="mt-0.5 block text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
-          The next question is ready at once, so you can keep going.
+          The next question opens by itself. Turn this off to stay on the one you’ve answered.
         </span>
       </label>
       <Switch id={id} checked={on} onCheckedChange={(checked) => autoAdvance.set(checked)} />

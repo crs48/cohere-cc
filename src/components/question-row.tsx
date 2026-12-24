@@ -1,9 +1,10 @@
-import { type MouseEvent, memo } from "react"
+import { type MouseEvent, memo, useRef } from "react"
 import { Answers, titleOf } from "@/components/answers"
 import { Status } from "@/components/glyph"
 import { Tally } from "@/components/progress"
 import { answer, meantBy, open } from "@/lib/answering"
 import { cursor, isWide, useIsCurrent } from "@/lib/cursor"
+import { useFarAway } from "@/lib/far-away"
 import { isOnItsWay } from "@/lib/glide"
 import { plural } from "@/lib/numbers"
 import { choiceOf, type Side } from "@/lib/reveal"
@@ -20,8 +21,10 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
   const question = useQuestion(id)
   const { choice } = useView(id)
   const current = useIsCurrent(id)
-  if (!question) return null
   const waiting = choice === null
+  const row = useRef<HTMLLIElement>(null)
+  useFarAway(row, question?.body, current, waiting)
+  if (!question) return null
 
   const click = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as Element
@@ -55,6 +58,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
   return (
     // Its text is a link, which does the same for the keyboard.
     <li
+      ref={row}
       className="question-row"
       data-question={id}
       data-current={current || undefined}

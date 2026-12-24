@@ -1,18 +1,16 @@
 import { Signal } from "./signal.ts"
 
 const NAME = "cohere:auto-advance"
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches
 
 function read(): boolean {
   try {
-    const saved = localStorage.getItem(NAME)
-    return saved === null ? !reducedMotion : saved === "on"
+    return localStorage.getItem(NAME) !== "off"
   } catch {
-    return !reducedMotion
+    return true
   }
 }
 
-/** Whether the list moves on by itself after each answer. */
+/** Whether you go on to the next question after each answer. For whoever wants less motion, it is simply there at once. */
 export const autoAdvance = new Signal(read())
 autoAdvance.watch(() => {
   try {

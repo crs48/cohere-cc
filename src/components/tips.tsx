@@ -96,7 +96,7 @@ export function Tips() {
         ref={card}
         className="floating flex min-h-7 w-max max-w-72 origin-top items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-pretty"
       >
-        {tip}
+        <span>{tip}</span>
         {keys && <Keys of={keys.split(" ")} />}
       </div>
     </div>

@@ -51,6 +51,9 @@ const { dataset } = document.documentElement
 const moving = new Map<Element, Playing>()
 let rest = 0
 let guard = 0
+/** Where the page was put, in pixels. As long as it is there, nobody has scrolled. */
+let put = -1
+export const isWherePut = (): boolean => scrollY === put
 
 /** Changes the page, and shows the way from how it was to how it is now. */
 export function rearrange(change: () => void, options: Options): void {
@@ -66,7 +69,10 @@ export function rearrange(change: () => void, options: Options): void {
   flushSync(change)
   halt()
   const distance = Math.round(scroll?.() ?? 0)
-  if (distance !== 0) scrollTo(0, scrollY + distance)
+  if (distance !== 0) {
+    scrollTo(0, scrollY + distance)
+    put = scrollY
+  }
   if (guarded) keepOff()
   if (calm) return
 

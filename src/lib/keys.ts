@@ -51,8 +51,8 @@ const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 /** What "/" does here. Pages that have a search of their own say so. Closing it returns whether there was one. */
 export const search: { open: (() => void) | null; close: (() => boolean) | null } = { open: null, close: null }
 
-/** What somebody types while the command menu is still on its way. */
-export const early = { text: "" }
+/** What somebody types while the command menu is still on its way, and whether they have finished already. */
+export const early = { text: "", isSent: false }
 
 /** Goes through whatever a page has instead of questions. */
 export const walk: { step: ((by: 1 | -1, hurried: boolean) => void) | null } = { step: null }
@@ -68,7 +68,7 @@ export function listenToKeys(): void {
     const key = event.key.toLowerCase()
     if (key === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       event.preventDefault()
-      early.text = ""
+      Object.assign(early, { text: "", isSent: false })
       overlay.set(overlay.get() === "menu" ? null : "menu")
       return
     }
@@ -81,8 +81,9 @@ export function listenToKeys(): void {
 function typeAhead(key: string): boolean {
   if (key === "Escape") overlay.set(null)
   else if (key === "Backspace") early.text = early.text.slice(0, -1)
+  else if (key === "Enter") early.isSent = true
   else if (key.length === 1) early.text += key
-  else return key === "Enter"
+  else return false
   return true
 }
 

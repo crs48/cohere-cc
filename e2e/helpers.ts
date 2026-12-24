@@ -104,8 +104,9 @@ export async function idsOf(rows: Locator): Promise<string[]> {
   return links.evaluateAll((all) => all.map((link) => link.getAttribute("href")!.split("/").pop()!))
 }
 export type Answer = "Agree" | "Pass" | "Disagree"
+/** Its name is the answer, then also how many have given it, and on the question's own page how many people that is. */
 export const button = (within: Locator, name: Answer): Locator =>
-  within.getByRole("button", { name: new RegExp(`(^|% )${name}$`) })
+  within.getByRole("button", { name: new RegExp(`(^|% )${name}( [\\d.,K]+ answers?)?$`) })
 
 /** With a finger where there is one, with the mouse everywhere else. */
 export async function press(target: Locator): Promise<void> {

@@ -95,7 +95,7 @@ export function Ask() {
                 aria-describedby={store.review ? `${id}-review` : undefined}
                 className="roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]"
               >
-                {store.review ? "Send it in" : "Ask everyone"}
+                <span>{store.review ? "Send it in" : "Ask everyone"}</span>
                 <span className="contents max-lg:hidden" aria-hidden>
                   <Keys of={["Enter"]} className={body ? "on-primary" : undefined} />
                 </span>

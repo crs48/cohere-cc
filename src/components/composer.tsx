@@ -72,7 +72,7 @@ export function Composer({
                 data-wrong={left < 0 || undefined}
               >
                 <span className="tabular-nums">{Math.abs(left)}</span> <span className="sr-only">characters </span>
-                {left < 0 ? "too many" : "left"}
+                <span>{left < 0 ? "too many" : "left"}</span>
               </p>
             )}
             {children}

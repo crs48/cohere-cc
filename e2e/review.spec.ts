@@ -44,7 +44,7 @@ test("a question waits until an owner has read it, and may get better words", as
   await open(owner)
   const field = card(owner, text).getByLabel("Question")
   await field.fill(better.padEnd(150, "?"))
-  await expect(card(owner, text)).toContainText("-10 characters left")
+  await expect(card(owner, text)).toContainText("10 characters too many")
   await card(owner, text).getByRole("button", { name: "Publish" }).click()
   await expect(card(owner, text).getByRole("alert")).toHaveText("A question can have at most 140 characters.")
   await field.fill(better)

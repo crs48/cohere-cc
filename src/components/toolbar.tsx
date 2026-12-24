@@ -110,7 +110,7 @@ function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
         className="floating pointer-events-auto flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
       >
         <ArrowUp className="size-3.5 text-muted-foreground" strokeWidth={2} aria-hidden />
-        {plural(last.current, "new question")}
+        <span>{plural(last.current, "new question")}</span>
       </button>
     </div>
   )

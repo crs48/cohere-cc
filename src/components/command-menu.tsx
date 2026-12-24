@@ -1,15 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { Check } from "lucide-react"
-import {
-  type KeyboardEvent,
-  useDeferredValue,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { type KeyboardEvent, useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Keys } from "@/components/kbd"
 import { useSlidingPill } from "@/components/tabs"
@@ -85,9 +76,8 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     return row && idOf(row)
   })
   const [text, setText] = useState(early.text)
-  useEffect(() => {
-    early.text = ""
-  }, [])
+  /** So many of the letters that were kept for this field are in it already. */
+  const taken = useRef(text.length)
   const typed = useDeferredValue(text.trim())
   const groups = useMemo(() => findCommands({ typed, place, onHand: here }), [typed, place, here])
   const commands = useMemo(() => groups.flatMap(({ commands }) => commands), [groups])
@@ -114,11 +104,19 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     const next = commands[(at + commands.length) % commands.length]
     if (next) setPicked({ from: groups, id: next.id, slides: !hurried })
   }
-  const choose = () => {
+  const choose = (text: string) => {
     // Whoever types fast is ahead of the list, and must not get what it said before.
     const isAhead = text.trim() !== typed
     const first = isAhead ? findCommands({ typed: text.trim(), place, onHand: here })[0]?.commands[0] : current
     if (first) run(first)
+  }
+  /** From now on the keys come here by themselves. Until a moment ago they were still being kept for us. */
+  const takeOver = () => {
+    const whole = text + early.text.slice(taken.current)
+    if (whole !== text) setText(whole)
+    if (early.isSent) queueMicrotask(() => choose(whole))
+    taken.current = 0
+    Object.assign(early, { text: "", isSent: false })
   }
   const press = (event: KeyboardEvent) => {
     // Once it is closed, the keys are for the page again.
@@ -128,7 +126,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     const up = key === "arrowup" || (event.ctrlKey && (key === "p" || key === "k"))
     if ((down || up) && !(event.repeat && (down ? current === commands.at(-1) : current === commands[0]))) {
       step(down ? 1 : -1, event.repeat)
-    } else if (key === "enter") choose()
+    } else if (key === "enter") choose(text)
     else if (!down && !up) return
     event.preventDefault()
     event.stopPropagation()
@@ -159,6 +157,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
           enterKeyHint="go"
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onFocus={takeOver}
           onKeyDown={press}
           className="block w-full bg-transparent pt-0.5 pb-3.5 text-lg leading-6 tracking-[-0.012em] outline-none placeholder:text-muted-foreground"
         />

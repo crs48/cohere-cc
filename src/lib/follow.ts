@@ -1,7 +1,8 @@
 import { flushSync } from "react-dom"
 import { goTo, idOf, inSight, isOpen, open, placeOf, questions } from "./answering"
 import { cursor, isWide, lastInput, used } from "./cursor"
-import { isGuarded, isUnderway } from "./glide"
+import { measureAll } from "./far-away"
+import { isGuarded, isUnderway, isWherePut } from "./glide"
 import { withCue } from "./reveal"
 
 /**
@@ -19,7 +20,9 @@ export function follow(): void {
       type,
       (event) => {
         fingers = event.touches.length
-        if (fingers === 0) scrolled()
+        if (fingers > 0 || !isHeld) return
+        isHeld = false
+        scrolled()
       },
       passive,
     )
@@ -43,6 +46,8 @@ const BRUSH = 6
 let spent: string | null = null
 let wheeled = Number.NEGATIVE_INFINITY
 let fingers = 0
+/** The page has stopped, but there is still a finger on it. */
+let isHeld = false
 
 function move({ pointerType, clientX: x, clientY: y, target }: PointerEvent): void {
   if (pointerType !== "mouse") return
@@ -82,15 +87,16 @@ function scrolled(): void {
     frame = requestAnimationFrame(() => hover(document.elementFromPoint(pointer.x, pointer.y)))
     return
   }
-  if (lastInput() === "keys") return
+  if (lastInput() === "keys" || isWherePut()) return
   clearTimeout(timer)
   timer = window.setTimeout(settle, SETTLED_MS)
 }
 
 /** You have scrolled away from the question you were on. The next one that is waiting where you are now opens. */
 function settle(): void {
-  if (fingers > 0 || dataset.gliding !== undefined) return
-  if (isUnderway()) {
+  isHeld = fingers > 0
+  if (isHeld) return
+  if (dataset.gliding !== undefined || isUnderway()) {
     // Nothing is where it seems to be yet.
     timer = window.setTimeout(settle, SETTLED_MS)
     return
@@ -132,6 +138,7 @@ function noteLater(): void {
 function keepInPlace(): void {
   if (innerWidth === width) return
   width = innerWidth
+  measureAll()
   const here = spot && placeOf(spot.id)
   const { top, bottom } = inSight()
   if (!here || spot!.top < top || spot!.top > bottom) return

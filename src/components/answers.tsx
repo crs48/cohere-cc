@@ -69,7 +69,7 @@ export function Answers({ id, open, exact = false }: { id: string; open: boolean
             <span className="word">{LABELS[side]}</span>
             {answered && exact && (
               <span className="count">
-                {` ${formatCount(view[side])}`}
+                <span>{` ${formatCount(view[side])}`}</span>
                 <span className="sr-only">{view[side] === 1 ? " answer" : " answers"}</span>
               </span>
             )}
