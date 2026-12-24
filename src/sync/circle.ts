@@ -6,7 +6,6 @@ import type { Store } from "./store.ts"
 /** How some people have answered one question. */
 export interface Tally {
   agree: number
-  pass: number
   disagree: number
   total: number
 }
@@ -46,10 +45,7 @@ export class Circle {
     const before = new Map(this.#around)
     if (reset) this.#around.clear()
     for (const [id, ...counts] of rows) {
-      const now = {
-        following: tallyOf(counts[0], counts[1], counts[2]),
-        followers: tallyOf(counts[3], counts[4], counts[5]),
-      }
+      const now = { following: tallyOf(counts[0], counts[1]), followers: tallyOf(counts[2], counts[3]) }
       const old = before.get(id)
       const isSame = old && isEqual(old.following, now.following) && isEqual(old.followers, now.followers)
       this.#around.set(id, isSame ? old : now)
@@ -61,12 +57,11 @@ export class Circle {
   }
 }
 
-function tallyOf(agree: number, pass: number, disagree: number): Tally | null {
-  const total = agree + pass + disagree
-  return total === 0 ? null : { agree, pass, disagree, total }
+function tallyOf(agree: number, disagree: number): Tally | null {
+  const total = agree + disagree
+  return total === 0 ? null : { agree, disagree, total }
 }
-const isEqual = (a: Tally | null, b: Tally | null): boolean =>
-  a?.agree === b?.agree && a?.pass === b?.pass && a?.disagree === b?.disagree
+const isEqual = (a: Tally | null, b: Tally | null): boolean => a?.agree === b?.agree && a?.disagree === b?.disagree
 
 export interface KeeperOptions {
   store: Store
@@ -76,6 +71,8 @@ export interface KeeperOptions {
   quietMs?: number
   /** If there is more to come, ask again after this long, and after twice as long each time that follows. */
   retryMs?: number
+  /** What is new leaves out what somebody has passed on or taken back. Only everything shows that, once in a while. */
+  completeMs?: number
   /** Nothing is asked for a page that nobody looks at. */
   isVisible?: () => boolean
 }
@@ -87,6 +84,8 @@ export class CircleKeeper {
   readonly #options: KeeperOptions
   #cursor = 0
   #epoch: string | null = null
+  /** When everything came for the last time. */
+  #complete = 0
   /** When the last request was done. */
   #asked = 0
   #isAsking = false
@@ -129,17 +128,15 @@ export class CircleKeeper {
   }
 
   async #ask(): Promise<void> {
-    const { store, engine, local } = this.#options
+    const { store, engine, local, completeMs = 10 * 60_000 } = this.#options
     this.#isAsking = true
     this.#news = false
     const query = new URLSearchParams({ since: String(this.#cursor) })
-    if (this.#epoch) query.set("epoch", this.#epoch)
+    if (this.#epoch && Date.now() - this.#complete < completeMs) query.set("epoch", this.#epoch)
     const reply = await engine.read<CircleResponse>(`/api/circle?${query}`).catch(() => null)
     if (reply) {
-      const { following, followers } = store.circle.size
-      // What is new does not include what somebody who has come or gone since had said long before.
-      const isAll = reply.reset || (reply.following === following && reply.followers === followers)
-      this.#cursor = isAll ? reply.cursor : 0
+      if (reply.reset) this.#complete = Date.now()
+      this.#cursor = reply.cursor
       this.#epoch = reply.epoch
       this.#show(() => store.circle.take(reply))
       void local.saveCircle(store.who!, reply)

@@ -28,6 +28,8 @@ export const WAY_BACK = "/api/signin/callback"
 const ENTRANCE = "https://bsky.social"
 
 const secret = () => randomBytes(32).toString("base64url")
+/** One that nobody can guess, as large as Postgres allows (see <did>#<id> in the migrations). */
+const newId = () => String(randomBytes(8).readBigUInt64BE() >> 1n)
 const hash = (text: string) => createHash("sha256").update(text).digest("base64url")
 
 const request = z.object({
@@ -91,8 +93,10 @@ export function createSignIn(options: SignInOptions) {
     const [known] = await sql`select from users where did = ${did}`
     if (!known && !allowNew(c)) return null
     return sql.begin(async (tx) => {
+      // Until Bluesky has said whether they want to be shown to everybody, nobody without an account sees them.
       const [row] = await tx<{ id: string }[]>`
-        insert into users (did, agreed_at, agreed_to) values (${did}, now(), ${agreed})
+        insert into users (id, did, private, agreed_at, agreed_to) overriding system value
+        values (${newId()}::bigint, ${did}, true, now(), ${agreed})
         on conflict (did) do update set
           -- As long as the words are the same, the first yes is the one that counts.
           agreed_at = case when users.agreed_to = excluded.agreed_to then users.agreed_at else excluded.agreed_at end,
@@ -142,10 +146,10 @@ export function createSignIn(options: SignInOptions) {
     /** Somebody comes back from Bluesky, one way or another. It is a page to them, so it always leads to one. */
     async finish(c: Context): Promise<Response> {
       const home = `${origin()}/`
-      const goTo = (back: string, problem?: SignInProblem) => {
+      const goTo = (back: string, news?: SignInProblem | Me["id"]) => {
         const url = new URL(back)
         url.searchParams.delete("signin")
-        if (problem) url.searchParams.set("signin", problem)
+        if (news) url.searchParams.set("signin", news)
         return c.redirect(url.href, 303)
       }
       c.header("Cache-Control", "no-store")
@@ -161,7 +165,8 @@ export function createSignIn(options: SignInOptions) {
         await sessions.start(c, me)
         // Whom they follow can come while they are looking at the page.
         void refresher.refresh(me)
-        return goTo(back)
+        // The page may have kept an answer for whoever signs in, and has to know that this is them.
+        return goTo(back, me.id)
       } catch (error) {
         const reply = error instanceof OAuthCallbackError ? error : null
         // It has worked before, and they have only gone back to it, or loaded it again.

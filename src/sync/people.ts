@@ -24,20 +24,27 @@ export class People {
   readonly #engine: Engine
   readonly #now: () => number
   #latest = 0
+  #heardAt = Number.NEGATIVE_INFINITY
 
   constructor(engine: Engine, now: () => number = Date.now) {
     this.#engine = engine
     this.#now = now
   }
 
-  /** Asks who is around you. Whatever is known stays on the screen until the reply is here. */
-  async refresh(): Promise<void> {
+  /**
+   * Asks who is around you, unless what is known is newer than `freshMs`. It stays on the screen until the reply
+   * is here.
+   */
+  async refresh(freshMs = 0): Promise<void> {
+    if (this.around.get().state === "ready" && this.#now() - this.#heardAt < freshMs) return
     const mine = ++this.#latest
     const next = await this.#engine.read<PeopleResponse>("/api/people").then(
       ({ ready, people }): Neighbors => ({ state: ready ? "ready" : "loading", people }),
       (): Neighbors => ({ state: "offline", people: this.around.get().people }),
     )
-    if (mine === this.#latest) this.around.set(next)
+    if (mine !== this.#latest) return
+    if (next.state !== "offline") this.#heardAt = this.#now()
+    this.around.set(next)
   }
 
   portrait(did: string): Signal<Portrait> {

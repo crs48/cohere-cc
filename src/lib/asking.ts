@@ -23,7 +23,10 @@ export function explain(problem: AskProblem | undefined): string {
   }
 }
 
-/** For somebody whose questions had to wait, and are there for everybody now. `answered` is about the first of them. */
+/**
+ * For somebody whose questions had to wait, and are there for everybody now. `answered` is about the first of
+ * them: what they said about their own words does not count for others.
+ */
 export function welcome(accepted: Accepted[], answered: boolean): string {
   const joined = accepted.filter(({ mine, now }) => mine.id !== now.id).length
   if (accepted.length > 1) {
@@ -32,10 +35,11 @@ export function welcome(accepted: Accepted[], answered: boolean): string {
   }
   if (joined) {
     const text = "We had a question like yours already, so we joined the two."
-    return answered ? `${text} Your answer counts there.` : text
+    return answered ? text : `${text} What do you say to that one?`
   }
-  const isReworded = accepted.some(({ mine, now }) => mine.body !== now.body)
-  return isReworded ? "Your question is live now. We changed the words a little." : "Your question is live now."
+  if (accepted.every(({ mine, now }) => mine.body === now.body)) return "Your question is live now."
+  const text = "Your question is live now. We changed the words a little."
+  return answered ? text : `${text} What do you say to it now?`
 }
 
 /** Where the "ask" page starts out with something already filled in. */
@@ -64,12 +68,22 @@ export function keepDraft(draft: Draft): void {
 }
 
 export function savedDraft(place: string): Draft | null {
+  const draft = readDraft()
+  return draft?.place === place ? draft : null
+}
+
+function readDraft(): Draft | null {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null") as Draft | null
-    return draft?.place === place ? draft : null
+    return JSON.parse(sessionStorage.getItem(DRAFT) ?? "null")
   } catch {
     return null
   }
+}
+
+/** Whoever leaves for Bluesky comes back to the same address, but not to the same place in the history. */
+export function moveDraft(place: string): void {
+  const draft = readDraft()
+  if (draft) keepDraft({ ...draft, place })
 }
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

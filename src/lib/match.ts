@@ -1,5 +1,4 @@
-/** With fewer questions than this in common, nobody can say. */
-export const ENOUGH_TO_MATCH = 10
+import { ENOUGH } from "../../shared/people.ts"
 
 /**
  * How much two people agree, in percent. `both` is how many questions both have agreed or disagreed with, and
@@ -7,6 +6,6 @@ export const ENOUGH_TO_MATCH = 10
  * nobody is a perfect match after ten lucky ones. Null if they have too little in common to say anything.
  */
 export function match(both: number, same: number): number | null {
-  if (both < ENOUGH_TO_MATCH) return null
+  if (both < ENOUGH) return null
   return Math.round((100 * (same + 2)) / (both + 4))
 }

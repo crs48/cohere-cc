@@ -87,9 +87,9 @@ async function readQueue(sql: Sql): Promise<Queue> {
 async function settle(sql: Sql, id: string, verdict: Verdict): Promise<Settled> {
   return sql.begin(async (tx) => {
     // For a moment, nobody else changes a question or adds one with the same words, and its author
-    // cannot answer it while the answer is being moved. Reading goes on. Everybody takes these two
-    // in this order, so that nobody waits in a circle.
-    if (verdict.action === "merge") await tx`lock table votes in share row exclusive mode`
+    // cannot answer it while it is being published. Reading goes on. Everybody takes these two in this
+    // order, so that nobody waits in a circle.
+    if (verdict.action === "publish") await tx`lock table votes in share row exclusive mode`
     await tx`lock table questions in share row exclusive mode`
 
     const [question] = await tx<Omit<AskedRecord, "id">[]>`
@@ -110,12 +110,26 @@ async function publish(tx: Transaction, id: string, edited: { body: string; topi
   const problem = checkBody(body)
   if (problem) return { problem }
 
-  const [check] = await tx<{ topic: boolean; same: string | null }[]>`
+  const [check] = await tx<{ topic: boolean; same: string | null; author: string | null; isReworded: boolean }[]>`
     select exists (select from topics where id = ${edited.topicId} and not hidden) as topic,
-           (select id from questions where status = 'live' and fingerprint = fingerprint(${body})) as same`
+           (select id from questions where status = 'live' and fingerprint = fingerprint(${body})) as same,
+           author_id::text as author, fingerprint <> fingerprint(${body}) as "isReworded"
+    from questions where id = ${id}`
   if (!check!.topic) return { problem: "topic" }
   if (check!.same) return { problem: "duplicate", into: check!.same }
 
+  // From now on everybody can read next to a name what somebody has said about it. If that was about other
+  // words, they have not said it, and are asked again. So is an author who has passed: until now nobody else
+  // could answer, so the first total would give that away.
+  const { author, isReworded } = check!
+  await tx`
+    update votes set choice = null, answered_at = greatest(now(), answered_at + interval '1 millisecond')
+    where question_id = ${id} and (${isReworded} or choice = 0 and user_id = ${author}::bigint)`
+  // Their answer may also be on its way, from a phone that has been without a connection since.
+  if (isReworded && author)
+    await tx`
+      insert into votes (user_id, question_id, choice, answered_at)
+      values (${author}::bigint, ${id}, null, now()) on conflict do nothing`
   // To everybody else it is new only now, so it goes to the top of the new ones.
   await tx`
     update questions set status = 'live', body = ${body}, topic_id = ${edited.topicId}, created_at = now()
@@ -127,16 +141,8 @@ async function merge(tx: Transaction, id: string, into: string): Promise<Settled
   const [target] = await tx`select from questions where id = ${into} and status = 'live'`
   if (!target) return { problem: "into" }
 
-  // Its author may have answered the other one as well. Then that is the answer that counts, unless
-  // they have taken it back, and have answered this one since.
-  await tx`
-    insert into votes (user_id, question_id, choice, answered_at, day)
-    select user_id, ${into}, choice, answered_at, day from votes where question_id = ${id} and choice is not null
-    on conflict (user_id, question_id) do update
-      set choice = excluded.choice, answered_at = excluded.answered_at, day = excluded.day
-      where votes.choice is null and votes.answered_at < excluded.answered_at`
-  await tx`delete from votes where question_id = ${id}`
-  // This one may have been public before, with others joined to it. They go along as well.
+  // What its author has said about it stays with it, where nobody gets to see it. They have not said that
+  // about the other one. It may have been public before, with others joined to it, and those go along.
   await tx`update questions set merged_into = ${into} where merged_into = ${id}`
   await tx`update questions set status = 'hidden', merged_into = ${into} where id = ${id}`
   return { done: "merged", already: false }

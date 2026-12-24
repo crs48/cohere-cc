@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog"
-import { X } from "lucide-react"
+import { SquarePen, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react"
 import { Status } from "@/components/glyph"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,7 @@ import { type Look, useComing } from "@/lib/presence"
 import { usePullDown } from "@/lib/pull-down"
 import { Link } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
-import { type Asking, asking, lastHandle, type Obstacle, signIn, type Waiting } from "@/lib/signin"
+import { type Asking, asking, lastHandle, type Obstacle, signIn } from "@/lib/signin"
 import { cn } from "@/lib/utils"
 import { useQuestion } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
@@ -41,7 +41,7 @@ function Sheet({ asked }: { asked: Asking | null }) {
   // On its way out it still says the same.
   const last = useRef(asked)
   if (shown) last.current = asked
-  const { answer, to = answer && "answer" } = last.current ?? {}
+  const { answer, question } = last.current ?? {}
   const wide = isWide()
   const from = usePullDown({ sheet, veil, shown: shown && !wide, close })
   const way = wide ? {} : ({ coming: "glide", going: "swift", from } as const)
@@ -52,7 +52,7 @@ function Sheet({ asked }: { asked: Asking | null }) {
       <Dialog.Backdrop ref={veil} className="veil" />
       <Dialog.Popup ref={sheet} className="floating sheet">
         <Dialog.Title className="pr-10 text-lg leading-6 font-semibold tracking-[-0.018em] lg:text-base">
-          {`Sign in to ${to ?? "Cohere"}`}
+          {`Sign in to ${answer ? "answer" : question ? "ask" : "Cohere"}`}
         </Dialog.Title>
         <Dialog.Close
           render={<Button variant="ghost" size="icon-lg" aria-label="Close" />}
@@ -60,7 +60,7 @@ function Sheet({ asked }: { asked: Asking | null }) {
         >
           <X className="size-5 lg:size-4" strokeWidth={1.75} />
         </Dialog.Close>
-        <Entrance answer={answer} />
+        <Entrance asked={{ answer, question }} />
       </Dialog.Popup>
     </>
   )
@@ -75,7 +75,7 @@ const OBSTACLES: Record<Obstacle, string> = {
   limit: "That’s a lot of tries in a row. Wait a few minutes, then try again.",
 }
 
-function Entrance({ answer }: { answer: Waiting | undefined }) {
+function Entrance({ asked }: { asked: Asking }) {
   const known = useSignal(lastHandle)
   const [typing, setTyping] = useState(false)
   const [busy, setBusy] = useState<"main" | "other" | "create" | null>(null)
@@ -87,7 +87,7 @@ function Entrance({ answer }: { answer: Waiting | undefined }) {
     if (busy) return
     setBusy(which)
     setProblem(null)
-    const problem = await signIn({ ...how, answer })
+    const problem = await signIn({ ...how, ...asked })
     setBusy(null)
     setProblem(problem)
     // That is where they have to go now anyway.
@@ -103,9 +103,11 @@ function Entrance({ answer }: { answer: Waiting | undefined }) {
   return (
     <>
       <p className="mt-1.5 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
-        You’ll see how you compare with everyone, with the people you follow on Bluesky, and with your followers.
+        {asked.question
+          ? "Everybody can see who asks a question. Yours goes out as soon as you’re back."
+          : "You’ll see how you compare with everyone, with the people you follow on Bluesky, and with your followers."}
       </p>
-      {answer && <Held {...answer} />}
+      <Held {...asked} />
       {typing ? (
         <form onSubmit={submit} noValidate className="mt-4">
           <label htmlFor={id} className="mb-1.5 block text-sm font-medium lg:text-[0.8125rem]">
@@ -158,8 +160,8 @@ function Entrance({ answer }: { answer: Waiting | undefined }) {
       )}
       {/* Whoever changes what this says has to change AGREED as well. */}
       <p className="mt-4 text-xs leading-4.5 text-pretty text-muted-foreground">
-        Your answers are public, with your name on them. If you pass, it is only counted. By signing in you agree to
-        that, and that you are 18 or older.{" "}
+        Your answers and questions are public, with your name on them. If you pass, it is only counted. By signing in
+        you agree to that, and that you are 18 or older.{" "}
         <Link to="/privacy" onClick={close} className="font-medium text-foreground underline underline-offset-2">
           Privacy
         </Link>
@@ -168,17 +170,26 @@ function Entrance({ answer }: { answer: Waiting | undefined }) {
   )
 }
 
-/** What they have tapped. It is not lost, and that is worth saying. */
-function Held({ id, choice }: Waiting) {
-  const question = useQuestion(id)
-  if (!question) return null
+/** What they have tapped or written. It is not lost, and that is worth saying. */
+function Held({ answer, question }: Asking) {
+  const answered = useQuestion(answer?.id ?? "")
+  const { body } = question ?? answered ?? {}
+  if (!body) return null
   return (
     <div className="mt-4 flex gap-2.5 rounded-xl bg-lens px-3.5 py-3 [--icon:1.125rem] lg:[--icon:1rem]">
-      <Status choice={choice} />
+      {answer ? (
+        <Status choice={answer.choice} />
+      ) : (
+        <SquarePen
+          className="mt-0.5 size-4.5 shrink-0 text-muted-foreground lg:size-4"
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      )}
       <p className="min-w-0 text-[0.9375rem] leading-5.5 font-medium text-pretty wrap-anywhere lg:text-sm lg:leading-5">
-        <span>{question.body}</span>
+        <span>{body}</span>
         <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted-foreground lg:text-xs lg:leading-5">
-          {SAID[choice]}
+          {answer ? SAID[answer.choice] : "Your question"}
         </span>
       </p>
     </div>

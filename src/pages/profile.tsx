@@ -9,13 +9,13 @@ import { SignedOut } from "@/components/signed-out"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useStart } from "@/lib/answering"
 import { CompanionContext } from "@/lib/companion"
-import { ENOUGH_TO_MATCH, match } from "@/lib/match"
+import { match } from "@/lib/match"
 import { formatCount, plural } from "@/lib/numbers"
 import { firstNameOf, nameOf, relationOf } from "@/lib/people"
 import { Link, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { store, useMe, useProfile, useSubject } from "@/sync/client"
-import type { Profile as Known } from "../../shared/people.ts"
+import { ENOUGH, type Profile as Known } from "../../shared/people.ts"
 import type { Person } from "../../shared/protocol.ts"
 
 /** Somebody, and what they think: how much you agree, where you do not, and what is still to be found out. */
@@ -126,7 +126,7 @@ function Somebody({ profile }: { profile: Known }) {
 
 function Match({ both, same, name, answered }: { both: number; same: number; name: string; answered: number }) {
   const value = match(both, same)
-  const missing = ENOUGH_TO_MATCH - both
+  const missing = ENOUGH - both
   if (answered === 0) return <Words>{`${name} hasn’t agreed or disagreed with anything yet.`}</Words>
   if (value === null) {
     const has = both === 0 ? "You have nothing in common yet" : `You have ${plural(both, "question")} in common so far`

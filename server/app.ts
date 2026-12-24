@@ -11,15 +11,15 @@ import type { CircleResponse, PeopleResponse, Profile } from "../shared/people.t
 import { type Me, PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
 import { countBefore, forgetBefore } from "./before.ts"
 import type { Bluesky } from "./bluesky.ts"
-import { readCircle, readPeople } from "./circle.ts"
+import { createPeople, readCircle } from "./circle.ts"
 import type { Sql } from "./db.ts"
 import { forget } from "./forget.ts"
 import type { Live } from "./live.ts"
 import { createPages, type Reader } from "./pages.ts"
-import { createBlocks, readProfile } from "./profiles.ts"
+import { createBlocks, isDid, readProfile } from "./profiles.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
-import { network, rateLimit } from "./ratelimit.ts"
-import type { Refresher } from "./refresh.ts"
+import { network, oneByOne, rateLimit } from "./ratelimit.ts"
+import { part, type Refresher } from "./refresh.ts"
 import { createReview } from "./review.ts"
 import { createSessions, signedOut } from "./sessions.ts"
 import { ABOUT_US, createSignIn, WAY_BACK } from "./signin.ts"
@@ -70,6 +70,8 @@ export function createApp(options: AppOptions) {
   const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
   // For each person, not for each address. Enough to look at everybody you know, but not at everybody there is.
   const profiles = rateLimit({ burst: 100, perSecond: 12 / 3600 })
+  // Somebody with thousands of people around them keeps the database busy for a while. Their tabs wait for each other.
+  const inTurn = oneByOne(10)
 
   const caller = (c: Context): string => {
     const forwarded = behindProxy ? c.req.header("x-real-ip") : undefined
@@ -87,6 +89,7 @@ export function createApp(options: AppOptions) {
   const allowNew = (c: Context) => newPeople.take(caller(c))
   const signIn = createSignIn({ sql, bluesky, refresher, sessions, origin, isSecure, allowNew })
   const isBlocked = createBlocks(bluesky)
+  const readPeople = createPeople(sql)
 
   app.use(
     secureHeaders({
@@ -202,11 +205,12 @@ export function createApp(options: AppOptions) {
     "/circle",
     forMe(async (c, me) => {
       const since = toCursor(c.req.query("since"))
-      // Somebody opens the app. If a new list is on its way, they have to ask for everything once more.
-      const refreshing = since === 0 && (await refresher.refreshIfOld(me))
-      const circle = await readCircle(sql, me, { epoch: c.req.query("epoch") ?? null, since })
+      const refreshing = await refresher.refreshIfOld(me)
+      const circle = await inTurn(me.id, () => readCircle(sql, me, { epoch: c.req.query("epoch") ?? null, since }))
+      if (!circle) return slowDown(c, 2)
       if (circle.reset) work.charge(caller(c), EVERYTHING - 1)
-      const cursor = refreshing || !circle.ready ? 0 : circle.cursor
+      // Somebody opens the app. If a new list is on its way, they have to ask for everything once more.
+      const cursor = (since === 0 && refreshing) || !circle.ready ? 0 : circle.cursor
       return c.json({ ...circle, cursor } satisfies CircleResponse)
     }),
   )
@@ -214,7 +218,9 @@ export function createApp(options: AppOptions) {
     "/people",
     forMe(async (c, me) => {
       work.charge(caller(c), EVERYTHING - 1)
-      return c.json((await readPeople(sql, me)) satisfies PeopleResponse)
+      await refresher.refreshIfOld(me)
+      const people = await inTurn(me.id, () => readPeople(me))
+      return people ? c.json(people satisfies PeopleResponse) : slowDown(c, 2)
     }),
   )
   api.get(
@@ -223,14 +229,22 @@ export function createApp(options: AppOptions) {
       const did = c.req.param("did") ?? ""
       const mine = did === me.did
       if (!mine && !profiles.take(me.did)) return slowDown(c, 300)
-      const profile = await readProfile(sql, me, did)
-      // Whoever is blocked hears the same as if the other one were not here.
-      const blocked = profile && !mine && (await isBlocked(me.did, did).catch(() => "unknown"))
+      const missing = () => c.json({ error: "not found" }, 404)
+      if (!isDid(did)) return missing()
+      // Whoever is blocked hears the same as if the other one were not here, and after the same time. So Bluesky
+      // is asked in any case.
+      const [profile, blocked] = await Promise.all([
+        readProfile(sql, me, did),
+        mine ? false : isBlocked(me.did, did).catch(() => "unknown"),
+      ])
       if (blocked === "unknown") {
-        profiles.charge(me.did, -1)
+        // Not all of it, or somebody could have us ask Bluesky as fast as they like.
+        profiles.charge(me.did, -0.9)
         return c.json({ error: "unavailable" }, 503)
       }
-      return profile && !blocked ? c.json(profile satisfies Profile) : c.json({ error: "not found" }, 404)
+      // If this fails, the next refresh of their lists does the same.
+      if (blocked) void part(sql, me.did, [did]).catch(() => {})
+      return profile && !blocked ? c.json(profile satisfies Profile) : missing()
     }),
   )
 

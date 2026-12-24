@@ -54,12 +54,15 @@ test("a question waits until an owner has read it, and may get better words", as
   await expect(message(owner, "It’s live.")).toBeVisible()
   await expect(card(owner, text)).toHaveCount(0)
 
-  await expect(message(page, "Your question is live now. We changed the words a little.")).toBeVisible()
+  await expect(message(page, "We changed the words a little. What do you say to it now?")).toBeVisible()
   await expect(title(page)).toHaveText(better)
   await expect(page.getByRole("button", { name: "Share this question" })).toBeVisible()
-  await expect(button(mine, "Agree")).toHaveAttribute("aria-pressed", "true")
   await expect(title(other)).toHaveText(better)
   await expect(other.getByRole("article")).toContainText("Hot takes")
+  // That was about the words from before, and nobody gets to see it next to these.
+  await expect(button(mine, "Agree")).toHaveAttribute("aria-pressed", "false")
+  await expect(other.getByRole("article")).not.toContainText("answer")
+  await button(mine, "Agree").click()
   await expect(other.getByRole("article")).toContainText("1 answer")
 
   await message(owner, "It’s live.").getByRole("button", { name: "See it" }).click()
@@ -87,9 +90,11 @@ test("a question like one that is there already is joined with it", async ({ pag
   await expect(card(owner, text)).toHaveCount(0)
 
   await expect(page).toHaveURL(new RegExp(`/q/${there}$`))
-  await expect(message(page, "so we joined the two. Your answer counts there.")).toBeVisible()
+  await expect(message(page, "so we joined the two. What do you say to that one?")).toBeVisible()
   await expect(title(page)).toHaveText("Strict AI rules hold a country back.")
-  await expect(button(page.getByRole("article"), "Agree")).toHaveAttribute("aria-pressed", "true")
+  await expect(button(page.getByRole("article"), "Agree")).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(there)).toEqual(before)
+  await button(page.getByRole("article"), "Agree").click()
   await expect.poll(() => tally(there)).toEqual([before[0]! + 1, before[1], before[2]])
 })
 

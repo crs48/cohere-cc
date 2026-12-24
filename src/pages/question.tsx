@@ -2,7 +2,7 @@ import { Share } from "lucide-react"
 import { type ReactNode, useMemo, useRef } from "react"
 import { Answers } from "@/components/answers"
 import { AroundYou } from "@/components/around"
-import { Avatar } from "@/components/avatar"
+import { AskedBy } from "@/components/asked-by"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
@@ -13,14 +13,12 @@ import { TopicPath } from "@/components/where"
 import { takeBack, useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
 import { titleOf } from "@/lib/parts"
-import { nameOf, pageOf } from "@/lib/people"
 import { type Look, usePresence } from "@/lib/presence"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
-import type { Person } from "../../shared/protocol.ts"
 
 /** One question on a page of its own, for sharing. */
 export function QuestionPage({ id }: { id: string }) {
@@ -83,7 +81,7 @@ export function QuestionPage({ id }: { id: string }) {
             </h1>
             <Answers id={id} open exact={!waiting} />
             {!waiting && <AroundYou id={id} />}
-            {question.by && <AskedBy person={question.by} />}
+            {question.by && <AskedBy person={question.by} className="mt-6" />}
             {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
             <TakeBack id={id} shown={answered} />
           </div>
@@ -95,17 +93,6 @@ export function QuestionPage({ id }: { id: string }) {
   )
 }
 
-const AskedBy = ({ person }: { person: Person }) => (
-  <p data-rise className="mt-6 text-[0.8125rem] text-muted-foreground">
-    <Link
-      to={pageOf(person.did)}
-      className="-mx-1.5 inline-flex max-w-full items-center gap-2 rounded-md px-1.5 py-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring-soft"
-    >
-      <Avatar person={person} className="size-5 text-[0.5625rem]" />
-      <span className="truncate">{`Asked by ${nameOf(person)}`}</span>
-    </Link>
-  </p>
-)
 const GONE: Look = { opacity: (out) => 1 - out }
 
 const Invitation = ({ shown }: { shown: boolean }) => (

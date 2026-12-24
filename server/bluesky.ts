@@ -11,6 +11,7 @@ const AT_ONCE = 4
 const MOST_FOLLOWS = 10_000
 /** The most people that Bluesky says something about in one reply. */
 export const PROFILES_AT_ONCE = 25
+const RELATIONS_AT_ONCE = 30
 
 /** Bluesky's own moderators. Anybody can put a label on anybody, but only theirs count here. */
 const MODERATORS = "did:plc:ar7c4by46qjdydhdevvrndac"
@@ -141,20 +142,19 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
       return [...people].slice(0, MOST_FOLLOWS)
     },
 
-    /** Whether one of the two blocks the other, themselves or with a list. */
-    async blocks(did: string, other: string): Promise<boolean> {
-      type Relation = Partial<Record<"blocking" | "blockedBy" | "blockingByList" | "blockedByList", string>>
-      const { relationships } = await ask<{ relationships: Relation[] }>(
-        "graph.getRelationships",
-        [
-          ["actor", did],
-          ["others", other],
-        ],
-        { tries: 1, signal: AbortSignal.timeout(5_000) },
-      )
-      return relationships.some((each) =>
-        Boolean(each.blocking || each.blockedBy || each.blockingByList || each.blockedByList),
-      )
+    /** Those of the others whom somebody blocks, or who block them, themselves or with a list. */
+    async blocks(did: string, others: string[], asking?: Asking): Promise<string[]> {
+      type Block = "blocking" | "blockedBy" | "blockingByList" | "blockedByList"
+      type Relation = { did: string } & Partial<Record<Block, string>>
+      const blocked: string[] = []
+      for (let i = 0; i < others.length; i += RELATIONS_AT_ONCE) {
+        const some = others.slice(i, i + RELATIONS_AT_ONCE).map((other): [string, string] => ["others", other])
+        const params: [string, string][] = [["actor", did], ...some]
+        const { relationships } = await ask<{ relationships: Relation[] }>("graph.getRelationships", params, asking)
+        for (const each of relationships)
+          if (each.blocking || each.blockedBy || each.blockingByList || each.blockedByList) blocked.push(each.did)
+      }
+      return blocked
     },
   }
 }

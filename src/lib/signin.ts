@@ -2,6 +2,7 @@ import {
   type Choice,
   PROTOCOL,
   PROTOCOL_HEADER,
+  type Question,
   type SignInProblem,
   type SignInReply,
   type SignInRequest,
@@ -29,21 +30,18 @@ export interface Waiting {
   choice: Choice
 }
 
-/** What somebody wanted to do when it turned out that they have to sign in first. */
+/** What somebody wanted to do when it turned out that they have to sign in first. It is done once they are back. */
 export interface Asking {
-  answer?: Waiting
-  to?: "ask"
+  answer?: Waiting | undefined
+  question?: Question | undefined
 }
 /** Whether somebody is being asked to sign in right now. */
 export const asking = new Signal<Asking | null>(null)
 
-interface Leaving extends Pick<SignInRequest, "handle" | "create"> {
-  /** It counts once they are back. */
-  answer?: Waiting | undefined
-}
+interface Leaving extends Pick<SignInRequest, "handle" | "create">, Asking {}
 
 /** Leaves for Bluesky, which sends them back to this very page. If they cannot leave, this says why. */
-export async function signIn({ handle, create, answer }: Leaving = {}): Promise<Obstacle | null> {
+export async function signIn({ handle, create, ...asked }: Leaving = {}): Promise<Obstacle | null> {
   const back = location.pathname + location.search
   try {
     const response = await post("/api/signin", { handle, create, back, agreed: AGREED } satisfies SignInRequest)
@@ -51,9 +49,9 @@ export async function signIn({ handle, create, answer }: Leaving = {}): Promise<
     if (!response.ok) return response.status === 429 ? "limit" : "offline"
     const reply = (await response.json()) as SignInReply
     if ("problem" in reply) return reply.problem
-    // Not any sooner, and also without an answer, because then whatever is left there goes. Otherwise somebody
-    // could give up, and what they had tapped would get the name of whoever signs in next.
-    keepForLater(answer ?? null)
+    // Not any sooner, and also if there is nothing to keep, because then whatever is left there goes. Otherwise
+    // somebody could give up, and what they had tapped would get the name of whoever signs in next.
+    keepForLater(asked)
     location.assign(reply.url)
   } catch {
     return "offline"
@@ -63,12 +61,27 @@ export async function signIn({ handle, create, answer }: Leaving = {}): Promise<
   return null
 }
 
-/** What is saved in this browser stays, for when the same person comes back. Throws if the server cannot be reached. */
-export async function signOut(engine: Engine): Promise<void> {
+/** So many answers and questions have not been sent yet, and would wait here until whoever gave them is back. */
+export class Unsent extends Error {
+  readonly count: number
+  constructor(count: number) {
+    super(`${count} have not been sent`)
+    this.count = count
+  }
+}
+
+/**
+ * What is saved in this browser stays, for when the same person comes back. Throws if the server cannot be
+ * reached, and also (see Unsent) if something could not be sent, unless they want to leave anyway.
+ */
+export async function signOut(engine: Engine, { anyway = false } = {}): Promise<void> {
   // What they have just said still goes out in their name.
   await engine.flush()
+  const { pending } = engine.store
+  if (pending > 0 && !anyway) throw new Unsent(pending)
   const response = await post("/api/signout")
   if (!response.ok) throw new Error(`The server answered ${response.status}`)
+  engine.leave()
   location.assign("/")
 }
 
@@ -86,33 +99,48 @@ export const signInProblem = new Signal<SignInProblem | null>(null)
 
 /** Takes that out of an address, and returns the rest of it. It is null if there was nothing to take out. */
 export function readProblem(address: string): string | null {
-  const [path, query] = address.split("?")
+  const [start, query] = address.split("?")
+  // An address that begins with two slashes leads to another site, and the browser would refuse to go there.
+  const path = start!.replace(/^\/+/, "/")
   const params = new URLSearchParams(query)
   const problem = params.get("signin")
   if (problem === null) return null
   if (PROBLEMS.includes(problem)) signInProblem.set(problem as SignInProblem)
   params.delete("signin")
   const rest = String(params)
-  return rest ? `${path}?${rest}` : path!
+  return rest ? `${path}?${rest}` : path
 }
 
 const AWAY = "cohere:away"
 
-/** Makes a note that this tab is off to Bluesky, and holds on to an answer until it is back. There is only ever one. */
-export function keepForLater(answer: Waiting | null): void {
+/** Makes a note of what somebody wanted to do when this tab went off to Bluesky. There is only ever one. */
+export function keepForLater(asked: Asking): void {
   try {
-    sessionStorage.setItem(AWAY, JSON.stringify({ answer, at: Date.now() }))
+    sessionStorage.setItem(AWAY, JSON.stringify({ ...asked, at: Date.now() }))
   } catch {
-    // Then they have to tap it once more.
+    // Then they have to do it once more.
   }
 }
 
-/** What this tab was away with, or null if it was not. Only once: whoever comes later is not the one who left. */
-export function comeBack(): { answer: Waiting | null } | null {
+/**
+ * What this tab was away for, but only once, and only if `who` has just signed in with it. The address says so.
+ * Somebody can also come back without having done that, and find that another one has signed in meanwhile, on
+ * another tab. That one has said nothing. It is null unless they have just signed in.
+ */
+export function comeBack(who: string | null): Asking | null {
+  const arrived = new URLSearchParams(location.search).get("signin")
+  const kept = takeKept()
+  if (!who || who.split("#")[1] !== arrived) return null
+  if (!kept || Date.now() - kept.at >= HOUR) return {}
+  const { at: _, ...asked } = kept
+  return asked
+}
+
+function takeKept(): (Asking & { at: number }) | null {
   try {
-    const kept = JSON.parse(sessionStorage.getItem(AWAY) ?? "null") as { answer: Waiting | null; at: number } | null
+    const kept = JSON.parse(sessionStorage.getItem(AWAY) ?? "null")
     sessionStorage.removeItem(AWAY)
-    return kept && Date.now() - kept.at < HOUR ? { answer: kept.answer } : null
+    return kept
   } catch {
     return null
   }

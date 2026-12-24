@@ -5,6 +5,7 @@ import type { SyncResponse } from "../shared/protocol.ts"
 import { App } from "./app.tsx"
 import { Recover } from "./components/recover.tsx"
 import { inPlace, landLater } from "./lib/answering.ts"
+import { moveDraft } from "./lib/asking.ts"
 import { follow } from "./lib/follow.ts"
 import { listenToKeys } from "./lib/keys.ts"
 import { notify } from "./lib/notice.ts"
@@ -38,15 +39,20 @@ keepCopy()
 
 /** Somebody may have just been to Bluesky to sign in. */
 function welcomeBack(): void {
+  // The address says who has just signed in, so this has to come first.
+  const back = comeBack(store.who)
   const address = readProblem(location.pathname + location.search)
-  if (address) navigate(address, { replace: true })
-  const back = comeBack()
+  if (address) moveDraft(navigate(address, { replace: true }))
   const problem = signInProblem.get()
   if (problem === "cancelled") notify("You’re not signed in.")
   else if (problem) notify(PROBLEMS[problem], { label: "Try again", run: () => asking.set({}) })
   // If they are not signed in after all, what they had tapped is gone.
-  if (!back || !store.who) return
+  if (!back) return
   if (back.answer) landLater(back.answer)
+  if (back.question) {
+    engine.ask(back.question)
+    navigate(`/q/${back.question.id}`, { replace: true })
+  }
   void greet()
 }
 

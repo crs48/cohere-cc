@@ -29,10 +29,7 @@ export function Privacy() {
             <li>The questions you ask, once they have been approved, with your name on them.</li>
           </Part>
           <Part title="What they can’t see">
-            <li>
-              What you’ve passed on. It is only counted. For somebody who knows just one person here, though, the
-              numbers can give that away.
-            </li>
+            <li>What you’ve passed on. It only counts in the total of a question, without your name.</li>
             <li>When you answered, and what you’ve looked at.</li>
             <li>
               Anything of yours, if one of you has blocked the other on Bluesky. Then neither can open the other’s page.

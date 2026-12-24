@@ -161,6 +161,19 @@ describe("whom somebody follows", () => {
   })
 })
 
+test("of very many followers only some are looked at, but not always the same", async () => {
+  const ann = await somebody()
+  const followers = dids(310)
+  await server.sql`insert into users (did) select unnest(${followers}::text[])`
+  await server.sql`insert into follows (follower, subject) select id, ${ann.did} from users where did <> ${ann.did}`
+  // Whichever way they are counted, one of these comes last.
+  for (const did of [followers[0]!, followers.at(-1)!])
+    fake.people.push({ did, handle: handleOf(did), blocks: [ann.did] })
+  for (let i = 0; i < 8; i++) await server.refresher.refresh(ann)
+  assert.equal((await server.sql`select from follows`).length, 308, "both are out of her sight")
+  assert.ok(fake.log.filter((line) => line.startsWith("getRelationships")).length <= 8 * 10)
+})
+
 test("Bluesky never gets more than four requests at a time, and nobody waits in the queue for ever", async () => {
   const people = await Promise.all(Array.from({ length: 9 }, () => somebody({ follows: dids(250) })))
   let [now, most] = [0, 0]

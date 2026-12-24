@@ -4,13 +4,12 @@ import { useCompanion } from "@/lib/companion"
 import { isWide } from "@/lib/cursor"
 import { play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
-import { SIDES } from "@/lib/reveal"
 import { store, useCircle, useCircleSize, useView } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
 import type { Tally } from "../sync/circle.ts"
 
-const sameAs = (choice: Choice, { agree, pass, disagree }: Tally): number =>
-  choice === 1 ? agree : choice === 0 ? pass : disagree
+/** Those of them who said the same as you. Whoever has passed has taken no side, so then it is how many agree. */
+const sameAs = (choice: Choice, { agree, disagree }: Tally): number => (choice === -1 ? disagree : agree)
 
 /** Whether there is anything to say about the people around you. A question is higher with a line about them. */
 export function useHasAround(id: string): boolean {
@@ -53,12 +52,12 @@ export function WithYou({ id }: { id: string }) {
   }
   return (
     <p ref={line} data-result className="with">
-      <span>With you:</span>
-      {around.map(({ tally: { agree, pass, disagree }, who, text }) => (
+      <span>{choice === 0 ? "Agree:" : "With you:"}</span>
+      {around.map(({ tally: { agree, disagree }, who, text }) => (
         <span
           key={who}
           className="with-part"
-          data-tip={`${formatCount(agree)} agree, ${formatCount(pass)} passed, ${formatCount(disagree)} disagree`}
+          data-tip={`${formatCount(agree)} agree, ${formatCount(disagree)} disagree`}
         >
           {text}
         </span>
@@ -138,7 +137,7 @@ function Sum({ title, tally, choice }: { title: string; tally: Tally | null; cho
     <div>
       <div className="flex items-baseline justify-between gap-3 text-[0.8125rem] lg:text-xs">
         <h2 className="text-sm font-medium lg:text-[0.8125rem]">{title}</h2>
-        {tally && (
+        {tally && choice !== 0 && (
           <span className="text-muted-foreground tabular-nums">
             {`${formatCount(sameAs(choice, tally))} of ${formatCount(tally.total)} with you`}
           </span>
@@ -147,13 +146,12 @@ function Sum({ title, tally, choice }: { title: string; tally: Tally | null; cho
       {tally ? (
         <>
           <span ref={bar} className="sum" aria-hidden>
-            {SIDES.map((side) =>
+            {(["agree", "disagree"] as const).map((side) =>
               tally[side] > 0 ? <span key={side} data-side={side} style={{ flexGrow: tally[side] }} /> : null,
             )}
           </span>
           <p className="flex gap-4 text-[0.8125rem] text-muted-foreground tabular-nums lg:text-xs">
             <span>{`${formatCount(tally.agree)} agree`}</span>
-            <span>{`${formatCount(tally.pass)} pass`}</span>
             <span>{`${formatCount(tally.disagree)} disagree`}</span>
           </p>
         </>

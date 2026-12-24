@@ -331,10 +331,10 @@ describe("in one browser", () => {
     alice.engine.answer(one, 1)
     await alice.engine.flush()
 
-    // Bob signs in on another tab, and Alice's page is still open.
+    // Bob signs in on another tab, and Alice's page is still open, with something that it has yet to send.
+    alice.engine.answer(two, 1)
     const bob = signIn(server.sql)
     alice.use(bob)
-    alice.engine.answer(two, 1)
     await alice.engine.flush()
     assert.equal(alice.store.pending, 1, "it has not gone anywhere")
     assert.equal(alice.misplaced, 1, "and her page makes room for his")
@@ -372,12 +372,16 @@ describe("in one browser", () => {
     assert.deepEqual(ann.store.connection, { online: true, caughtUp: true, signedOut: true })
     assert.equal(String(ann.cookies), "", "the next page is nobody's")
     ann.state.requests = 0
-    ann.engine.answer(id, -1)
-    ann.engine.answer(id, 1)
+    // There is no telling who says this. If it was her, she has to sign in first.
+    assert.equal(ann.engine.answer(id, -1), false)
+    assert.equal(ann.engine.takeBack(id), false)
+    assert.equal(ann.engine.ask(newQuestion("Can somebody who is signed out ask this?")), false)
     ann.engine.sync()
     ann.engine.farewell()
     await new Promise((done) => setTimeout(done, 30))
     assert.equal(ann.state.requests, 0, "it asks nothing more, but the answers are kept")
+    assert.deepEqual([ann.store.view(id).choice, ann.store.pending], [1, 1])
+    assert.equal(ann.misplaced, 0, "it is still the page to sign in again from")
     ann.close()
 
     const visitor = await ann.visit()
@@ -386,6 +390,47 @@ describe("in one browser", () => {
     const later = await ann.visit()
     await later.engine.flush()
     assert.deepEqual(tally(later.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("a window that was left open takes nothing from whoever comes after her", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "window")) as [string, string]
+    const ann = browser(server.app)
+    ann.engine.answer(one, 1)
+    await ann.engine.flush()
+    const window = await ann.visit()
+    const bob = signIn(server.sql)
+    for (const [who, next] of [
+      ["nobody", () => ann.cookies.clear()],
+      ["Bob", () => ann.use(bob)],
+    ] as const) {
+      next()
+      const before = window.misplaced
+      assert.equal(window.engine.answer(two, -1), false, who)
+      assert.equal(window.engine.answer(one, -1), false, who)
+      assert.equal(window.engine.takeBack(one), false, who)
+      assert.equal(window.engine.ask(newQuestion(`Who asks this in the end, if not ${who}?`)), false, who)
+      await assert.rejects(window.engine.takeOver([[two, 1, 1]]), /not theirs/, who)
+      assert.equal(window.misplaced, before + 5, "each time, it makes room for a page of theirs")
+      assert.deepEqual([window.store.pending, window.store.votes.size], [0, 1], who)
+    }
+    ann.close()
+    window.close()
+
+    ann.use(signIn(server.sql, ann.account))
+    const hers = await ann.visit()
+    await hers.engine.flush()
+    assert.deepEqual([hers.store.votes.size, await answersBy(ann.account.did)], [1, [1]])
+    assert.deepEqual(await answersBy(bob.did), [])
+  })
+
+  test("a page of nobody's makes room as well, once somebody has signed in on another tab", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "visitor")) as [string]
+    const ann = browser(server.app)
+    ann.cookies.clear()
+    const visitor = await ann.visit()
+    assert.deepEqual([visitor.engine.answer(id, 1), visitor.misplaced], [false, 0])
+    ann.use(ann.account)
+    assert.deepEqual([visitor.engine.answer(id, 1), visitor.misplaced], [false, 1])
   })
 
   test("a page that is signed out lets go of everything if another one deletes it", async () => {

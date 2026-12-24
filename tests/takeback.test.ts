@@ -6,8 +6,6 @@ import {
   addQuestions,
   countMismatches,
   newEpoch,
-  newQuestion,
-  owner,
   person,
   signIn,
   startServer,
@@ -274,24 +272,4 @@ test("it is taken back once more if the database was restored from before that",
     const all = await person(server.app, signIn(server.sql, phone.account)).sync()
     assert.equal(voteOn(all, each)?.[1], null)
   }
-})
-
-test("joining a question with another brings no answer back that was taken back", async () => {
-  const app = server.another({ reviewQuestions: true })
-  const ids = (await addQuestions(server.sql, 4, "joined")) as [string, string, string, string]
-  /** What she says on hers and on the public one, and when. Then the two become one. */
-  const join = async (into: string, hers: [1 | -1 | null, number], theirs?: [1 | -1 | null, number]) => {
-    const ann = person(app)
-    const question = newQuestion(`Is this the same as ${into}?`)
-    const now = Date.now()
-    await ann.push([[question.id, hers[0], now + hers[1]]], [question])
-    if (theirs) await ann.push([[into, theirs[0], now + theirs[1]]])
-    await owner(app, KEY).settle(question.id, { action: "merge", into })
-    return statsOf(await person(app, null).sync(), into)
-  }
-  assert.deepEqual(await join(ids[0], [null, 0]), [0, 0, 0])
-  assert.deepEqual(await join(ids[1], [1, 0], [-1, 1]), [0, 0, 1], "she has answered the other one herself")
-  assert.deepEqual(await join(ids[2], [1, 0], [null, 1]), [0, 0, 0], "and here she took that back in the end")
-  assert.deepEqual(await join(ids[3], [1, 1], [null, 0]), [1, 0, 0], "but here she has answered hers since")
-  about(await scoreOf(ids[3]), 0)
 })

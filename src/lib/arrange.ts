@@ -51,8 +51,13 @@ export function arrange(store: Store, { topicId, from, sort, show, search, seed,
   const rank: Record<Sort, (question: Question) => number> = {
     popular: ({ id }) => store.view(id).total,
     // Not how many answers it gets these days, or it would be the popular ones again, but how many
-    // of all its answers are from these days. A handful is not enough to come first.
-    trending: ({ id }) => (store.stats.get(id)?.[4] ?? Number.NEGATIVE_INFINITY) - Math.log2(store.view(id).total + 20),
+    // of all its answers are from these days. A handful is not enough to come first, and does not even have
+    // a score. The most popular of those come first, but only after everything that has one.
+    trending: ({ id }) => {
+      const heat = store.stats.get(id)?.[4]
+      const { total } = store.view(id)
+      return heat == null ? total - 1e9 : heat - Math.log2(total + 20)
+    },
     new: ({ createdAt }) => createdAt,
     shuffle: () => 0,
   }

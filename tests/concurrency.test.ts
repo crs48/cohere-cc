@@ -1,7 +1,16 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import type { Choice } from "../shared/protocol.ts"
-import { addQuestions, countMismatches, person, startServer, type TestServer } from "./helpers.ts"
+import {
+  addQuestions,
+  countMismatches,
+  heldUp,
+  person,
+  signIn,
+  startServer,
+  type TestServer,
+  until,
+} from "./helpers.ts"
 
 let server: TestServer
 before(async () => {
@@ -98,6 +107,28 @@ test("when somebody deletes everything, nothing that was still on its way is lef
   assert.equal(left!.votes, 0)
   assert.equal(await countMismatches(server.sql), 0)
   assert.ok(!errors.some((each) => String(each).includes("deadlock")), String(errors[0]))
+})
+
+test("somebody can delete everything while another device of theirs is changing old answers", async () => {
+  const [one, two] = (await addQuestions(server.sql, 2, "both")) as [string, string]
+  const ann = person(server.app)
+  await ann.push({ [one]: 1, [two]: 1 })
+  const phone = person(server.app, signIn(server.sql, ann.account!))
+  await phone.sync()
+  const { sent, deleted } = await server.sql.begin(async (tx) => {
+    // This is as far as the phone gets for now: it has changed the first, and not yet the second.
+    await tx`select from votes where question_id = ${two} for update`
+    const sent = phone.push({ [one]: -1, [two]: -1 })
+    await until(async () => (await heldUp(server.sql)) === 1, "the phone is half way")
+    const deleted = ann.forget()
+    await until(async () => (await heldUp(server.sql)) === 2, "everything is about to be deleted")
+    return { sent, deleted }
+  })
+  const [first, last] = await Promise.allSettled([sent, deleted])
+  assert.equal(first.status, "fulfilled", String((first as PromiseRejectedResult).reason))
+  assert.equal(last.status === "fulfilled" && last.value.status, 200)
+  assert.equal((await server.sql`select from votes where question_id in (${one}, ${two})`).length, 0)
+  assert.equal(await countMismatches(server.sql), 0)
 })
 
 test("the tallies and your own answers in a reply are from the same instant", async () => {

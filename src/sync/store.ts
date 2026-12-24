@@ -348,31 +348,12 @@ export class Store {
     const changes = response.reset ? this.#replace(response) : this.#merge(response, changed)
     const { asked, removedAsked, rejected, accepted } = this.#settle(response, changed)
 
-    // When a question of yours is joined with another one, the server takes your answer along. If
-    // you have changed your mind just now, it does not know that yet, and has to hear it from here.
-    const late = new Map<string, Vote>()
-    for (const { mine, now } of accepted) {
-      const vote = this.votes.get(mine.id)
-      if (!vote || mine.id === now.id) continue
-      this.votes.delete(mine.id)
-      removedVotes.push(mine.id)
-      changed.add(mine.id)
-      // As on the server: what you have said about the other one stays, unless you had taken that back by then.
-      const other = this.votes.get(now.id)
-      if (vote.dirty && (!other || (other.choice === null && other.at < vote.at))) late.set(now.id, vote)
-    }
-
     // Your answers, as the server has them. They are from the same instant as the tallies above.
     const theirs = new Set(response.votes.map((row) => row[0]))
     const sentAt = new Map(sent.map((vote) => [vote.questionId, vote.at]))
     for (const row of response.votes) {
       const [id] = row
       votes.set(id, reconcile(this.votes.get(id), row, sentAt.get(id), response.reset))
-    }
-    for (const [id, { choice, at }] of late) {
-      const theirs = votes.get(id) ?? (response.reset ? undefined : this.votes.get(id))
-      if (theirs && (theirs.at >= at || theirs.choice === choice)) continue
-      votes.set(id, { questionId: id, choice, at, counted: theirs?.counted ?? null, dirty: true })
     }
     for (const [id, at] of sentAt) {
       if (theirs.has(id)) continue
@@ -436,24 +417,23 @@ export class Store {
    * A message from the live stream. `complete` is false if some of it could not be used,
    * or if it does not follow on from what we have, in which case it is time to sync.
    */
-  applyLive(message: LiveMessage): { patch: Patch | null; complete: boolean; accepted: Accepted[] } {
-    if (message.epoch !== this.meta.epoch || message.from > this.meta.cursor)
-      return { patch: null, complete: false, accepted: [] }
+  applyLive(message: LiveMessage): { patch: Patch | null; complete: boolean } {
+    if (message.epoch !== this.meta.epoch || message.from > this.meta.cursor) return { patch: null, complete: false }
     const changed = new Set<string>()
     // The stream has everybody's tallies but not your own answers, so while one of yours is
     // on its way there is no telling whether a tally already includes it. Leave that tally
     // out, and leave the cursor where it is, so that the next sync brings it again.
     const stats = message.stats.filter(([id]) => !this.votes.get(id)?.dirty)
-    // Nor does it say what became of a question of yours that was waiting for approval.
-    const declined = message.removedQuestions.some((id) => this.asked.has(id))
-    const complete = stats.length === message.stats.length && !declined
+    // Nor does it say what became of a question of yours that was waiting for approval, or of your answer to it.
+    const isYours = (id: string) => this.asked.has(id)
+    const decided = message.questions.some(({ id }) => isYours(id)) || message.removedQuestions.some(isYours)
+    const complete = stats.length === message.stats.length && !decided
     const changes = this.#merge({ ...message, stats }, changed)
-    const { removedAsked, accepted } = this.#published()
     const from = this.meta.cursor
     if (complete) this.meta = { ...this.meta, cursor: Math.max(from, message.cursor) }
-    const patch = this.#patch({ ...changes, from, removedAsked })
+    const patch = this.#patch({ ...changes, from })
     this.#announce(changed, this.#subjects(patch, changed))
-    return { patch, complete, accepted }
+    return { patch, complete }
   }
 
   #replace(response: SyncResponse): Partial<Patch> {

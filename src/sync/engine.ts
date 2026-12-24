@@ -36,9 +36,14 @@ export interface EngineOptions {
   onForgotten?: () => void
   /** This page is not for whoever is signed in now. */
   onSomebodyElse?: () => void
+  /**
+   * Whether it still belongs to whoever is signed in here, which another window can change at any moment. If
+   * not, it has to make room for one that does.
+   */
+  isCurrent?: () => boolean
 }
 
-type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true }
+type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true } | { signedOut: true }
 /** With whose news this is. */
 export type TabMessage = News & { who: string | null }
 
@@ -100,7 +105,10 @@ export class Engine {
 
   // ---------------------------------------------------------------- what you do
 
-  /** False if nobody is signed in, because then there is nobody who could answer. */
+  /**
+   * False if nothing has come of it: nobody is signed in, so there is nobody who could answer, or somebody else
+   * is by now, and the page is about to load again.
+   */
   answer(id: string, choice: Choice): boolean {
     return this.#say(id, choice)
   }
@@ -110,8 +118,17 @@ export class Engine {
     return this.#say(id, null)
   }
 
+  /**
+   * Asked before anything is written down in somebody's name. Whoever uses a window that was left open may be
+   * anybody, and what they say there would still be here when the one it belongs to signs in again.
+   */
+  #isTheirs(): boolean {
+    const isCurrent = this.#options.isCurrent?.() ?? true
+    return isCurrent && this.store.who !== null && !this.store.connection.signedOut
+  }
+
   #say(id: string, choice: Choice | null): boolean {
-    if (!this.store.who) return false
+    if (!this.#isTheirs()) return false
     const patch = this.store.answer(id, choice, Date.now())
     if (!patch) return true
     void this.#local.saveOwn(patch)
@@ -120,9 +137,9 @@ export class Engine {
     return true
   }
 
-  /** False if nobody is signed in, as with an answer. */
+  /** False if nothing has come of it, as with an answer. */
   ask(question: Question): boolean {
-    if (!this.store.who) return false
+    if (!this.#isTheirs()) return false
     void this.#local.saveOwn(this.store.ask(question))
     this.sync()
     return true
@@ -130,6 +147,7 @@ export class Engine {
 
   /** Answers from before you had a name here are yours now. Throws if they could not be saved. */
   async takeOver(rows: VoteRow[]): Promise<void> {
+    if (!this.#isTheirs()) throw new Error("This page is not theirs any more")
     const patch = this.store.takeOver(rows)
     const isSaved = await this.#local.saveOwn(patch)
     this.#share(patch)
@@ -155,6 +173,12 @@ export class Engine {
     }
     this.#tellTabs({ forgotten: true })
     await atMost(this.#storageMs, this.#local.clear(this.store.who))
+  }
+
+  /** They have signed out. The other windows are not theirs any more either, and must not go on showing their answers. */
+  leave(): void {
+    this.stop()
+    this.#tellTabs({ signedOut: true })
   }
 
   /** Everything has been deleted, and this page is late to hear of it. */
@@ -331,9 +355,8 @@ export class Engine {
 
   receive(message: LiveMessage): void {
     if (this.#stopped) return
-    const { patch, complete, accepted } = this.store.applyLive(message)
+    const { patch, complete } = this.store.applyLive(message)
     if (patch) void this.#local.save(patch)
-    if (accepted.length > 0) this.#options.onAccepted?.(accepted)
     if (complete) return
     this.#missed = { epoch: message.epoch, cursor: message.cursor }
     // If a request is under way, its reply most likely has this too. So does the one to an
@@ -349,6 +372,7 @@ export class Engine {
       if (!this.#stopped || this.store.connection.signedOut) void this.#startAgain()
       return
     }
+    if ("signedOut" in message) return void this.#options.isCurrent?.()
     // Even while everything is being deleted here, because that can fail.
     this.store.adopt(message)
     // The tab that sent these will deliver them. This is only in case it was closed first.

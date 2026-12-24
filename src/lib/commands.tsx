@@ -8,6 +8,8 @@ import {
   LayoutGrid,
   Link2,
   ListChecks,
+  LogIn,
+  LogOut,
   type LucideIcon,
   Maximize2,
   RotateCcw,
@@ -20,20 +22,26 @@ import {
   Zap,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { Avatar } from "@/components/avatar"
 import { Glyph, Status } from "@/components/glyph"
 import { Ring } from "@/components/progress"
 import { store } from "@/sync/client"
+import type { Neighbor } from "../../shared/people.ts"
 import type { Choice, Topic } from "../../shared/protocol.ts"
 import { answer, goTo, lastAnswered, lastGiven, takeBack, undo } from "./answering"
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
+import { leave } from "./leave"
+import { match } from "./match"
 import { overlay } from "./overlay"
 import { placeOf } from "./parts"
+import { nameOf, pageOf, relationOf } from "./people"
 import { placeAmong, SIDES } from "./reveal"
 import { reviewKey } from "./review"
 import { navigate, type Place } from "./router"
 import { autoAdvance } from "./settings"
 import { shareQuestion } from "./sharing"
+import { asking } from "./signin"
 import { countTopics } from "./summary"
 
 /** Something you can find in the command menu. */
@@ -61,18 +69,21 @@ interface Situation {
   place: Place
   /** The question you are on. */
   onHand: string | null
+  /** Those around you who are here. */
+  people: Neighbor[]
 }
 
 /** Everything there is to do, or whatever fits what somebody has typed. The first one is what Enter does. */
-export function findCommands({ typed, place, onHand }: Situation): Group[] {
+export function findCommands({ typed, place, onHand, people }: Situation): Group[] {
   const own = onHand ? [forQuestion(onHand, place)] : []
   const others = [PLACES(), ...forList(place), SETTINGS()]
   if (!typed) return [...own, ...others, { name: "Topics", commands: childrenOf(store.topics, null).map(goToTopic()) }]
 
   const fit = fitting(typed)
   const topics = { name: "Topics", commands: [...store.topics.values()].map(goToTopic()) }
+  const around = { name: "People", commands: people.map(goToPerson) }
   // Your question comes last among equals: whoever looks for something else must not answer it by accident.
-  const groups = [...others, topics, ...own]
+  const groups = [...others, topics, around, ...own]
     .map(({ name, commands }) => {
       const found = commands.map((command) => ({ command, fits: fit(command) })).filter(({ fits }) => fits < NOT)
       found.sort((a, b) => a.fits - b.fits)
@@ -260,6 +271,15 @@ const SETTINGS = (): Group => ({
       keys: ["?"],
       run: () => overlay.set("keys"),
     },
+    store.who
+      ? { id: "leave", name: "Sign out", also: "log out leave", icon: drawn(LogOut), run: () => void leave() }
+      : {
+          id: "enter",
+          name: "Sign in with Bluesky",
+          also: "log in account",
+          icon: drawn(LogIn),
+          run: () => asking.set({}),
+        },
   ],
 })
 
@@ -281,6 +301,18 @@ function goToTopic(): (topic: Topic) => Command {
       note: store.topics.get(parentId ?? "")?.name ?? `${answered} of ${questions} answered`,
       run: go(`/t/${id}`),
     }
+  }
+}
+
+function goToPerson(person: Neighbor): Command {
+  const value = match(person.both, person.same)
+  return {
+    id: person.did,
+    name: nameOf(person),
+    also: person.handle,
+    icon: <Avatar person={person} className="size-5 text-[0.5625rem]" />,
+    note: value === null ? relationOf(person) : `${value}% match`,
+    run: go(pageOf(person.did)),
   }
 }
 

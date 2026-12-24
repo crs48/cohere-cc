@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useRef } from "react"
 import { Avatar } from "@/components/avatar"
 import { Column, Header, PageTitle, Title } from "@/components/chrome"
+import { Filter } from "@/components/filter"
 import { Meter } from "@/components/progress"
 import { SignedOut } from "@/components/signed-out"
 import { Tabs } from "@/components/tabs"
@@ -17,14 +18,14 @@ import {
   pageOf,
   relationOf,
 } from "@/lib/people"
-import { Link, usePlace } from "@/lib/router"
+import { Link, navigate, usePlace } from "@/lib/router"
 import { useRows } from "@/lib/rows"
 import { shareSite } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
-import { cn } from "@/lib/utils"
 import { useCircleSize, useMe, usePeople } from "@/sync/client"
+import { ENOUGH } from "../../shared/people.ts"
 
-const GROUP_NAMES: Record<Group, string> = { everyone: "Everyone", following: "Following", followers: "Followers" }
+const GROUP_NAMES: Record<Group, string> = { everyone: "All", following: "Following", followers: "Followers" }
 const ORDER_NAMES: Record<Order, string> = { alike: "Most alike", different: "Most different" }
 
 /** Who of the people around you is here, and how much you agree with each of them. */
@@ -76,7 +77,7 @@ function Around() {
         <Nobody isLooking={isLooking} isOffline={state === "offline"} />
       ) : (
         <>
-          <div data-rise className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 lg:pt-6">
+          <div data-rise className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 lg:gap-x-4 lg:pt-6">
             <Tabs
               label="Who"
               current={group}
@@ -86,8 +87,19 @@ function Around() {
               label="Order"
               current={order}
               choices={ORDERS.map((each) => ({ value: each, name: ORDER_NAMES[each], to: address({ order: each }) }))}
+              className="max-lg:hidden"
+            />
+            <Filter
+              label="Order"
+              value={order}
+              names={ORDER_NAMES}
+              isChanged={order !== "alike"}
+              onChange={(order) => navigate(address({ order }), { replace: true })}
             />
           </div>
+          {arranged.length > 0 && arranged.every(({ match }) => match === null) && (
+            <Note>{`Once you both have taken a side on the same ${ENOUGH} questions, you’ll see how much you agree.`}</Note>
+          )}
           <ol ref={list} {...handlers} aria-label="People" className="relative pb-6">
             {arranged.map((person) => (
               <PersonRow key={person.did} person={person} current={current === pageOf(person.did)} />
@@ -110,6 +122,7 @@ const ROW =
 
 function PersonRow({ person, current }: { person: Matched; current: boolean }) {
   const { did, handle, match, both } = person
+  const relation = relationOf(person)
   const to = pageOf(did)
   return (
     <li>
@@ -124,16 +137,14 @@ function PersonRow({ person, current }: { person: Matched; current: boolean }) {
             {nameOf(person)}
           </span>
           <span className="block min-w-0 truncate text-[0.8125rem] leading-4.5 text-muted-foreground lg:hidden">
-            {relationOf(person)}
+            {relation}
           </span>
           <span className="hidden min-w-0 truncate text-[0.8125rem] text-muted-foreground lg:block">{`@${handle}`}</span>
         </span>
-        <span className="hidden w-38 shrink-0 text-[0.8125rem] text-muted-foreground lg:block">
-          {relationOf(person)}
-        </span>
+        <span className="hidden w-38 shrink-0 text-[0.8125rem] text-muted-foreground lg:block">{relation}</span>
         <span className="flex shrink-0 flex-col items-end text-[0.8125rem] leading-4.5 text-muted-foreground tabular-nums lg:w-64 lg:flex-row lg:items-center lg:gap-3">
-          <span className={cn("order-2 lg:order-none lg:mr-auto", match === null && "max-lg:order-none")}>
-            {match === null ? `${both} in common` : plural(both, "question")}
+          <span className="order-2 lg:order-none lg:mr-auto">
+            {match === null ? "Too early to say" : plural(both, "question")}
           </span>
           {match !== null && (
             <>

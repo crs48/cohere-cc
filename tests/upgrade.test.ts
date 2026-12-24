@@ -116,14 +116,18 @@ test("the server from before works on it for the seconds until the new one takes
 test("what browsers have answered before stays in the totals, and whoever begins from zero still does", async () => {
   await migrateBefore()
   await addTopic()
-  const [id] = (await addQuestions(sql, 1, "kept")) as [string]
+  const ids = await addQuestions(sql, 10, "kept")
+  const [id] = ids as [string]
   const key = newKey()
   const ann = (await old.register(key))!
   await old.answer(ann, id, 1)
-  const before = await sql`select agree, heat, changed_xid::text from question_stats`
+  const tallies = async () => [...(await sql`select agree, heat from question_stats order by question_id`)]
+  const before = await tallies()
 
   assert.deepEqual((await migrate(sql, root)).applied, [LAST])
-  assert.deepEqual([...(await sql`select agree, heat, changed_xid::text from question_stats`)], [...before])
+  assert.deepEqual(await tallies(), before)
+  const revs = await sql<{ rev: number }[]>`select rev from question_stats where question_id <> ${id}`
+  assert.ok(new Set(revs.map(({ rev }) => rev)).size > 1, "nobody can tell that these have never changed")
   assert.equal(await old.recognise(key), ann)
   const [user] = await sql`select did, private, gone_at from users`
   assert.deepEqual({ ...user }, { did: null, private: false, gone_at: null })

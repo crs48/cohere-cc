@@ -11,13 +11,13 @@ import { ToReview } from "@/components/to-review"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { childrenOf } from "@/lib/arrange"
-import { notify } from "@/lib/notice"
+import { leave } from "@/lib/leave"
 import { formatCount, plural } from "@/lib/numbers"
 import { nameOf, pageOf } from "@/lib/people"
 import { Link } from "@/lib/router"
 import { autoAdvance } from "@/lib/settings"
 import { useSignal } from "@/lib/signal"
-import { lastHandle, signOut } from "@/lib/signin"
+import { lastHandle } from "@/lib/signin"
 import { PATTERN, type Summary, summarize } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
 import { engine, store, useMe, useSubject } from "@/sync/client"
@@ -200,17 +200,13 @@ const ACTION = "h-auto min-h-11 max-w-full whitespace-normal lg:min-h-8 lg:text-
 
 function SignOut() {
   const [busy, setBusy] = useState(false)
-  const leave = async () => {
+  const go = async () => {
     setBusy(true)
-    try {
-      await signOut(engine)
-    } catch {
-      notify("That didn’t work. Check your connection and try again.")
-      setBusy(false)
-    }
+    await leave()
+    setBusy(false)
   }
   return (
-    <Button variant="outline" size="lg" className={ACTION} disabled={busy} onClick={leave}>
+    <Button variant="outline" size="lg" className={ACTION} disabled={busy} onClick={go}>
       {busy ? "Signing out…" : "Sign out"}
     </Button>
   )

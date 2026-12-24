@@ -83,12 +83,16 @@ export interface SignInRequest {
 /** The address to go to now. Otherwise nobody has that handle, or Bluesky does not answer. */
 export type SignInReply = { url: string } | { problem: "handle" | "unreachable" }
 
-/** If nobody is signed in after all, the page they come back to finds the reason in its address, as ?signin= */
+/**
+ * What the page they come back to finds in its address, as ?signin= if nobody is signed in after all. If it
+ * has worked, the id of whoever has just signed in is there instead.
+ */
 export type SignInProblem = "cancelled" | "failed" | "other-browser"
 
 /**
- * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.
- * `rev` counts up on every change, so a late message is never applied over a newer one.
+ * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day. There is
+ * none while there are only a few of them. `rev` counts up on every change, so a late message is never applied
+ * over a newer one. It begins anywhere, because it is nobody's business how many changes there were.
  */
 export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
 

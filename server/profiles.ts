@@ -13,12 +13,16 @@ export function createBlocks(bluesky: Pick<Bluesky, "blocks">, now: () => number
     const pair = [one, other].sort().join(" ")
     const remembered = known.get(pair)
     if (remembered && remembered.until > now()) return remembered.blocked
-    const blocked = await bluesky.blocks(one, other)
+    const blocks = await bluesky.blocks(one, [other], { tries: 1, signal: AbortSignal.timeout(5_000) })
+    const blocked = blocks.length > 0
     if (known.size > 10_000) for (const [key, { until }] of known) if (until <= now()) known.delete(key)
     known.set(pair, { blocked, until: now() + REMEMBER_MS })
     return blocked
   }
 }
+
+/** Whether somebody could have this DID. Neither Bluesky nor the database has to hear of anything else. */
+export const isDid = (text: string): boolean => /^did:[a-z]+:[\w.:%-]{1,2000}$/.test(text)
 
 /** Somebody who is here, and what they said. Null if they are not, or if they are gone from Bluesky. */
 export async function readProfile(sql: Sql, me: Me, did: string): Promise<Profile | null> {

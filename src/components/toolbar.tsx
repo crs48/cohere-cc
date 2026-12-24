@@ -1,5 +1,6 @@
-import { ArrowUp, ChevronDown } from "lucide-react"
+import { ArrowUp } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
+import { Filter } from "@/components/filter"
 import { Tabs } from "@/components/tabs"
 import { SHOWS, type Show, SORTS, type Sort } from "@/lib/arrange"
 import { isWide } from "@/lib/cursor"
@@ -48,7 +49,9 @@ export function Toolbar({
         className="max-lg:hidden"
       />
       <Filter
-        show={show}
+        label="Show"
+        value={show}
+        names={SHOW_NAMES}
         isChanged={show !== (searching ? "all" : "unanswered")}
         onChange={(show) => navigate(address({ show }), { replace: true })}
       />
@@ -85,36 +88,6 @@ function Bar({ searching, children }: { searching: boolean; children: ReactNode 
     >
       {children}
     </div>
-  )
-}
-
-/**
- * On a phone, which questions there are is a menu. It has an edge, as the topics have, because it
- * picks questions as they do, while the words before it only put them in order.
- */
-function Filter({
-  show,
-  isChanged,
-  onChange,
-}: {
-  show: Show
-  /** Whether somebody has chosen something else than what the list begins with. */
-  isChanged: boolean
-  onChange: (show: Show) => void
-}) {
-  return (
-    <label className="filter" data-active={isChanged || undefined}>
-      <span className="sr-only">Show</span>
-      <select value={show} onChange={(event) => onChange(event.target.value as Show)}>
-        {SHOWS.map((each) => (
-          <option key={each} value={each}>
-            {SHOW_NAMES[each]}
-          </option>
-        ))}
-      </select>
-      <span aria-hidden>{SHOW_NAMES[show]}</span>
-      <ChevronDown strokeWidth={2} aria-hidden />
-    </label>
   )
 }
 

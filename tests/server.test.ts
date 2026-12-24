@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
-import { network, rateLimit } from "../server/ratelimit.ts"
+import { network, oneByOne, rateLimit } from "../server/ratelimit.ts"
 import { tidyBody } from "../shared/ask.ts"
 import { type Choice, PROTOCOL, type SyncResponse, whoIs } from "../shared/protocol.ts"
 import {
@@ -120,6 +120,24 @@ describe("database", () => {
     await answer()
     for (const remove of removeFirst) assert.equal((await remove()).status, 200)
     for (const score of await scores()) about(score, 0)
+  })
+
+  test("nothing that everybody gets says when somebody answered, or how often they changed their mind", async () => {
+    const ids = await addQuestions(server.sql, 10, "when")
+    const everything = Object.fromEntries(ids.map((id) => [id, 1 as const]))
+    const answer = () => person(server.app).push(everything)
+    const seen = async () => (await person(server.app, null).sync()).stats.filter(([id]) => ids.includes(id))
+
+    for (let i = 0; i < 4; i++) await answer()
+    assert.ok(
+      (await seen()).every(([, agree, , , heat]) => agree === 4 && heat === null),
+      "that is not a trend yet",
+    )
+    await answer()
+    assert.ok((await seen()).every(([, , , , heat]) => heat !== null))
+    const days = await server.sql<{ day: number }[]>`select day from votes where question_id = any(${ids}::text[])`
+    assert.ok(days.every(({ day }) => Number.isInteger(day)) && days.length === 50, "the day, but not the minute")
+    assert.ok(new Set((await seen()).map((row) => row[5])).size > 1, "the same has happened to all of them")
   })
 })
 
@@ -274,6 +292,19 @@ describe("sync", () => {
     const back = await stranger.sync()
     assert.ok(back.questions.some((q) => q.id === id))
     assert.deepEqual(statsFor(back, id)?.slice(1, 4), [1, 0, 0])
+  })
+
+  test("what somebody has said about a question can still be changed while it is hidden", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "meanwhile")) as [string]
+    const [ann, bob] = [person(server.app), person(server.app)]
+    for (const each of [ann, bob]) await each.push({ [id]: 1 })
+    await server.sql`update questions set status = 'hidden' where id = ${id}`
+    // Their phones have been without a connection since before that.
+    assert.equal(voteFor(await ann.push([[id, null, Date.now() + 5]]), id)?.[1], null)
+    assert.equal(voteFor(await bob.push([[id, -1, Date.now() + 5]]), id)?.[1], -1)
+
+    await server.sql`update questions set status = 'live' where id = ${id}`
+    assert.deepEqual(statsFor(await person(server.app, null).sync(), id)?.slice(1, 4), [0, 0, 1])
   })
 
   test("deleting its row takes a question away from everybody too", async () => {
@@ -531,6 +562,36 @@ describe("requests that should not work", () => {
     now += 1_000
     assert.ok(limit.take("ann"))
     assert.ok(limit.take("bob"), "nobody else has to")
+  })
+
+  test("whoever asks for a lot of work waits for themselves, and nobody else does", async () => {
+    const inTurn = oneByOne(3)
+    const begun: string[] = []
+    const ends: (() => void)[] = []
+    const work = (name: string) => () => {
+      begun.push(name)
+      return new Promise<string>((end) => ends.push(() => end(name)))
+    }
+    const anns = ["a1", "a2", "a3", "a4"].map((name) => inTurn("ann", work(name)))
+    const bobs = inTurn("bob", work("b1"))
+    assert.equal(await anns[3], null, "that is one too many")
+    assert.deepEqual(begun, ["a1", "b1"])
+    ends[0]!()
+    assert.equal(await anns[0], "a1")
+    const broken = inTurn("ann", () => Promise.reject(new Error("broken")))
+    await new Promise(setImmediate)
+    assert.deepEqual(begun, ["a1", "b1", "a2"])
+    ends[2]!()
+    await new Promise(setImmediate)
+    ends[3]!()
+    assert.deepEqual([await anns[1], await anns[2]], ["a2", "a3"])
+    await assert.rejects(broken, /broken/)
+    const last = inTurn("ann", work("a5"))
+    await new Promise(setImmediate)
+    ends[4]!()
+    assert.equal(await last, "a5", "whatever went wrong before")
+    ends[1]!()
+    assert.equal(await bobs, "b1")
   })
 
   test("one network is one caller, however many addresses it has", () => {

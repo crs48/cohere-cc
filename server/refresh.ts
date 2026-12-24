@@ -7,6 +7,8 @@ import { forget } from "./forget.ts"
 /** Only the server that holds this lock looks after everybody. While a new version starts, there are two. */
 const LOCK = 7_264_016
 const ROUND_MS = 60_000
+/** For whoever is followed by more people here, looking for blocks among all of them would take too many requests. */
+const MOST_FOLLOWERS = 300
 
 type Somebody = Pick<Me, "did" | "id">
 
@@ -48,6 +50,19 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
   }
 
   /**
+   * Bluesky leaves out of somebody's list whom they block, and who blocks them. But the list of a follower can be
+   * a day old, and whoever blocks somebody wants to be out of their sight now. If there are too many of them,
+   * it is others each time.
+   */
+  async function partFromFollowers({ did }: Somebody): Promise<void> {
+    const followers = await sql<{ did: string }[]>`
+      select u.did from follows join users u on u.id = follower
+      where subject = ${did} order by random() limit ${MOST_FOLLOWERS}`
+    const dids = followers.map((each) => each.did)
+    await part(sql, did, await bluesky.blocks(did, dids, asking))
+  }
+
+  /**
    * Gets everything about somebody. How many people they follow has to come first: if they follow one more
    * while the list is on its way, the number will be another one next time, and that is how we notice.
    */
@@ -59,6 +74,7 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
         if (!account) return
         if (!known) await saveAccount(sql, account)
         await fetchFollows(person, account)
+        await partFromFollowers(person)
       }
       work = fetchAll()
         .catch(log)
@@ -156,6 +172,15 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
       await Promise.all([rounds, ...underWay.values()])
     },
   }
+}
+
+/** Somebody and these others have nothing to do with each other any more, because one blocks the other. */
+export async function part(sql: Sql, did: string, others: string[]): Promise<void> {
+  if (others.length === 0) return
+  await sql`
+    delete from follows using users u
+    where u.id = follower
+      and (u.did = ${did} and subject = any(${others}::text[]) or subject = ${did} and u.did = any(${others}::text[]))`
 }
 
 /** Puts what Bluesky says about somebody now in place of what it said before. */

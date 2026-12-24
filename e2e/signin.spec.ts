@@ -1,6 +1,7 @@
 import { join } from "node:path"
-import { expect, type JSHandle, type Page } from "@playwright/test"
+import { type BrowserContext, expect, type JSHandle, type Page } from "@playwright/test"
 import { build, type Rolldown } from "vite"
+import { PROTOCOL, PROTOCOL_HEADER, WHO_HEADER } from "../shared/protocol.ts"
 import { handleOf, newDid } from "../tests/helpers.ts"
 import { button, choose, enter, fromBefore, growOld, idsOf, installed, question, rows, tally, test } from "./helpers.ts"
 
@@ -36,6 +37,16 @@ async function leave(page: Page, how: Parameters<SignIn["signIn"]>[0] = {}): Pro
 }
 const authorize = (page: Page, handle: string) => page.getByRole("button", { name: `Authorize as ${handle}` }).click()
 
+/** Signs out, in a window of its own that stays open. All the others hear of it. */
+async function signOut(context: BrowserContext): Promise<void> {
+  const page = await context.newPage()
+  await page.goto("/topics")
+  const signin = await bring<SignIn>(page, "src/lib/signin.ts")
+  const client = await bring<Client>(page, "src/sync/client.ts")
+  await signin.evaluate((signin, { engine }) => void signin.signOut(engine), client)
+  await expect.poll(() => who(page)).toBe("nobody")
+}
+
 /** Has an account at Bluesky, once a test says so there, and none here. */
 const newcomer = () => {
   const did = newDid()
@@ -48,7 +59,11 @@ async function who(page: Page): Promise<string> {
   return decodeURIComponent(cookie?.value ?? "nobody")
 }
 
-test("whoever signs in is back where they were, and what they tapped before that counts", async ({ page, bluesky }) => {
+test("whoever signs in is back where they were, and what they tapped before that counts", async ({
+  page,
+  context,
+  bluesky,
+}) => {
   const [ann, bob] = [newcomer(), newcomer()]
   bluesky.people.push(ann, bob)
   await page.goto("/t/privacy?show=all")
@@ -67,12 +82,7 @@ test("whoever signs in is back where they were, and what they tapped before that
   await expect.poll(() => page.evaluate(() => localStorage.getItem("cohere:handle"))).toBe(ann.handle)
 
   // She leaves, and somebody else takes her place, who has said nothing yet.
-  const signin = await bring<SignIn>(page, "src/lib/signin.ts")
-  const client = await bring<Client>(page, "src/sync/client.ts")
-  await signin.evaluate((signin, { engine }) => void signin.signOut(engine), client)
-  await expect(page).toHaveURL("/")
-  expect(await who(page)).toBe("nobody")
-  await page.goto("/t/privacy?show=all")
+  await signOut(context)
   await expect(agree).toHaveAttribute("aria-pressed", "false")
   await leave(page)
   await authorize(page, bob.handle)
@@ -101,6 +111,38 @@ test("whoever thinks better of it is back as well, on an old phone too, and has 
   expect(await tally(id)).toEqual(before)
 })
 
+test("what somebody tapped before they gave up is not said by whoever signs in on another tab", async ({
+  page,
+  context,
+  bluesky,
+}) => {
+  await page.goto("/t/voting?show=all")
+  const [id] = (await idsOf(rows(page))) as [string]
+  const before = await tally(id)
+  const other = await context.newPage()
+  const deny = page.getByRole("button", { name: "Deny access" })
+  for (const giveUp of [() => deny.click(), () => page.goBack()]) {
+    await leave(page, { answer: { id, choice: -1 } })
+    await expect(deny).toBeVisible()
+
+    const bob = newcomer()
+    bluesky.people.push(bob)
+    await other.goto("/")
+    await leave(other, { handle: bob.handle })
+    await authorize(other, bob.handle)
+    await expect(other).toHaveURL("/")
+
+    await giveUp()
+    await expect(page).toHaveURL("/t/voting?show=all")
+    await expect(rows(page)).not.toHaveCount(0)
+    // Whatever he had said would be here again.
+    await page.reload()
+    await expect(button(question(page, id), "Disagree")).toHaveAttribute("aria-pressed", "false")
+    expect(await who(page)).toMatch(new RegExp(`^${bob.did}#`))
+    expect(await tally(id)).toEqual(before)
+  }
+})
+
 test("an answer stays with whoever gave it, if somebody else signs in on another tab", async ({ page, context }) => {
   const ann = await enter(context)
   await page.goto("/t/home-habits?show=all")
@@ -109,19 +151,66 @@ test("an answer stays with whoever gave it, if somebody else signs in on another
   await choose(question(page, one), "Agree")
   await expect.poll(() => tally(one)).toEqual([1, 0, 0])
 
-  // Her page is still open, and only notices when it has something to send.
+  // Her page is still open, and whoever taps there now may be anybody. It counts for nobody, and the page notices.
   await enter(context)
   await choose(question(page, two), "Disagree")
   await expect(first).toHaveAttribute("aria-pressed", "false")
   await expect(second).toHaveAttribute("aria-pressed", "false")
-  expect(await tally(two)).toEqual([0, 0, 0])
 
-  // It has not been lost either. It waits in this browser until she is back.
+  // She is back, and the page notices that as well, as soon as somebody looks at it again.
   await enter(context, ann)
-  await page.reload()
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
   await expect(first).toHaveAttribute("aria-pressed", "true")
-  await expect(second).toHaveAttribute("aria-pressed", "true")
-  await expect.poll(() => tally(two)).toEqual([0, 0, 1])
+  await expect(second).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(two)).toEqual([0, 0, 0])
+})
+
+test("whoever signs out in one window is signed out in the others as well", async ({ page, context }) => {
+  const ann = await enter(context)
+  await page.goto("/t/honesty?show=all")
+  const [one, two] = (await idsOf(rows(page))) as [string, string]
+  const [first, second] = [button(question(page, one), "Agree"), button(question(page, two), "Disagree")]
+  await choose(question(page, one), "Agree")
+  await expect.poll(() => tally(one)).toEqual([1, 0, 0])
+  await signOut(context)
+  // Nobody has touched this one. Whoever comes next must not find her answers there, or add to them.
+  await expect(first).toHaveAttribute("aria-pressed", "false")
+  await choose(question(page, two), "Disagree")
+
+  await leave(page, { handle: handleOf(ann.did) })
+  await authorize(page, handleOf(ann.did))
+  await expect(page).toHaveURL("/t/honesty?show=all")
+  expect(await who(page)).toBe(ann.who)
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await expect(second).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(two)).toEqual([0, 0, 0])
+})
+
+test("whoever deletes everything on one device is not named on the other one either", async ({
+  page,
+  browser,
+  baseURL,
+  bluesky,
+}) => {
+  const ann = newcomer()
+  bluesky.people.push(ann)
+  const phone = await browser.newContext({ baseURL: baseURL! })
+  const other = await phone.newPage()
+  for (const each of [page, other]) {
+    await each.goto("/")
+    await leave(each, { handle: ann.handle })
+    await authorize(each, ann.handle)
+    await expect(each).toHaveURL("/")
+  }
+  const handle = () => page.evaluate(() => localStorage.getItem("cohere:handle"))
+  await expect.poll(handle).toBe(ann.handle)
+  const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), [WHO_HEADER]: await who(other) }
+  expect((await phone.request.delete("/api/me", { headers })).status()).toBe(200)
+  await phone.close()
+
+  await page.reload()
+  await expect.poll(() => who(page)).toBe("nobody")
+  await expect.poll(handle).toBe(null)
 })
 
 test("what a browser has answered without a name gets one only if somebody says so", async ({ page, context }) => {
