@@ -245,6 +245,21 @@ export class Store {
     return this.#patch({ votes: [vote] })
   }
 
+  /** Answers from another time, which you have only now said are yours. What you have said since stays. */
+  takeOver(rows: VoteRow[]): Patch {
+    const votes = rows.flatMap(([questionId, choice, at]): Vote[] => {
+      const mine = this.votes.get(questionId)
+      if (mine && mine.at >= at) return []
+      return [{ questionId, choice, at, counted: mine?.counted ?? null, dirty: true }]
+    })
+    for (const vote of votes) this.votes.set(vote.questionId, vote)
+    this.#announce(
+      votes.map((vote) => vote.questionId),
+      ["answers"],
+    )
+    return this.#patch({ votes })
+  }
+
   ask(question: Question): Patch {
     const asked: Asked = { question, status: "sending" }
     this.asked.set(question.id, asked)

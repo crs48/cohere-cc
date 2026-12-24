@@ -6,6 +6,7 @@ import { useSignal } from "@/lib/signal"
 import { lastHandle } from "@/lib/signin"
 import { loadAgain, updateNow } from "@/lib/updates"
 import type { Me, Question } from "../../shared/protocol.ts"
+import { createBefore } from "./before.ts"
 import { type Around, CircleKeeper, type CircleSize } from "./circle.ts"
 import { Engine } from "./engine.ts"
 import { Local } from "./local.ts"
@@ -48,6 +49,7 @@ export const engine = new Engine({
 })
 export const circle = new CircleKeeper({ store, engine, local })
 export const people = new People(engine)
+export const { before, adopt, discard } = createBefore(engine)
 
 store.watch("me", () => {
   const { me } = store

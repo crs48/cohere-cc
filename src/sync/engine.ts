@@ -9,6 +9,7 @@ import {
   type Question,
   type StatsRow,
   type SyncResponse,
+  type VoteRow,
   WHO_HEADER,
   whoIs,
 } from "../../shared/protocol.ts"
@@ -127,6 +128,15 @@ export class Engine {
     return true
   }
 
+  /** Answers from before you had a name here are yours now. Throws if they could not be saved. */
+  async takeOver(rows: VoteRow[]): Promise<void> {
+    const patch = this.store.takeOver(rows)
+    const isSaved = await this.#local.saveOwn(patch)
+    this.#share(patch)
+    this.sync()
+    if (!isSaved) throw new Error("This browser did not save them")
+  }
+
   /** Let go of a question that was rejected. */
   dismiss(id: string): void {
     void this.#local.save(this.store.dismiss(id))
@@ -136,7 +146,7 @@ export class Engine {
   async forget(): Promise<void> {
     this.stop()
     try {
-      await this.#request("/api/me", { method: "DELETE" })
+      await this.request("/api/me", { method: "DELETE" })
     } catch (error) {
       // It may have worked all the same, and only the reply got lost. The next request will tell.
       this.#stopped = false
@@ -223,11 +233,11 @@ export class Engine {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
     let response: Response
     if (votes.length + questions.length > 0) {
-      response = await this.#request("/api/push", this.#push(votes, questions))
+      response = await this.request("/api/push", this.#push(votes, questions))
     } else {
       const query = new URLSearchParams({ since: String(cursor), votesSince: String(votesCursor) })
       if (epoch) query.set("epoch", epoch)
-      response = await this.#request(`/api/sync?${query}`)
+      response = await this.request(`/api/sync?${query}`)
     }
     const reply = (await response.json()) as SyncResponse
     if (this.#stopped) return
@@ -250,7 +260,8 @@ export class Engine {
     return { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
   }
 
-  async #request(path: string, init: RequestInit = {}): Promise<Response> {
+  /** Asks the server in the name of whoever this page belongs to. Throws if it does not work out. */
+  async request(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     headers.set(PROTOCOL_HEADER, String(PROTOCOL))
     if (this.store.who) headers.set(WHO_HEADER, this.store.who)
@@ -264,7 +275,7 @@ export class Engine {
     // The server would say the same.
     if (this.#stopped || !this.store.who) throw new HttpError(401, 0)
     try {
-      const response = await this.#request(path)
+      const response = await this.request(path)
       return (await response.json()) as T
     } catch (error) {
       // This page is not theirs any more, or too old. What to do about that is decided in one place.
@@ -313,7 +324,7 @@ export class Engine {
   farewell(): void {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
     if (this.#stopped || votes.length + questions.length === 0) return
-    void this.#request("/api/push", { ...this.#push(votes, questions), keepalive: true }).catch(() => {})
+    void this.request("/api/push", { ...this.#push(votes, questions), keepalive: true }).catch(() => {})
   }
 
   // ---------------------------------------------------------------- hearing about changes
@@ -428,7 +439,7 @@ export class Engine {
 }
 
 /** The result of some work, or null if it takes too long. */
-function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
+export function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
   return new Promise((done, fail) => {
     const timer = setTimeout(() => done(null), ms)
     work.then(done, fail).finally(() => clearTimeout(timer))

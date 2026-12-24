@@ -29,7 +29,7 @@ export class Local {
   readonly #name: string
   #database: Promise<IDBPDatabase<Schema>> | undefined
 
-  constructor(name = "cohere") {
+  constructor(name: string) {
     this.#name = name
   }
 
@@ -100,16 +100,18 @@ export class Local {
 
   /**
    * Save something you just did. The whole write is handed to the browser at once, so it
-   * goes through even if the page is closed a moment later.
+   * goes through even if the page is closed a moment later. False if the browser refuses.
    */
-  async saveOwn({ votes, asked }: Patch): Promise<void> {
-    await this.#attempt(async (database) => {
+  async saveOwn({ votes, asked }: Patch): Promise<boolean> {
+    const isSaved = await this.#attempt(async (database) => {
       const tx = database.transaction(["votes", "asked"], "readwrite")
       for (const vote of votes) void tx.objectStore("votes").put(vote, vote.questionId)
       for (const item of asked) void tx.objectStore("asked").put(item, item.question.id)
       tx.commit()
       await tx.done
+      return true
     })
+    return isSaved ?? false
   }
 
   /** Save what came from the server. IndexedDB runs writes in the order they were asked for. */
