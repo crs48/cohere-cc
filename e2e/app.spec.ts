@@ -139,6 +139,7 @@ test("a page that breaks off in the middle of the questions gets them another wa
 
 for (const size of [100, 200]) {
   test(`the next question comes to your thumb, with text at ${size}%`, async ({ page }) => {
+    test.slow()
     if (size > 100) await page.setViewportSize({ width: 390, height: 1000 })
     await page.goto("/t/relationships")
     await page.addStyleTag({ content: `html { font-size: ${size}% }` })

@@ -269,6 +269,8 @@ test("questions that nobody is looking at are not drawn, but keep their height",
 
 test("a jump to the end of what is drawn stops there, while more comes after it", async ({ page }) => {
   await page.goto("/?show=all")
+  await rows(page).first().waitFor()
+  await still(page)
   const drawn = await rows(page).count()
   const last = rows(page).nth(drawn - 1)
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
