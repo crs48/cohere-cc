@@ -254,6 +254,18 @@ test("questions that nobody is looking at are not drawn, but keep their height",
   expect(await tops()).toEqual(before)
 })
 
+test("a jump to the end of what is drawn stops there, while more comes after it", async ({ page }) => {
+  await page.goto("/?show=all")
+  const drawn = await rows(page).count()
+  const last = rows(page).nth(drawn - 1)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect(last).toBeInViewport()
+  await expect.poll(() => rows(page).count()).toBeGreaterThan(drawn)
+  // It would have gone on for as long as there are questions.
+  await page.waitForTimeout(300)
+  await expect(last).toBeInViewport()
+})
+
 test("in what you are looking for, the letters stand out that you have typed", async ({ page }) => {
   await page.goto("/")
   await page.getByRole("button", { name: "Search" }).click()
