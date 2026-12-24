@@ -9,6 +9,8 @@ const PUBLIC = "https://public.api.bsky.app"
 const AT_ONCE = 4
 /** Whoever follows more people than this is one in fifty. The ones they have followed the longest are left out. */
 const MOST_FOLLOWS = 10_000
+/** Twice as many as those need, for lists with gaps in them. One that never ends would keep everybody else waiting. */
+const MOST_PAGES = 200
 /** The most people that Bluesky says something about in one reply. */
 export const PROFILES_AT_ONCE = 25
 const RELATIONS_AT_ONCE = 30
@@ -67,7 +69,7 @@ export type Bluesky = ReturnType<typeof createBluesky>
  * What Bluesky says about people in public. A `stand-in` is the address of a server that plays all the parts
  * of Bluesky, for tests and for trying things out (see tests/bluesky.ts). Signing in goes there as well.
  */
-export function createBluesky(standIn: string | null = null, { retryMs = 1_000 } = {}) {
+export function createBluesky(standIn: string | null = null, { retryMs = 1_000, longestMs = 60_000 } = {}) {
   const inTurn = takeTurns(AT_ONCE)
 
   async function send(address: string, signal?: AbortSignal) {
@@ -84,14 +86,16 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
       let problem: string
       try {
         const { ok, status, body, after } = await orGiveUp(
-          inTurn(() => send(address, signal)),
+          // Somebody is waiting for whatever is only tried once. Lists can wait.
+          inTurn(() => send(address, signal), tries === 1),
           signal,
         )
         if (ok) return body as T
         if (status >= 400 && status < 500 && status !== 429 && body.error)
           throw new Refused(body.error, body.message ?? "")
         problem = `it said ${status}`
-        wait = Math.max(wait, after * 1000)
+        // Everybody whose turn comes later waits as well, so an hour is out of the question.
+        wait = Math.max(wait, Math.min(longestMs, after * 1000))
       } catch (error) {
         if (error instanceof Refused) throw error
         problem = (error as Error).message
@@ -127,6 +131,7 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
     async follows(did: string, asking?: Asking): Promise<string[]> {
       const people = new Set<string>()
       let cursor: string | undefined
+      let pages = 0
       do {
         const params: [string, string][] = [
           ["actor", did],
@@ -138,7 +143,7 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
         // People who are gone are left out, so a page can be short, or even empty, and more still to come.
         if (page.cursor && page.cursor === cursor) throw new Error("Bluesky sent the same page twice")
         cursor = page.cursor
-      } while (cursor && people.size < MOST_FOLLOWS)
+      } while (cursor && people.size < MOST_FOLLOWS && ++pages < MOST_PAGES)
       return [...people].slice(0, MOST_FOLLOWS)
     },
 
