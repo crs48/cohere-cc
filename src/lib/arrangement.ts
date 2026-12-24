@@ -23,13 +23,17 @@ const arrangements = new Map<string, Arrangement>()
  * together when you arrive or ask for something else, and remembered for when you come back.
  */
 export function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
-  const revision = useSubject("catalogue")
+  const catalogue = useSubject("catalogue")
   const [, redraw] = useState(0)
   const signature = JSON.stringify(wanted)
 
   // The list you came from is still there while you search.
   const nameOf = (key: string) => (wanted.search ? `${key} search` : key)
   let current = arrangements.get(nameOf(key))
+  // Nothing is in a list of what you have answered until you have, and that can happen in another tab or on another
+  // device. As long as it is empty, it looks out for that.
+  const isWaiting = (wanted.show === "answered" || wanted.show === "revisit") && !current?.ids.length
+  const revision = catalogue + useSubject(isWaiting ? "answers" : "catalogue")
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
     // Whoever has tapped an answer before they signed in may find that they had answered it long ago, elsewhere.

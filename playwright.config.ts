@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: process.env.LIVE_URL
     ? "live.spec.ts"
-    : ["app.spec.ts", "feel.spec.ts", "review.spec.ts", "signin.spec.ts"],
+    : ["app.spec.ts", "care.spec.ts", "feel.spec.ts", "review.spec.ts", "signin.spec.ts"],
   fullyParallel: true,
   workers: 4,
   retries: process.env.CI ? 1 : 0,

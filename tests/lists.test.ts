@@ -69,6 +69,26 @@ describe("lists", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
   })
+  test("only what you want to come back to, whatever you have answered, and wherever that is", () => {
+    const own = fixture()
+    const marked = (wanted: Partial<Wanted> = {}) => arrange(own, { ...everything, show: "revisit", ...wanted }).ids
+    assert.deepEqual(marked(), [])
+    // There is nothing to come back to before there is an answer.
+    own.mark("q2", { revisit: true }, 5)
+    assert.deepEqual(marked(), [])
+    own.answer("q2", 0, 6)
+    own.answer("q4", 1, 7)
+    for (const id of ["q2", "q3", "q4"]) own.mark(id, { revisit: true }, 8)
+    own.mark("q3", { care: 1 }, 9)
+    assert.deepEqual(marked(), ["q2", "q3", "q4"])
+    assert.deepEqual(marked({ topicId: "food" }), ["q3", "q4"])
+    assert.deepEqual(marked({ search: "soup" }), ["q3"])
+    // It stays when somebody changes their mind, and goes when they take their answer back.
+    own.answer("q3", -1, 10)
+    own.answer("q2", null, 10)
+    own.mark("q4", { revisit: false }, 10)
+    assert.deepEqual(marked(), ["q3"])
+  })
   test("the question somebody comes back to is in its place, though they answered it long ago", () => {
     assert.deepEqual(list({ show: "unanswered", also: "q3" }), ["q2", "q3", "q1", "q4"])
     assert.deepEqual(list({ show: "unanswered", topicId: "chips", also: "q3" }), ["q2"])

@@ -682,7 +682,7 @@ for (const [what, width, size] of [
           const [inner, outer] = [part.getBoundingClientRect(), part.parentElement!.getBoundingClientRect()]
           return inner.width > 0 && (inner.left < outer.left - 1 || inner.right > outer.right + 1)
         })
-        const off = [...document.querySelectorAll(".answer")].filter((button) => {
+        const off = [...document.querySelectorAll(".answer, .sign")].filter((button) => {
           const { left, right } = button.getBoundingClientRect()
           return left < 0 || right > innerWidth
         })
