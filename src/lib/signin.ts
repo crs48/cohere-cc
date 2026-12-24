@@ -84,7 +84,8 @@ export function readProblem(address: string): string | null {
   if (problem === null) return null
   if (PROBLEMS.includes(problem)) signInProblem.set(problem as SignInProblem)
   params.delete("signin")
-  return params.size > 0 ? `${path}?${params}` : path!
+  const rest = String(params)
+  return rest ? `${path}?${rest}` : path!
 }
 
 const WAITING = "cohere:waiting"
