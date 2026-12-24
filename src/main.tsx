@@ -42,7 +42,11 @@ function welcomeBack(): void {
   // The address says who has just signed in, so this has to come first.
   const back = comeBack(store.who)
   const address = readProblem(location.pathname + location.search)
-  if (address) moveDraft(navigate(address, { replace: true }))
+  if (address) {
+    const place = navigate(address, { replace: true })
+    // Only what they were writing right there. Something they had begun before that is still where they left it.
+    if (location.pathname === "/ask") moveDraft(place)
+  }
   const problem = signInProblem.get()
   if (problem === "cancelled") notify("You’re not signed in.")
   else if (problem) notify(PROBLEMS[problem], { label: "Try again", run: () => asking.set({}) })
