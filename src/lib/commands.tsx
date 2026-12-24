@@ -32,10 +32,9 @@ import { answer, goTo, lastAnswered, lastGiven, takeBack, undo } from "./answeri
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
 import { leave } from "./leave"
-import { match } from "./match"
 import { overlay } from "./overlay"
 import { placeOf } from "./parts"
-import { nameOf, pageOf, relationOf } from "./people"
+import { arrangePeople, type Matched, nameOf, pageOf, relationOf } from "./people"
 import { placeAmong, SIDES } from "./reveal"
 import { reviewKey } from "./review"
 import { navigate, type Place } from "./router"
@@ -81,7 +80,7 @@ export function findCommands({ typed, place, onHand, people }: Situation): Group
 
   const fit = fitting(typed)
   const topics = { name: "Topics", commands: [...store.topics.values()].map(goToTopic()) }
-  const around = { name: "People", commands: people.map(goToPerson) }
+  const around = { name: "People", commands: arrangePeople(people, "everyone", "alike").map(goToPerson) }
   // Your question comes last among equals: whoever looks for something else must not answer it by accident.
   const groups = [...others, topics, around, ...own]
     .map(({ name, commands }) => {
@@ -304,14 +303,13 @@ function goToTopic(): (topic: Topic) => Command {
   }
 }
 
-function goToPerson(person: Neighbor): Command {
-  const value = match(person.both, person.same)
+function goToPerson(person: Matched): Command {
   return {
     id: person.did,
     name: nameOf(person),
     also: person.handle,
     icon: <Avatar person={person} className="size-5 text-[0.5625rem]" />,
-    note: value === null ? relationOf(person) : `${value}% match`,
+    note: person.match === null ? relationOf(person) : `${person.match}% match`,
     run: go(pageOf(person.did)),
   }
 }
