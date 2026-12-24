@@ -73,8 +73,13 @@ function drag(event: ReactPointerEvent<HTMLElement>, { follow, letGo }: Drag): v
   }
   // A finger stays with what it came down on by itself.
   if (pointerType === "mouse") currentTarget.setPointerCapture(pointerId)
-  // iPhones are not sure whether a page may be heard before this comes.
-  else addEventListener("touchend", () => sitting.get()?.stage === "during" && gong.wake(), { once: true })
+  else {
+    // Android would take a quick pull for a push that keeps the page moving, and the next tap for the one that stops it.
+    const keep = (event: TouchEvent) => isPulled && event.cancelable && event.preventDefault()
+    currentTarget.addEventListener("touchmove", keep, { signal, passive: false })
+    // iPhones are not sure whether a page may be heard before this comes.
+    addEventListener("touchend", () => sitting.get()?.stage === "during" && gong.wake(), { once: true })
+  }
   addEventListener(
     "pointermove",
     (event) => {
