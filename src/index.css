@@ -216,6 +216,11 @@
     -webkit-text-size-adjust: 100%;
     overflow-wrap: break-word;
     -webkit-tap-highlight-color: transparent;
+    /*
+     * The page scrolls exactly as far as it is told to (see src/lib/glide.ts). A browser that holds on to something
+     * while everything is on its way elsewhere would end up somewhere in between.
+     */
+    overflow-anchor: none;
   }
   button,
   a,

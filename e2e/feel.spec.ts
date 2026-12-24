@@ -71,6 +71,15 @@ test.describe("with a finger", () => {
   test("two swipes in a row are for two questions, even if the second one is early", async ({ page }) => {
     await page.goto("/t/bridging-divides")
     const [first, second] = [rows(page).nth(0), rows(page).nth(1)]
+    // The second finger comes a tenth of a second after the first one has gone, however slow this machine is.
+    await page.evaluate(() => {
+      let gone = 0
+      const soon = (event: Event) => gone && Object.defineProperty(event, "timeStamp", { value: gone + 100 })
+      addEventListener("touchstart", soon, { capture: true })
+      addEventListener("touchend", () => {
+        gone = performance.now()
+      })
+    })
     await pull(first, 140)
     // The first question has not quite made way yet.
     await pull(first, -140)

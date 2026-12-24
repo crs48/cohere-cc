@@ -421,7 +421,7 @@ test("search, and ask what is not there yet", async ({ page, browser }, testInfo
   await other.close()
 })
 
-test("a search is over when you go somewhere else, and there again when you come back", async ({ page }) => {
+test("a search is over when you go somewhere else, and there again when you come back", async ({ page, isMobile }) => {
   await page.goto("/")
   await rows(page).first().waitFor()
   const everything = await idsOf(rows(page))
@@ -441,12 +441,15 @@ test("a search is over when you go somewhere else, and there again when you come
   // Among the first dozen, because somebody else may have asked something in the meantime.
   expect(await idsOf(rows(page))).toEqual(expect.arrayContaining(everything.slice(0, 6)))
   await expect(rows(page).first()).toBeInViewport()
+  const scrolled = expect.poll(() => page.evaluate(() => scrollY))
+  // The page goes all the way up, whatever the browser would rather hold on to.
+  if (isMobile) await scrolled.toBe(0)
 
   await page.goBack()
   await expect(field).toHaveValue("animals")
   await expect(page).toHaveURL("/?q=animals")
   expect((await idsOf(rows(page))).slice(0, 6)).toEqual(found.slice(0, 6))
-  expect(await page.evaluate(() => scrollY)).toBe(place)
+  await scrolled.toBe(place)
 })
 
 test("you can open what you find the moment you see it, and come back to your search", async ({ page }) => {
