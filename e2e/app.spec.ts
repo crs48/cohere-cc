@@ -335,6 +335,13 @@ test("at the end of a topic there is a next one", async ({ page }) => {
   }
   await expect(page.getByText(`${count} of ${count} answered`)).toHaveCount(2)
   await expect(page.getByText("You’ve finished Space")).toBeInViewport()
+  // One that is taken back is no longer there to be counted.
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(page.getByText("That’s all of Space")).toBeVisible()
+  await expect(page.getByText(`${count - 1} of ${count} answered`)).toHaveCount(2)
+  await page.keyboard.press("s")
+  await expect(page.getByText("You’ve finished Space")).toBeInViewport()
+  await still(page)
   const next = page.getByRole("link", { name: /^Next: / })
   const id = (await next.getAttribute("href"))!.split("/").pop()!
   await next.click()
