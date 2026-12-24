@@ -1,10 +1,10 @@
 import "fake-indexeddb/auto"
 import { randomUUID } from "node:crypto"
 import type { Hono } from "hono"
-import { WHO_COOKIE } from "../shared/protocol.ts"
 import { Engine, type TabMessage } from "../src/sync/engine.ts"
 import { Local } from "../src/sync/local.ts"
-import { type Accepted, Store } from "../src/sync/store.ts"
+import { type Accepted, type Saved, Store } from "../src/sync/store.ts"
+import { nameOfCopy, whoIn } from "../src/sync/who.ts"
 import { Cookies, databaseOf, type SignedIn, signIn } from "./helpers.ts"
 
 export type Network = (path: string, init: RequestInit, go: () => Promise<Response>) => Promise<Response>
@@ -19,6 +19,8 @@ export interface Tab {
   accepted: Accepted[]
   /** Everything has been deleted, and in a real browser the page would now load again. */
   forgotten: boolean
+  /** So it would each time it hears that it is not for whoever is signed in. */
+  misplaced: number
   /** Whatever it was doing stops there and then, as when a phone kills the page. */
   close(): void
 }
@@ -44,13 +46,15 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
   use(account)
   let tabs = 0
 
+  /** All these browsers share one storage here. */
+  const nameFor = (who: string | null) => `${profile}:${nameOfCopy(who)}`
+
   const newTab = (): Tab => {
-    const who = cookies.get(WHO_COOKIE)
+    const who = whoIn(String(cookies))
     const store = new Store(who)
     const rejected: string[] = []
     const accepted: Accepted[] = []
-    // As in client.ts.
-    const name = `${profile}:${who?.split("#")[0] ?? "nobody"}`
+    const name = nameFor(who)
     const channel = new BroadcastChannel(name)
     const local = new Local(name)
     // No page does anything before it has loaded. The first one here is spared that, as nothing is saved yet.
@@ -68,6 +72,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       onForgotten: () => {
         tab.forgotten = true
       },
+      onSomebodyElse: () => void tab.misplaced++,
       fetch: async (path, given = {}) => {
         state.requests++
         const headers = new Headers(given.headers)
@@ -89,6 +94,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       rejected,
       accepted,
       forgotten: false,
+      misplaced: 0,
       close() {
         engine.stop()
         channel.close()
@@ -112,6 +118,8 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       await tab.engine.load()
       return tab
     },
+    /** What it keeps for somebody, whether or not they are signed in. */
+    saved: (who: string | null): Promise<Saved | null> => new Local(nameFor(who)).load(),
     /** After they have deleted everything, the same person signs in once more. */
     comeBack(): Promise<Tab> {
       use(signIn(databaseOf(app), { did: account.did }))

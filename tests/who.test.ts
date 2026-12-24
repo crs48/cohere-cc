@@ -12,10 +12,13 @@ import {
   WHO_HEADER,
   whoIs,
 } from "../shared/protocol.ts"
-import { browser, closeAll, tally } from "./browser.ts"
+import { whoIn } from "../src/sync/who.ts"
+import { browser, closeAll, offline, online, type Tab, tally } from "./browser.ts"
 import {
   addQuestions,
   countMismatches,
+  handleOf,
+  newDid,
   newEpoch,
   newKey,
   newQuestion,
@@ -23,6 +26,7 @@ import {
   signIn,
   startServer,
   type TestServer,
+  until,
 } from "./helpers.ts"
 
 let server: TestServer
@@ -259,6 +263,67 @@ describe("one account", () => {
   })
 })
 
+describe("on two devices", () => {
+  /** A second browser of theirs, once its page has caught up. */
+  async function another(first: ReturnType<typeof browser>): Promise<ReturnType<typeof browser> & { page: Tab }> {
+    const second = browser(server.app)
+    second.use(signIn(server.sql, first.account))
+    const page = await second.visit()
+    await page.engine.flush()
+    return Object.assign(second, { page })
+  }
+
+  test("one account has the same answers, and the newest word wins", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "both")) as [string, string]
+    const phone = browser(server.app)
+    const laptop = await another(phone)
+    laptop.state.network = offline
+    laptop.page.engine.answer(one, 1)
+    laptop.page.engine.answer(two, 1)
+    await until(() => Date.now() > laptop.page.store.votes.get(two)!.at, "it is later")
+    phone.engine.answer(one, -1)
+    await phone.engine.flush()
+    laptop.state.network = online
+    await laptop.page.engine.flush()
+    await phone.engine.flush()
+    for (const { store } of [phone, laptop.page]) {
+      assert.deepEqual(tally(store, one), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+      assert.deepEqual(tally(store, two), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+      assert.equal(store.pending, 0)
+    }
+  })
+
+  test("deleting everything on one clears the other one", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "wipe")) as [string, string]
+    const phone = browser(server.app)
+    phone.engine.answer(one, 1)
+    await phone.engine.flush()
+    const [open, asleep] = [await another(phone), await another(phone)]
+    assert.equal(open.page.store.isAnswered(one), true)
+    asleep.state.network = offline
+    asleep.page.engine.answer(two, 1)
+    asleep.page.close()
+    await phone.engine.forget()
+
+    await open.page.engine.flush()
+    await until(() => open.page.forgotten, "it has cleared everything away")
+    assert.equal(String(open.cookies), "")
+    const left = await open.saved(phone.store.who)
+    assert.deepEqual([left?.who, left?.votes, left?.questions], [null, [], []])
+
+    // The other one has slept through it, and has something from before that it could never send.
+    assert.equal((await asleep.saved(phone.store.who))?.votes.length, 2)
+    asleep.state.network = online
+    asleep.use(signIn(server.sql, { did: phone.account.did }))
+    const later = await asleep.visit()
+    assert.deepEqual([later.store.votes.size, later.store.questions.size], [0, 0])
+    await later.engine.flush()
+    assert.deepEqual([later.store.votes.size, await answersBy(phone.account.did)], [0, []])
+    assert.deepEqual((await asleep.saved(later.store.who))?.votes, [])
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+})
+
 describe("in one browser", () => {
   test("Alice's answers never become Bob's, whoever is signed in", async () => {
     const [one, two] = (await addQuestions(server.sql, 2, "shared")) as [string, string]
@@ -272,6 +337,8 @@ describe("in one browser", () => {
     alice.engine.answer(two, 1)
     await alice.engine.flush()
     assert.equal(alice.store.pending, 1, "it has not gone anywhere")
+    assert.equal(alice.misplaced, 1, "and her page makes room for his")
+    assert.deepEqual(alice.store.connection, { online: true, caughtUp: true, signedOut: false })
     const his = await alice.visit()
     assert.equal(his.store.who, bob.who)
     for (const restart of [false, true]) {
@@ -301,8 +368,16 @@ describe("in one browser", () => {
     await server.sql`delete from sessions where user_id = ${ann.account.id}::bigint`
     ann.engine.answer(id, 1)
     await ann.engine.flush()
-    assert.deepEqual([ann.store.pending, ann.forgotten], [1, false])
+    assert.deepEqual([ann.store.pending, ann.forgotten, ann.misplaced], [1, false, 0])
+    assert.deepEqual(ann.store.connection, { online: true, caughtUp: true, signedOut: true })
     assert.equal(String(ann.cookies), "", "the next page is nobody's")
+    ann.state.requests = 0
+    ann.engine.answer(id, -1)
+    ann.engine.answer(id, 1)
+    ann.engine.sync()
+    ann.engine.farewell()
+    await new Promise((done) => setTimeout(done, 30))
+    assert.equal(ann.state.requests, 0, "it asks nothing more, but the answers are kept")
     ann.close()
 
     const visitor = await ann.visit()
@@ -311,6 +386,78 @@ describe("in one browser", () => {
     const later = await ann.visit()
     await later.engine.flush()
     assert.deepEqual(tally(later.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("a page that is signed out lets go of everything if another one deletes it", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "late")) as [string]
+    const ann = browser(server.app)
+    ann.engine.answer(id, 1)
+    await ann.engine.flush()
+    await server.sql`delete from sessions where user_id = ${ann.account.id}::bigint`
+    await ann.engine.flush()
+    assert.equal(ann.store.connection.signedOut, true)
+    ann.use(signIn(server.sql, ann.account))
+    const other = await ann.visit()
+    await other.engine.forget()
+    await until(() => ann.forgotten, "it has heard")
+    assert.deepEqual((await ann.saved(ann.store.who))?.votes, [])
+  })
+
+  test("a page knows whose it is, also without a connection", async () => {
+    const ann = browser(server.app)
+    const { did, id } = ann.account
+    const named = (handle: string, name: string | null = null) => ({ did, id, handle, name, avatar: null })
+    assert.deepEqual(ann.store.me, named(did), "as long as nobody has told it more")
+    await ann.engine.flush()
+    const { me } = ann.store
+    assert.deepEqual(me, named(handleOf(did)))
+
+    let news = 0
+    ann.store.watch("me", () => news++)
+    await ann.engine.flush()
+    assert.equal(ann.store.me, me, "what is the same is not drawn again")
+    await server.sql`update users set name = 'Ann' where did = ${did}`
+    await ann.engine.flush()
+    assert.deepEqual([news, ann.store.me], [1, named(handleOf(did), "Ann")])
+    ann.state.network = offline
+    assert.deepEqual((await ann.visit()).store.me, named(handleOf(did), "Ann"))
+
+    ann.cookies.clear()
+    ann.state.network = online
+    const visitor = await ann.visit()
+    await visitor.engine.flush()
+    assert.equal(visitor.store.me, null)
+  })
+
+  test("questions that came with a page for somebody else stay out of this one", async () => {
+    const ann = browser(server.app)
+    const bob = person(server.app)
+    const [id] = (await addQuestions(server.sql, 1, "mixed")) as [string]
+    await bob.push({ [id]: 1 })
+    bob.state.epoch = null
+    for (const snapshot of [await bob.sync(), await person(server.app, null).sync()]) {
+      const page = await ann.visit()
+      await page.engine.load(snapshot)
+      assert.deepEqual([page.store.meta.epoch, page.store.questions.size, page.store.votes.size], [null, 0, 0])
+    }
+    await ann.engine.load(await person(server.app, ann.account).sync())
+    assert.ok(ann.store.questions.has(id))
+  })
+
+  test("the cookie that pages can read is not taken at its word", () => {
+    const did = newDid()
+    for (const [cookies, who] of [
+      [`cohere_who=${encodeURIComponent(`${did}#12`)}`, `${did}#12`],
+      ["a=b; cohere_who=did%3Aweb%3Aann.example%253A8080%231; c=d", "did:web:ann.example%3A8080#1"],
+      ["", null],
+      ["not_cohere_who=did%3Aplc%3Aabc%231", null],
+      ["cohere_who=", null],
+      ["cohere_who=%", null],
+      ["cohere_who=ann", null],
+      [`cohere_who=${encodeURIComponent(did)}`, null],
+      [`cohere_who=${encodeURIComponent(`${did}#1\nx-real-ip: 1`)}`, null],
+    ] as const)
+      assert.equal(whoIn(cookies), who, cookies)
   })
 
   test("nobody can answer or ask without signing in", async () => {

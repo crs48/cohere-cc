@@ -3,6 +3,7 @@ import type {
   Changes,
   Choice,
   LiveMessage,
+  Me,
   Question,
   StatsRow,
   SyncResponse,
@@ -50,6 +51,8 @@ export interface Meta {
   contact?: string | null
   /** Whether somebody reads new questions before everybody gets to see them. */
   review?: boolean | undefined
+  /** Whoever is signed in, the way the server last had them. */
+  me?: Me | null
 }
 
 /** What changed, for writing to IndexedDB. */
@@ -92,14 +95,17 @@ export interface View {
  *   answers     you answered something
  *   tallies     somebody did
  *   connection  we reached the server, or lost it
+ *   me          you have another name or picture
  */
-export type Subject = "catalogue" | "answers" | "tallies" | "connection"
+export type Subject = "catalogue" | "answers" | "tallies" | "connection" | "me"
 
 export interface Connection {
   /** Whether the last attempt to reach the server worked. */
   online: boolean
   /** Whether we have caught up with the server since the page opened. */
   caughtUp: boolean
+  /** The server does not know any more who this is. What you answer waits here until you have signed in again. */
+  signedOut: boolean
 }
 
 /**
@@ -116,17 +122,26 @@ export class Store {
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
   /** Whose page this is, or null if nobody is signed in. As long as it is open, it is nobody else's. */
   readonly who: string | null
-  connection: Connection = { online: true, caughtUp: false }
+  connection: Connection = { online: true, caughtUp: false, signedOut: false }
 
   readonly #views = new Map<string, View>()
   readonly #watchers = new Map<string, Set<() => void>>()
-  readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0 }
+  readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0, me: 0 }
+  /** You, as long as the server has not said more than `who` does. */
+  readonly #unnamed: Me | null
 
   constructor(who: string | null = null) {
     this.who = who
+    const [did = "", id = ""] = who?.split("#") ?? []
+    this.#unnamed = who === null ? null : { did, id, handle: did, name: null, avatar: null }
   }
 
   // ---------------------------------------------------------------- reading
+
+  /** You, or null if nobody is signed in. */
+  get me(): Me | null {
+    return this.#unnamed && (this.meta.me ?? this.#unnamed)
+  }
 
   get contact(): string | null {
     return this.meta.contact ?? null
@@ -287,9 +302,10 @@ export class Store {
 
   // ---------------------------------------------------------------- changes from elsewhere
 
-  setConnection(connection: Connection): void {
-    if (connection.online === this.connection.online && connection.caughtUp === this.connection.caughtUp) return
-    this.connection = connection
+  setConnection(change: Partial<Connection>): void {
+    const now = { ...this.connection, ...change }
+    if (isAlike(now, this.connection)) return
+    this.connection = now
     this.#announce([], ["connection"])
   }
 
@@ -363,7 +379,8 @@ export class Store {
     }
     for (const [id, vote] of votes) {
       // One that is no news goes along to be saved all the same, in case that failed the first time.
-      if (isSame(this.votes.get(id), vote)) continue
+      const mine = this.votes.get(id)
+      if (mine && isAlike(mine, vote)) continue
       this.votes.set(id, vote)
       changed.add(id)
     }
@@ -374,6 +391,8 @@ export class Store {
       votesCursor: response.reset ? response.votesCursor : Math.max(before.votesCursor, response.votesCursor),
       contact: response.contact ?? null,
       review: response.review,
+      // The same as before stays the same object, so that nothing is drawn again for it.
+      me: before.me && response.me && isAlike(before.me, response.me) ? before.me : response.me,
     }
 
     const patch = this.#patch({
@@ -388,6 +407,7 @@ export class Store {
     else {
       const subjects = this.#subjects(patch, changed)
       if (this.contact !== (before.contact ?? null) || this.meta.review !== before.review) subjects.push("catalogue")
+      if (this.meta.me !== before.me) subjects.push("me")
       this.#announce(changed, subjects)
     }
     return { patch, rejected, accepted }
@@ -522,7 +542,7 @@ export class Store {
 
   #announceAll(): void {
     const everything = new Set([...this.#views.keys(), ...this.#watchers.keys()])
-    this.#announce(everything, ["catalogue", "answers", "tallies"])
+    this.#announce(everything, ["catalogue", "answers", "tallies", "me"])
   }
 
   #patch(changes: Partial<Patch>): Patch {
@@ -566,5 +586,6 @@ function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefi
   return mine
 }
 
-const isSame = (a: Vote | undefined, b: Vote): boolean =>
-  a !== undefined && a.choice === b.choice && a.at === b.at && a.counted === b.counted && a.dirty === b.dirty
+/** For small things without anything nested in them. */
+const isAlike = <T extends object>(a: T, b: T): boolean =>
+  (Object.keys({ ...a, ...b }) as (keyof T)[]).every((name) => a[name] === b[name])

@@ -10,6 +10,7 @@ import {
   type StatsRow,
   type SyncResponse,
   WHO_HEADER,
+  whoIs,
 } from "../../shared/protocol.ts"
 import type { Local } from "./local.ts"
 import type { Accepted, Asked, Patch, Store, Vote } from "./store.ts"
@@ -32,6 +33,8 @@ export interface EngineOptions {
   onOutdated?: () => void
   /** Another tab has deleted all your answers. */
   onForgotten?: () => void
+  /** This page is not for whoever is signed in now. */
+  onSomebodyElse?: () => void
 }
 
 type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true }
@@ -87,6 +90,8 @@ export class Engine {
     // Either this is new, or it is from before they deleted everything on another device.
     else if (who) void this.#local.begin(who)
     if (this.store.meta.epoch || !snapshot) return
+    // Somebody may have signed in or out since the server made it.
+    if ((snapshot.me && whoIs(snapshot.me)) !== who) return
     const { patch } = this.store.applyResponse(snapshot)
     // Hundreds of rows take a moment to write. Let the page appear first.
     this.#kept = whenIdle().then(() => this.#local.save(patch))
@@ -197,7 +202,7 @@ export class Engine {
       }
       if (this.#stopped) return
       this.#failures = 0
-      this.store.setConnection({ online: true, caughtUp: true })
+      this.store.setConnection({ online: true, caughtUp: true, signedOut: false })
       if (this.#again || this.store.pending > 0 || this.#isBehind()) continue
       // Whatever was planned for later has come with this reply.
       clearTimeout(this.#timer)
@@ -262,11 +267,19 @@ export class Engine {
       this.#tellTabs({ forgotten: true })
       return void this.#startAgain()
     }
+    if (http?.status === 401) {
+      // Nothing gets lost, and there is nothing more to do until they have signed in again.
+      this.stop()
+      this.store.setConnection({ online: true, signedOut: true })
+      return
+    }
     // This page is about to be replaced by one that starts from what this one has saved.
     if (http?.status === 409)
       void atMost(IDLE_MS + this.#storageMs, this.#kept).then(() => this.#options.onOutdated?.())
-    // Being told to wait is not the same as being offline, and nothing to bother anybody with.
-    if (http?.status !== 429) this.store.setConnection({ ...this.store.connection, online: false })
+    // And this one by a page for whoever is signed in now.
+    if (http?.status === 403) this.#options.onSomebodyElse?.()
+    // Being told to wait or to go is not the same as being offline, and nothing to bother anybody with.
+    else if (http?.status !== 429) this.store.setConnection({ online: false })
     // Spread out, so that everybody does not come back in the same instant after an outage.
     const spread = 1 + Math.random()
     if (http?.retryAfter) {
@@ -308,7 +321,7 @@ export class Engine {
     // After everything was deleted, one of us has already signed in again, and the other has yet to notice.
     if (message.who !== this.store.who) return
     if ("forgotten" in message) {
-      if (!this.#stopped) void this.#startAgain()
+      if (!this.#stopped || this.store.connection.signedOut) void this.#startAgain()
       return
     }
     // Even while everything is being deleted here, because that can fail.

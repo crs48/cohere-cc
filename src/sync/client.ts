@@ -2,17 +2,15 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
-import { updateNow } from "@/lib/updates"
-import { type Question, WHO_COOKIE } from "../../shared/protocol.ts"
+import { loadAgain, updateNow } from "@/lib/updates"
+import type { Me, Question } from "../../shared/protocol.ts"
 import { Engine } from "./engine.ts"
 import { Local } from "./local.ts"
 import { type Asked, Store, type Subject, type View } from "./store.ts"
+import { nameOfCopy, whoIn } from "./who.ts"
 
-/** Whose page this is, which is what the server has put in this cookie. */
-const cookie = document.cookie.split("; ").find((each) => each.startsWith(`${WHO_COOKIE}=`))
-const who = cookie ? decodeURIComponent(cookie.slice(WHO_COOKIE.length + 1)) || null : null
-/** Each account has a copy of its own in this browser, so that nobody's answers end up under another name. */
-const name = `cohere:${who?.split("#")[0] ?? "nobody"}`
+const who = whoIn(document.cookie)
+const name = nameOfCopy(who)
 
 /** This page's store, and the engine that keeps it in step with the server. */
 export const store = new Store(who)
@@ -41,7 +39,17 @@ export const engine = new Engine({
   },
   onOutdated: () => void updateNow(),
   onForgotten: () => location.reload(),
+  onSomebodyElse: loadAgain,
 })
+
+/** On another tab, somebody may have signed in or out while nobody was looking at this one. */
+function compare(): void {
+  const known = store.connection.signedOut ? null : store.who
+  if (!document.hidden && whoIn(document.cookie) !== known) location.reload()
+}
+document.addEventListener("visibilitychange", compare)
+// Going back brings up a page the way it was left.
+addEventListener("pageshow", ({ persisted }) => persisted && compare())
 
 const link = (label: string, to: string) => ({ label, run: () => void navigate(to) })
 
@@ -61,6 +69,8 @@ function useWatched<T>(target: string, read: () => T): T {
 export const useQuestion = (id: string): Question | undefined => useWatched(id, () => store.question(id))
 export const useView = (id: string): View => useWatched(id, () => store.view(id))
 export const useConnection = () => useWatched("connection", () => store.connection)
+/** You, or null if nobody is signed in. */
+export const useMe = (): Me | null => useWatched("me", () => store.me)
 
 /** Draw this component again whenever something changes in the whole of a subject. */
 export const useSubject = (subject: Subject): number => useWatched(subject, () => store.revision(subject))
