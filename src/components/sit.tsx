@@ -209,9 +209,12 @@ function GongSwitch() {
   )
 }
 
-/** All of them are there all the time, one on top of the other, so that nothing has to move when there is another one. */
+/**
+ * All of them are there all the time, one on top of the other, so that nothing has to move when there is another one. What
+ * is on its way out can still be seen, but no longer be reached.
+ */
 const Part = ({ shown, children }: { shown: boolean; children: ReactNode }) => (
-  <div className="quiet-part" data-shown={shown || undefined}>
+  <div className="quiet-part" data-shown={shown || undefined} inert={!shown}>
     {children}
   </div>
 )

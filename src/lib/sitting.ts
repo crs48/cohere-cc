@@ -35,6 +35,7 @@ export interface Spot {
 }
 export const sitting = new Signal<Sitting | null>(null)
 sitting.watch(() => undisturbed.set(sitting.get() !== null))
+sound.watch(() => keepTime())
 
 /** How long that can be, in minutes. For a finger, each of them is as far from the one before. */
 export const TIMES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30]
@@ -85,7 +86,6 @@ export function begin(id: string, minutes: number, from?: Spot): void {
   usual = minutes
   const now = Date.now()
   sitting.set({ id, minutes, stage: "during", until: now + minutes * MINUTE, from, struck: now })
-  gong.callOff()
   if (sound.get()) gong.strike()
   keepTime()
   void stayAwake()
@@ -105,6 +105,7 @@ export function endEarly(): void {
 export function getUp(): void {
   sitting.set(null)
   keepTime()
+  gong.hush()
   gong.rest()
   letSleep()
 }
@@ -166,5 +167,4 @@ function back(): void {
 export function listenToTime(): void {
   document.addEventListener("visibilitychange", back)
   addEventListener("pageshow", back)
-  sound.watch(keepTime)
 }

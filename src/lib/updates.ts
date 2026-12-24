@@ -21,7 +21,6 @@ export function keepCopy(): void {
   const switchOver = () => {
     if (outdated && document.hidden && !undisturbed.get()) location.reload()
   }
-  undisturbed.watch(switchOver)
   serviceWorker.addEventListener("controllerchange", () => {
     outdated = installed
     installed = true
@@ -67,11 +66,20 @@ export async function updateNow(): Promise<void> {
   location.reload()
 }
 
+/**
+ * They are done, but the page is not, for so many milliseconds: what they have answered is saved, the circle goes back to
+ * its place, and so does the page in its history. A page that is on its way back there cannot be loaded again.
+ */
+const AFTERWARDS_MS = 600
+
 const quiet = (): Promise<void> =>
   new Promise((done) => {
-    const look = () => undisturbed.get() || done()
-    undisturbed.watch(look)
-    look()
+    if (!undisturbed.get()) return done()
+    let soon: ReturnType<typeof setTimeout> | undefined
+    undisturbed.watch(() => {
+      clearTimeout(soon)
+      if (!undisturbed.get()) soon = setTimeout(done, AFTERWARDS_MS)
+    })
   })
 
 /** Wait until a new worker has taken over, or has given up. */

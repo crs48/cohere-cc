@@ -15,6 +15,8 @@ const TONES = [
 ]
 /** It is struck with something soft: the tones do not begin all at once, and none of them with a click. */
 const SOFT = 0.018
+/** Whoever leaves does not hear the end of it, but it does not break off either. */
+const AWAY = 0.15
 /** What two clocks may differ, in seconds, until one of them must have been standing still. */
 const SAME = 0.15
 /** The last one has died away by then, in milliseconds. */
@@ -23,13 +25,14 @@ const OVER_MS = 10_000
 class Gong {
   #context: AudioContext | null = null
   /** The one that is still to come, on the clock that all sound goes by. That one is on time even in the background. */
-  #coming: { at: number; stop: () => void } | null = null
+  #coming: { at: number; stop: Stop } | null = null
   /** The one that has been struck last. It can be heard for a while. */
-  #stop: (() => void) | null = null
+  #stop: Stop | null = null
   #resting: ReturnType<typeof setTimeout> | undefined
 
   /** Now, at the beginning, and a little softer than at the end. */
   strike(): void {
+    this.hush()
     const context = this.wake()
     if (context) this.#stop = ring(context, context.currentTime + 0.01, 0.75)
   }
@@ -55,14 +58,14 @@ class Gong {
   }
 
   callOff(): void {
-    this.#coming?.stop()
+    this.#coming?.stop(SOFT)
     this.#coming = null
   }
 
-  /** At once, and not only the next time. */
+  /** What can still be heard goes as well. */
   hush(): void {
     this.callOff()
-    this.#stop?.()
+    this.#stop?.(AWAY)
     this.#stop = null
   }
 
@@ -100,8 +103,10 @@ function heardAnyway(isHeard: boolean): void {
   if (audioSession) audioSession.type = isHeard ? "playback" : "auto"
 }
 
-/** Returns how to stop it, whether it has begun already or not. */
-export function ring(context: BaseAudioContext, at: number, loud: number): () => void {
+/** Takes it away within a moment, whether it has begun already or not. The larger the number, the longer that takes. */
+type Stop = (slow: number) => void
+
+export function ring(context: BaseAudioContext, at: number, loud: number): Stop {
   const out = context.createGain()
   out.gain.value = loud
   out.connect(context.destination)
@@ -120,9 +125,9 @@ export function ring(context: BaseAudioContext, at: number, loud: number): () =>
     }),
   )
   tones[0]!.onended = () => out.disconnect()
-  return () => {
+  return (slow) => {
     // Cut off in the middle, it would end with a crack.
-    out.gain.setTargetAtTime(0, context.currentTime, SOFT)
-    for (const tone of tones) tone.stop(context.currentTime + SOFT * 6)
+    out.gain.setTargetAtTime(0, context.currentTime, slow)
+    for (const tone of tones) tone.stop(context.currentTime + slow * 6)
   }
 }
