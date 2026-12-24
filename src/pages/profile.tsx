@@ -95,8 +95,8 @@ function Somebody({ profile }: { profile: Known }) {
   const name = firstNameOf(person)
   const said = useMemo(() => new Map(profile.answers), [profile])
   const relation = relationOf(profile)
-  const lists = useLists(profile)
   const { key } = usePlace()
+  const lists = listsFor(key, profile)
   useStart(
     key,
     useMemo(() => [...lists.differ, ...lists.open, ...lists.same], [lists]),
@@ -184,10 +184,13 @@ interface Lists {
   same: string[]
 }
 
-/** Put together once. A question must not jump from one list to another while you answer it. */
-function useLists(profile: Known): Lists {
-  const [made, setMade] = useState<{ of: Known; lists: Lists }>()
-  if (made?.of === profile) return made.lists
+/** How the page was put together, for every time somebody has opened one. They find it like that when they come back. */
+const made = new Map<string, { of: Known; lists: Lists }>()
+
+/** Put together once. A question must not jump from one list to another because you have answered it. */
+function listsFor(key: string, profile: Known): Lists {
+  const before = made.get(key)
+  if (before?.of === profile) return before.lists
   const lists: Lists = { differ: [], open: [], same: [] }
   const said = new Map(profile.answers)
   const passed: string[] = []
@@ -199,14 +202,18 @@ function useLists(profile: Known): Lists {
   }
   // There is nothing to compare, and nothing left to find out either.
   lists.open.push(...passed)
-  setMade({ of: profile, lists })
+  made.set(key, { of: profile, lists })
   return lists
 }
 
 const AT_FIRST = 8
+/** The lists that somebody has opened in full, for when they come back. */
+const unfolded = new Set<string>()
 
 function Questions({ title, hint, ids }: { title: string; hint?: string; ids: string[] }) {
-  const [all, setAll] = useState(false)
+  const { key } = usePlace()
+  const name = `${key} ${title}`
+  const [all, setAll] = useState(unfolded.has(name))
   if (ids.length === 0) return null
   const shown = all ? ids : ids.slice(0, AT_FIRST)
   return (
@@ -227,7 +234,14 @@ function Questions({ title, hint, ids }: { title: string; hint?: string; ids: st
       </ol>
       {shown.length < ids.length && (
         <div data-moves data-rise className="flex justify-center pt-2 pb-5">
-          <Button variant="outline" size="lg" onClick={() => setAll(true)}>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => {
+              unfolded.add(name)
+              setAll(true)
+            }}
+          >
             {`Show all ${formatCount(ids.length)}`}
           </Button>
         </div>
