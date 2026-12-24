@@ -27,7 +27,7 @@ const PATTERN = 3
 export function countTopics(store: Store): { byTopic: Map<string, Pick<TopicSummary, "questions" | "answered">> } {
   const byTopic = new Map<string, { questions: number; answered: number }>()
   for (const { id, topicId } of store.questions.values()) {
-    const answered = store.votes.has(id) ? 1 : 0
+    const answered = store.isAnswered(id) ? 1 : 0
     for (const topic of trail(store.topics, topicId)) {
       const count = byTopic.get(topic.id) ?? { questions: 0, answered: 0 }
       byTopic.set(topic.id, { questions: count.questions + 1, answered: count.answered + answered })
@@ -53,7 +53,7 @@ export function summarize(store: Store): Summary {
   for (const question of store.questions.values()) {
     const places = [all, ...trail(store.topics, question.topicId).map((topic) => sumFor(topic.id))]
     for (const sum of places) sum.questions++
-    if (!store.votes.has(question.id)) continue
+    if (!store.isAnswered(question.id)) continue
 
     const view = store.view(question.id)
     const score = coherence(view)

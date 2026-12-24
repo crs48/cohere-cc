@@ -1,25 +1,52 @@
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
-import { test as base, expect, type Locator, type Page } from "@playwright/test"
+import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
-import type { Choice, PushRequest, Question, SyncResponse, VoteRow } from "../shared/protocol.ts"
+import {
+  type Choice,
+  PROTOCOL,
+  PROTOCOL_HEADER,
+  type PushRequest,
+  type Question,
+  type SyncResponse,
+  type VoteRow,
+  WHO_HEADER,
+} from "../shared/protocol.ts"
 import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
+import { type Somebody, startBluesky } from "../tests/bluesky.ts"
+import { handleOf, newKey, type SignedIn, signIn } from "../tests/helpers.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 /** What the owners type in to approve questions. Made up for each run. */
 export const REVIEW_KEY = randomBytes(24).toString("base64")
 
-export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcomer: boolean }, { site: string }>({
+interface Options {
+  expected: RegExp
+  noErrors: undefined
+  newcomer: boolean
+  visitor: boolean
+}
+
+export const test = base.extend<Options, { bluesky: Awaited<ReturnType<typeof startBluesky>>; site: string }>({
+  /** Nobody knows the real one here. Whoever is on the list can sign in, and there are no passwords. */
+  bluesky: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
+    async ({}, use) => {
+      const bluesky = await startBluesky()
+      await use(bluesky)
+      await bluesky.close()
+    },
+    { scope: "worker" },
+  ],
   /**
    * The real server on a new database, for each of Playwright's workers. A test that fails is
    * tried again by a new worker, so the second attempt does not find the answers of the first.
    */
   site: [
-    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
-    async ({}, use) => {
+    async ({ bluesky }, use) => {
       if (process.env.LIVE_URL) return use(new URL(process.env.LIVE_URL).origin)
       const name = `e2e_${randomBytes(6).toString("hex")}`
       const admin = postgres(DATABASE, { max: 1, onnotice: () => {} })
@@ -32,6 +59,8 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
           DATABASE_URL: url.href,
           NODE_ENV: "production",
           PORT: "0",
+          PUBLIC_URL: "",
+          BLUESKY_API: bluesky.url,
           CONTACT: "owner@example.com",
           REVIEW_KEY,
         },
@@ -44,9 +73,14 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
           if (port) done(port)
         })
       })
-      await use(`http://localhost:${await port}`)
+      // Bluesky sends people back to this address, but never to "localhost".
+      const site = `http://127.0.0.1:${await port}`
+      database = postgres(url.href, { max: 2 })
+      people = bluesky.people
+      await use(site)
       server.kill()
       await once(server, "exit")
+      await database.end()
       await admin`drop database ${admin(name)} with (force)`
       await admin.end()
     },
@@ -58,7 +92,10 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
   },
   /** Whether it is the very first visit. On a phone, the first question then shows that it can be pulled aside. */
   newcomer: [false, { option: true }],
-  context: async ({ context, newcomer }, use) => {
+  /** Whether nobody is signed in. On the live site that is so in any case. */
+  visitor: [Boolean(process.env.LIVE_URL), { option: true }],
+  context: async ({ context, newcomer, visitor }, use) => {
+    if (!visitor) await enter(context)
     if (!newcomer) {
       await context.addInitScript(() => {
         // An empty page has no storage, and says so with an error.
@@ -73,7 +110,7 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
   noErrors: [
     async ({ context, expected }, use) => {
       const errors: string[] = []
-      context.on("weberror", (error) => errors.push(error.error().stack ?? error.error().message))
+      context.on("weberror", (error) => errors.push(error.error().stack || String(error.error())))
       context.on("console", (message) => {
         if (message.type() === "error") errors.push(message.text())
       })
@@ -169,8 +206,66 @@ export async function pull(row: Locator, by: number, { hold = 0 } = {}): Promise
 }
 
 let address = ""
+let database: postgres.Sql
+let people: Somebody[]
+
+/** Somebody with an account here and at Bluesky. (The server looks there once in a while, and hides whoever is gone.) */
+export function newAccount(about: Partial<Somebody> = {}): SignedIn {
+  const account = signIn(database)
+  people.push({ did: account.did, handle: handleOf(account.did), ...about })
+  return account
+}
+
+/** Signs somebody in, as if they had just come back from Bluesky. Pages that are open do not notice by themselves. */
+export async function enter(context: BrowserContext, account = newAccount()): Promise<SignedIn> {
+  await account.ready
+  const cookies = account.cookie.split("; ").map((each) => each.split("=") as [string, string])
+  await context.addCookies(cookies.map(([name, value]) => ({ name, value, url: address })))
+  return account
+}
+
+/**
+ * Lets this browser have answered something when nobody had to sign in: in the storage that the site had then,
+ * and on the server. Returns the key that they are kept under there, and the answers.
+ */
+export async function fromBefore(page: Page, given: Record<string, Choice>) {
+  const key = newKey()
+  const at = Date.UTC(2026, 5, 1)
+  const answers = Object.entries(given)
+    .sort()
+    .map(([id, choice]): VoteRow => [id, choice, at])
+  const hash = createHash("sha256").update(key).digest("hex")
+  const [user] = await database`insert into users (key_hash) values (${hash}) returning id`
+  for (const [id, choice] of answers)
+    await database`
+      insert into votes (user_id, question_id, choice, answered_at)
+      values (${user!.id}, ${id}, ${choice}, ${new Date(at)})`
+  await page.evaluate(
+    ({ key, answers }) =>
+      new Promise<void>((done) => {
+        const opening = indexedDB.open("cohere", 1)
+        opening.onupgradeneeded = () => {
+          for (const store of ["topics", "questions", "stats", "votes", "asked", "meta"])
+            opening.result.createObjectStore(store)
+        }
+        opening.onsuccess = () => {
+          const saving = opening.result.transaction(["votes", "meta"], "readwrite")
+          saving.objectStore("meta").put(key, "key")
+          for (const [questionId, choice, at] of answers)
+            saving.objectStore("votes").put({ questionId, choice, at, counted: choice, dirty: false }, questionId)
+          saving.oncomplete = () => {
+            opening.result.close()
+            done()
+          }
+        }
+      }),
+    { key, answers },
+  )
+  return { key, answers }
+}
+
 const api = async <T = SyncResponse>(path: string, init: RequestInit = {}): Promise<T> => {
-  const headers = { "x-cohere-protocol": "1", "content-type": "application/json", ...init.headers }
+  const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), "content-type": "application/json", ...init.headers }
   const response = await fetch(`${address}/api/${path}`, { ...init, headers })
   expect(response.status).toBe(200)
   return (await response.json()) as T
@@ -184,10 +279,11 @@ export function review(id: string, verdict: Verdict): Promise<Settled> {
 
 /** Somebody else, who answers and asks through the same door as the app. */
 export function somebody() {
-  const key = crypto.randomUUID().replaceAll("-", "")
+  const { who, cookie, ready } = newAccount()
   const push = async (votes: VoteRow[], questions: Question[]) => {
+    await ready
     const body = { epoch: null, since: 0, votesSince: 0, votes, questions } satisfies PushRequest
-    return api("push", { method: "POST", headers: { "x-cohere-key": key }, body: JSON.stringify(body) })
+    return api("push", { method: "POST", headers: { [WHO_HEADER]: who, cookie }, body: JSON.stringify(body) })
   }
   return {
     async answer(...answers: [questionId: string, choice: Choice][]): Promise<void> {
@@ -217,6 +313,13 @@ export async function tally(id: string): Promise<number[]> {
   return stats.find((each) => each[0] === id)!.slice(1, 4) as number[]
 }
 
+/** The copy that this browser keeps for whoever is signed in. */
+export const nameOfCopy = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const who = document.cookie.match(/cohere_who=([^;]+)/)?.[1] ?? "nobody"
+    return `cohere:${decodeURIComponent(who).split("#")[0]}`
+  })
+
 /** Wait until the browser has its own copy of the app and of the questions, moments after a first visit. */
 export async function installed(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -225,11 +328,12 @@ export async function installed(page: Page): Promise<void> {
       await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }))
     }
   })
+  const copy = await nameOfCopy(page)
   const savedQuestions = () =>
     page.evaluate(
-      () =>
+      (copy) =>
         new Promise<number>((done) => {
-          const opening = indexedDB.open("cohere")
+          const opening = indexedDB.open(copy)
           opening.onsuccess = () => {
             const counting = opening.result.transaction("questions").objectStore("questions").count()
             counting.onsuccess = () => {
@@ -238,6 +342,7 @@ export async function installed(page: Page): Promise<void> {
             }
           }
         }),
+      copy,
     )
   await expect.poll(savedQuestions).toBeGreaterThan(0)
 }

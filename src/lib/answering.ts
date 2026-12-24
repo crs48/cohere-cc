@@ -251,9 +251,9 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
   if (started.current?.ids !== ids) {
     const { id: before = null, at = 0 } = cursor.left(list) ?? {}
     const isBack = before !== null && ids.includes(before)
-    const isWaiting = (id: string) => !store.votes.has(id)
+    const isWaiting = (id: string) => !store.isAnswered(id)
     // Whoever has answered it on its own page goes on from there, as they would have here.
-    const isDone = isBack && autoAdvance.get() && (store.votes.get(before)?.at ?? 0) > at
+    const isDone = isBack && autoAdvance.get() && store.isAnswered(before) && (store.votes.get(before)?.at ?? 0) > at
     const next = isDone ? (ids.slice(ids.indexOf(before) + 1).find(isWaiting) ?? before) : before
     const first = (atFirst ? ids[0] : ids.find(isWaiting)) ?? null
     const tell = cursor.start(list, isBack ? next : first)

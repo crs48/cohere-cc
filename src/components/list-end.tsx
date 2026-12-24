@@ -99,7 +99,7 @@ function nextTopic(id: string): Topic | undefined {
   const here = siblings.findIndex((topic) => topic.id === id)
   return [...siblings.slice(here + 1), ...siblings.slice(0, Math.max(0, here))].find((topic) => {
     const inTopic = withDescendants(store.topics, topic.id)
-    return [...store.questions.values()].some(({ id, topicId }) => inTopic.has(topicId) && !store.votes.has(id))
+    return [...store.questions.values()].some(({ id, topicId }) => inTopic.has(topicId) && !store.isAnswered(id))
   })
 }
 

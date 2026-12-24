@@ -4,11 +4,13 @@ const DEVICES = { iphone: "iPhone 15", android: "Pixel 7", desktop: "Desktop Chr
 
 /**
  * Runs against the site as it is in production: `npm run build` first. With LIVE_URL it goes to
- * the live site instead, but only for the one test that cleans up after itself.
+ * the live site instead, but only for the one test that does nothing but look.
  */
 export default defineConfig({
   testDir: "e2e",
-  testMatch: process.env.LIVE_URL ? "live.spec.ts" : ["app.spec.ts", "feel.spec.ts", "review.spec.ts"],
+  testMatch: process.env.LIVE_URL
+    ? "live.spec.ts"
+    : ["app.spec.ts", "feel.spec.ts", "review.spec.ts", "signin.spec.ts"],
   fullyParallel: true,
   workers: 4,
   retries: process.env.CI ? 1 : 0,

@@ -34,11 +34,21 @@ export function keepCopy(): void {
   else addEventListener("load", register)
 }
 
+/** Whether this page has just been loaded again. If that has not helped, it could go on forever. */
+function isReloaded(): boolean {
+  const [arrival] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
+  return arrival?.type === "reload" && performance.now() < 60_000
+}
+
+/** Whoever is signed in now gets a page of their own. */
+export function loadAgain(): void {
+  if (!isReloaded()) location.reload()
+}
+
 /** The server no longer understands this version of the page. Get the new one right away. */
 export async function updateNow(): Promise<void> {
   // If that is what just happened, the new version is not out everywhere yet. Give it a minute.
-  const [arrival] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
-  if (arrival?.type === "reload" && performance.now() < 60_000) return
+  if (isReloaded()) return
   try {
     const registration = await navigator.serviceWorker?.getRegistration()
     await registration?.update()

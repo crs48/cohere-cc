@@ -62,11 +62,7 @@ test("people deleting their answers while others answer never deadlock", async (
           [...ids].sort(() => next() - 0.5).map((id): [string, Choice, number] => [id, 1, Date.now() + round]),
         )
         if (n % 2 === 0) {
-          const response = await server.app.request("/api/me", {
-            method: "DELETE",
-            headers: { "x-cohere-protocol": "1", "x-cohere-key": someone.state.key!, "x-real-ip": `192.0.2.${n}` },
-          })
-          assert.equal(response.status, 200)
+          assert.equal((await someone.forget()).status, 200)
           someone = person(server.app)
         }
       }
@@ -90,12 +86,7 @@ test("when somebody deletes everything, nothing that was still on its way is lef
           someone.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
         // Half of them have never answered anything before.
         if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
-        const forget = () =>
-          server.app.request("/api/me", {
-            method: "DELETE",
-            headers: { ...someone.headers(), "x-real-ip": `192.0.3.${n}` },
-          })
-        const replies = await Promise.all([...ids.slice(0, 6).map(send), forget(), ...ids.slice(6).map(send)])
+        const replies = await Promise.all([...ids.slice(0, 6).map(send), someone.forget(), ...ids.slice(6).map(send)])
         assert.equal(replies[6]!.status, 200)
         assert.equal((await send(ids[0]!)).status, 410)
       }),
@@ -124,7 +115,7 @@ test("the tallies and your own answers in a reply are from the same instant", as
   await Promise.all(
     Array.from({ length: 6 }, async () => {
       while (changing) {
-        const tab = person(server.app, ann.state.key)
+        const tab = person(server.app, ann.account)
         Object.assign(tab.state, { epoch, since: cursor, votesSince: cursor })
         const { stats, votes } = await tab.sync()
         const [, agree, , disagree] = stats.find((row) => row[0] === id)!

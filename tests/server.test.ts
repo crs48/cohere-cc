@@ -1,21 +1,20 @@
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
 import { network, rateLimit } from "../server/ratelimit.ts"
 import { tidyBody } from "../shared/ask.ts"
-import type { Choice, SyncResponse } from "../shared/protocol.ts"
+import { type Choice, PROTOCOL, type SyncResponse, whoIs } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
   newEpoch,
-  newKey,
   newQuestion,
   person,
   root,
   startServer,
   type TestServer,
   until,
+  untilSettled,
 } from "./helpers.ts"
 
 let server: TestServer
@@ -59,7 +58,7 @@ describe("database", () => {
     }
     assert.ok((await news()) > 0, "this is what the server has to prevent")
     await migrate(server.sql, root)
-    await until(async () => (await news()) === 0, "there is nothing left to send")
+    await untilSettled(async () => (await news()) === 0, "there is nothing left to send")
     assert.deepEqual(statsFor(await person(server.app).sync(), id)?.slice(1, 4), [1, 0, 0])
   })
 
@@ -93,7 +92,7 @@ describe("database", () => {
     const answer = async () => {
       const somebody = person(server.app)
       await somebody.push(everything)
-      return () => server.app.request("/api/me", { method: "DELETE", headers: somebody.headers() })
+      return () => somebody.forget()
     }
     const removeFirst = [await answer(), await answer(), await answer()]
     for (const [i, days] of [0, 12, 1_100].entries()) {
@@ -146,12 +145,12 @@ describe("sync", () => {
     }
   })
 
-  test("a first visit gets everything, and has no identity yet", async () => {
+  test("a first visit gets everything, and belongs to nobody yet", async () => {
     const [id] = await addQuestions(server.sql, 1, "first")
     const visitor = person(server.app, null)
     const response = await visitor.sync()
     assert.equal(response.reset, true)
-    assert.equal(response.key, null)
+    assert.equal(response.me, null)
     assert.deepEqual(response.votes, [])
     assert.ok(response.questions.some((q) => q.id === id))
     assert.deepEqual(statsFor(response, id!)?.slice(1, 4), [0, 0, 0])
@@ -172,7 +171,7 @@ describe("sync", () => {
     const bob = person(server.app)
     await ann.sync()
     const first = await ann.push({ [q1]: 1, [q2]: 0, [q3]: -1 })
-    assert.equal(first.key, ann.state.key)
+    assert.equal(whoIs(first.me!), ann.account!.who)
     assert.deepEqual(statsFor(first, q1)?.slice(1, 4), [1, 0, 0])
     assert.deepEqual(statsFor(first, q2)?.slice(1, 4), [0, 1, 0])
     assert.deepEqual(statsFor(first, q3)?.slice(1, 4), [0, 0, 1])
@@ -193,7 +192,7 @@ describe("sync", () => {
     const response = await ann.push(batch)
     for (const id of ids) assert.deepEqual(statsFor(response, id)?.slice(1, 4), [1, 0, 0])
     const [people] = await server.sql`select count(*)::int as n from votes where question_id = ${ids[0]!}`
-    assert.equal(people!.n, 1, "six first requests at once are still one person")
+    assert.equal(people!.n, 1, "six requests at once are still one person")
   })
 
   test("an older answer that arrives late loses", async () => {
@@ -252,7 +251,7 @@ describe("sync", () => {
     held.release()
 
     assert.ok(has(await watcher.sync(), "Slow change to a question"), "the slow change still arrives")
-    await until(async () => (await watcher.sync()).questions.length === 0, "it is quiet again")
+    await untilSettled(async () => (await watcher.sync()).questions.length === 0, "it is quiet again")
   })
 
   test("hiding a question removes it, and showing it again brings back its tallies", async () => {
@@ -284,7 +283,7 @@ describe("sync", () => {
     await server.sql`delete from questions where id = ${id}`
     assert.ok((await ann.sync()).removedQuestions.includes(id))
     // It may come more than once, for as long as an older transaction is still going on somewhere.
-    await until(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
+    await untilSettled(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
     assert.deepEqual((await person(server.app, null).sync()).removedQuestions, [], "newcomers never hear of it")
     assert.equal(await countMismatches(server.sql), 0)
 
@@ -410,8 +409,8 @@ describe("asking questions", () => {
     // From several addresses, so that only the limit for each person is in play.
     const asked = [
       ...(await ann.push([], questions.slice(0, 10))).asked,
-      ...(await person(server.another(), ann.state.key).push([], questions.slice(10, 20))).asked,
-      ...(await person(server.another(), ann.state.key).push([], questions.slice(20))).asked,
+      ...(await person(server.another(), ann.account).push([], questions.slice(10, 20))).asked,
+      ...(await person(server.another(), ann.account).push([], questions.slice(20))).asked,
     ]
     assert.deepEqual(
       asked.map((a) => a.status),
@@ -458,137 +457,13 @@ describe("asking questions", () => {
   })
 })
 
-describe("identity", () => {
-  const cookieOf = (response: Response) => response.headers.get("set-cookie") ?? ""
-
-  test("the cookie alone is enough to be recognised", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "cookie")) as [string]
-    const ann = person(server.app)
-    const pushed = await ann.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
-    const cookie = cookieOf(pushed)
-    assert.match(cookie, /^cohere_key=[\w-]+; Max-Age=34560000; Path=\/; HttpOnly; SameSite=Lax$/i)
-
-    const forgetful = await server.app.request("/api/sync", {
-      headers: { "x-cohere-protocol": "1", cookie: cookie.split(";")[0]! },
-    })
-    const response = (await forgetful.json()) as SyncResponse
-    assert.equal(response.key, ann.state.key, "and the browser gets its key back")
-    assert.equal(voteFor(response, id)?.[1], 1)
-    assert.equal(cookieOf(forgetful), "", "no need to set it again")
-  })
-
-  test("the key alone is enough too, and restores the cookie", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "key")) as [string]
-    const ann = person(server.app)
-    await ann.push({ [id]: -1 })
-    const response = await server.app.request("/api/sync", {
-      headers: { "x-cohere-protocol": "1", "x-cohere-key": ann.state.key! },
-    })
-    assert.match(cookieOf(response), new RegExp(`cohere_key=${ann.state.key}`))
-  })
-
-  test("a known identity beats a new key made up since", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "both")) as [string]
-    const ann = person(server.app)
-    await ann.push({ [id]: 1 })
-    const response = await server.app.request("/api/sync", {
-      headers: { "x-cohere-protocol": "1", "x-cohere-key": newKey(), cookie: `cohere_key=${ann.state.key}` },
-    })
-    assert.equal(((await response.json()) as SyncResponse).key, ann.state.key)
-  })
-
-  test("a browser with no key at all is given one when it answers", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "nokey")) as [string]
-    const response = await person(server.app, null).push({ [id]: 1 })
-    assert.match(response.key ?? "", /^[\w-]{32}$/)
-  })
-
-  test("the server never stores the key itself", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "hash")) as [string]
-    const ann = person(server.app)
-    await ann.push({ [id]: 1 })
-    const hashed = createHash("sha256").update(ann.state.key!).digest("hex")
-    const rows = await server.sql`select * from users where key_hash = ${hashed}`
-    assert.equal(rows.length, 1)
-    assert.ok(!JSON.stringify(rows).includes(ann.state.key!))
-  })
-
-  test("the cookie is secure behind https", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "https")) as [string]
-    const ann = person(server.another({ behindProxy: true }))
-    const response = await ann.raw(
-      { epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] },
-      { "x-forwarded-proto": "https", "x-real-ip": "203.0.113.9" },
-    )
-    assert.match(cookieOf(response), /; Secure/i)
-  })
-
-  test("deleting my answers takes them out of every tally", async () => {
-    const ids = await addQuestions(server.sql, 3, "forget")
-    const ann = person(server.app)
-    const bob = person(server.app)
-    const question = newQuestion("Will this outlive its author?")
-    await ann.push(
-      ids.map((id): [string, Choice, number] => [id, 1, Date.now()]),
-      [question],
-    )
-    await bob.push({ [ids[0]!]: -1 })
-    const response = await server.app.request("/api/me", {
-      method: "DELETE",
-      headers: { "x-cohere-protocol": "1", "x-cohere-key": ann.state.key! },
-    })
-    assert.equal(response.status, 200)
-    assert.match(cookieOf(response), /cohere_key=; Max-Age=0/i)
-    const seen = await person(server.app, null).sync()
-    assert.deepEqual(statsFor(seen, ids[0]!)?.slice(1, 4), [0, 0, 1])
-    assert.deepEqual(statsFor(seen, ids[1]!)?.slice(1, 4), [0, 0, 0])
-    assert.ok(
-      seen.questions.some((q) => q.id === question.id),
-      "the question stays, without a name on it",
-    )
-    assert.equal(await countMismatches(server.sql), 0)
-  })
-
-  test("whoever has done that is gone for good, and can begin again as somebody new", async () => {
-    const [id] = (await addQuestions(server.sql, 1, "anew")) as [string]
-    const send = (key: string | null, cookie: string | null, votes: [string, Choice, number][] = []) =>
-      server.app.request(votes.length > 0 ? "/api/push" : "/api/sync", {
-        method: votes.length > 0 ? "POST" : "GET",
-        headers: {
-          "x-cohere-protocol": "1",
-          "content-type": "application/json",
-          ...(key ? { "x-cohere-key": key } : {}),
-          ...(cookie ? { cookie: `cohere_key=${cookie}` } : {}),
-        },
-        ...(votes.length > 0
-          ? { body: JSON.stringify({ epoch: null, since: 0, votesSince: 0, votes, questions: [] }) }
-          : {}),
-      })
-    const [old, fresh] = [newKey(), newKey()]
-    assert.equal((await send(old, null, [[id, 1, Date.now()]])).status, 200)
-    const headers = { "x-cohere-protocol": "1", "x-cohere-key": old }
-    await server.app.request("/api/me", { method: "DELETE", headers })
-    assert.equal((await send(old, null)).status, 410)
-    assert.equal((await send(old, null, [[id, 1, Date.now()]])).status, 410)
-
-    // The old cookie may still be there, if a late reply has set it again.
-    const anew = (await (await send(fresh, old, [[id, -1, Date.now()]])).json()) as SyncResponse
-    assert.equal(anew.key, fresh)
-    assert.deepEqual(statsFor(anew, id)?.slice(1, 4), [0, 0, 1])
-    const unknown = (await (await send(null, old)).json()) as SyncResponse
-    assert.equal(unknown.key, null)
-    // And an old page may send its answers along with the new cookie.
-    assert.equal((await send(old, fresh, [[id, 1, Date.now() + 5]])).status, 410)
-    assert.deepEqual(statsFor(await person(server.app, null).sync(), id)?.slice(1, 4), [0, 0, 1])
-  })
-})
-
 describe("requests that should not work", () => {
   test("without the protocol header, which another site cannot send", async () => {
     for (const [path, init] of [
       ["/api/sync", {}],
-      ["/api/push?protocol=1", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }],
-      ["/api/me?protocol=1", { method: "DELETE" }],
+      ["/api/push?protocol=2", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }],
+      ["/api/me?protocol=2", { method: "DELETE" }],
+      ["/api/signout?protocol=2", { method: "POST" }],
       ["/api/live", {}],
     ] as const) {
       const response = await server.app.request(path, init)
@@ -631,12 +506,12 @@ describe("requests that should not work", () => {
   test("a flood from one address is slowed down, and others are not", async () => {
     const app = server.another({ behindProxy: true })
     const hit = (ip: string) =>
-      app.request("/api/sync?since=1", { headers: { "x-cohere-protocol": "2", "x-real-ip": ip } })
+      app.request("/api/sync?since=1", { headers: { "x-cohere-protocol": "1", "x-real-ip": ip } })
     assert.equal((await hit("198.51.100.1")).status, 409, "old pages are told to update before anything else")
     const push = async (ip: string) =>
       app.request("/api/push", {
         method: "POST",
-        headers: { "x-cohere-protocol": "1", "content-type": "application/json", "x-real-ip": ip },
+        headers: { "x-cohere-protocol": String(PROTOCOL), "content-type": "application/json", "x-real-ip": ip },
         body: "{}",
       })
     const statuses = await Promise.all(Array.from({ length: 3_000 }, () => push("198.51.100.2").then((r) => r.status)))

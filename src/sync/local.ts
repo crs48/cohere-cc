@@ -1,5 +1,7 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb"
+import type { CircleResponse, CircleRow } from "../../shared/people.ts"
 import type { Question, StatsRow, Topic } from "../../shared/protocol.ts"
+import type { CircleSize } from "./circle.ts"
 import type { Asked, Meta, Patch, Saved, Vote } from "./store.ts"
 
 interface Schema extends DBSchema {
@@ -8,10 +10,11 @@ interface Schema extends DBSchema {
   stats: { key: string; value: StatsRow }
   votes: { key: string; value: Vote }
   asked: { key: string; value: Asked }
-  /** "sync" holds the cursors, "key" holds this browser's identity. */
-  meta: { key: string; value: Meta | string }
+  circle: { key: string; value: CircleRow }
+  /** "sync" holds the cursors, "circle" how many people that are, and "who" says whose answers these are. */
+  meta: { key: string; value: Meta | CircleSize | string }
 }
-const STORES = ["topics", "questions", "stats", "votes", "asked", "meta"] as const
+const STORES = ["topics", "questions", "stats", "votes", "asked", "circle", "meta"] as const
 
 /**
  * The copy of everything that this browser keeps in IndexedDB, so that the next visit
@@ -26,7 +29,7 @@ export class Local {
   readonly #name: string
   #database: Promise<IDBPDatabase<Schema>> | undefined
 
-  constructor(name = "cohere") {
+  constructor(name: string) {
     this.#name = name
   }
 
@@ -71,14 +74,16 @@ export class Local {
   async load(): Promise<Saved | null> {
     return this.#attempt(async (database) => {
       const tx = database.transaction(STORES)
-      const [topics, questions, stats, votes, asked, meta, key] = await Promise.all([
+      const [topics, questions, stats, votes, asked, rows, meta, size, who] = await Promise.all([
         tx.objectStore("topics").getAll(),
         tx.objectStore("questions").getAll(),
         tx.objectStore("stats").getAll(),
         tx.objectStore("votes").getAll(),
         tx.objectStore("asked").getAll(),
+        tx.objectStore("circle").getAll(),
         tx.objectStore("meta").get("sync"),
-        tx.objectStore("meta").get("key"),
+        tx.objectStore("meta").get("circle"),
+        tx.objectStore("meta").get("who"),
       ])
       return {
         topics,
@@ -87,23 +92,26 @@ export class Local {
         votes,
         asked,
         meta: (meta as Meta | undefined) ?? null,
-        key: (key as string | undefined) ?? null,
+        circle: size ? { ...(size as CircleSize), rows } : null,
+        who: (who as string | undefined) ?? null,
       }
     })
   }
 
   /**
    * Save something you just did. The whole write is handed to the browser at once, so it
-   * goes through even if the page is closed a moment later.
+   * goes through even if the page is closed a moment later. False if the browser refuses.
    */
-  async saveOwn({ votes, asked }: Patch): Promise<void> {
-    await this.#attempt(async (database) => {
+  async saveOwn({ votes, asked }: Patch): Promise<boolean> {
+    const isSaved = await this.#attempt(async (database) => {
       const tx = database.transaction(["votes", "asked"], "readwrite")
       for (const vote of votes) void tx.objectStore("votes").put(vote, vote.questionId)
       for (const item of asked) void tx.objectStore("asked").put(item, item.question.id)
       tx.commit()
       await tx.done
+      return true
     })
+    return isSaved ?? false
   }
 
   /** Save what came from the server. IndexedDB runs writes in the order they were asked for. */
@@ -111,26 +119,39 @@ export class Local {
     await this.#attempt((database) => writePatch(database, patch))
   }
 
-  /** This browser's identity, made up the first time it is needed. Every tab gets the same one. */
-  async identity(): Promise<string | null> {
-    return this.#attempt(async (database) => {
-      const tx = database.transaction("meta", "readwrite")
-      let key = (await tx.store.get("key")) as string | undefined
-      if (!key) {
-        key = randomKey()
-        await tx.store.put(key, "key")
+  /** Save what the people around you say, for as long as this copy is yours. */
+  async saveCircle(who: string, { reset, rows, ready, following, followers }: CircleResponse): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(["circle", "meta"], "readwrite")
+      const [circle, meta] = [tx.objectStore("circle"), tx.objectStore("meta")]
+      const work: Promise<unknown>[] = []
+      if ((await meta.get("who")) === who) {
+        if (reset) work.push(circle.clear())
+        for (const row of rows) work.push(circle.put(row, row[0]))
+        work.push(meta.put({ ready, following, followers }, "circle"))
       }
-      await tx.done
-      return key
+      await Promise.all([...work, tx.done])
     })
   }
 
-  /** Delete everything, unless another tab has already begun again under a new key. */
-  async clear(key: string | null): Promise<void> {
+  /** From now on this copy is theirs. What they deleted on another device before they came back goes away. */
+  async begin(who: string): Promise<void> {
     await this.#attempt(async (database) => {
       const tx = database.transaction(STORES, "readwrite")
-      const saved = await tx.objectStore("meta").get("key")
-      if (!saved || saved === key) await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
+      if ((await tx.objectStore("meta").get("who")) !== who) {
+        await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
+        await tx.objectStore("meta").put(who, "who")
+      }
+      await tx.done
+    })
+  }
+
+  /** Delete everything, unless they have signed in again since, and another tab has already begun anew. */
+  async clear(who: string | null): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(STORES, "readwrite")
+      const saved = await tx.objectStore("meta").get("who")
+      if (!saved || saved === who) await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
       await tx.done
     })
   }
@@ -146,6 +167,9 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   const meta = tx.objectStore("meta")
   const work: Promise<unknown>[] = []
 
+  const owner = await meta.get("who")
+  // They have deleted everything and signed in again, and this tab has yet to hear of it.
+  if (owner && owner !== patch.who) return tx.done
   const saved = (await meta.get("sync")) as Meta | undefined
   // Another tab has started over since, with a database that has been replaced or restarted.
   const isOutdated = !patch.replace && saved !== undefined && saved.epoch !== patch.meta.epoch
@@ -187,14 +211,6 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   for (const id of patch.removedVotes) work.push(votes.delete(id))
   for (const item of patch.asked) work.push(asked.put(item, item.question.id))
   for (const id of patch.removedAsked) work.push(asked.delete(id))
-  if (patch.key) work.push(meta.put(patch.key, "key"))
+  if (patch.who) work.push(meta.put(patch.who, "who"))
   await Promise.all([...work, tx.done])
-}
-
-/** 24 random bytes, as text that is safe in a header or a cookie. */
-export function randomKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24))
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
 }

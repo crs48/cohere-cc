@@ -2,19 +2,29 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
-import { updateNow } from "@/lib/updates"
-import type { Question } from "../../shared/protocol.ts"
+import { useSignal } from "@/lib/signal"
+import { lastHandle } from "@/lib/signin"
+import { loadAgain, updateNow } from "@/lib/updates"
+import type { Me, Question } from "../../shared/protocol.ts"
+import { createBefore } from "./before.ts"
+import { type Around, CircleKeeper, type CircleSize } from "./circle.ts"
 import { Engine } from "./engine.ts"
 import { Local } from "./local.ts"
+import { type Neighbors, People, type Portrait } from "./people.ts"
 import { type Asked, Store, type Subject, type View } from "./store.ts"
+import { nameOfCopy, whoIn } from "./who.ts"
+
+const who = whoIn(document.cookie)
+const name = nameOfCopy(who)
+const local = new Local(name)
 
 /** This page's store, and the engine that keeps it in step with the server. */
-export const store = new Store()
+export const store = new Store(who)
 
 export const engine = new Engine({
   store,
-  local: new Local(),
-  channel: "BroadcastChannel" in globalThis ? new BroadcastChannel("cohere") : undefined,
+  local,
+  channel: "BroadcastChannel" in globalThis ? new BroadcastChannel(name) : undefined,
   fetch: (path, init) => fetch(path, init),
   onRejected: (rejected) => {
     // Whoever is still looking at one gets their words back at once. The rest can wait (see Status).
@@ -29,13 +39,32 @@ export const engine = new Engine({
     const moved = accepted.find(({ mine, now }) => mine.id !== now.id && location.pathname === `/q/${mine.id}`)
     if (moved) navigate(`/q/${moved.now.id}`, { replace: true })
     const { now } = accepted[0]!
-    const text = welcome(accepted, store.votes.has(now.id))
+    const text = welcome(accepted, store.isAnswered(now.id))
     if (accepted.length > 1) notify(text, link("See them", "/?sort=new&show=all&from=visitors"))
     else notify(text, location.pathname === `/q/${now.id}` ? undefined : link("See it", `/q/${now.id}`))
   },
   onOutdated: () => void updateNow(),
   onForgotten: () => location.reload(),
+  onSomebodyElse: loadAgain,
 })
+export const circle = new CircleKeeper({ store, engine, local })
+export const people = new People(engine)
+export const { before, adopt, discard } = createBefore(engine)
+
+store.watch("me", () => {
+  const { me } = store
+  // Until the server has said more, the DID stands in for the handle.
+  if (me && me.handle !== me.did) lastHandle.set(me.handle)
+})
+
+/** On another tab, somebody may have signed in or out while nobody was looking at this one. */
+function compare(): void {
+  const known = store.connection.signedOut ? null : store.who
+  if (!document.hidden && whoIn(document.cookie) !== known) location.reload()
+}
+document.addEventListener("visibilitychange", compare)
+// Going back brings up a page the way it was left.
+addEventListener("pageshow", ({ persisted }) => persisted && compare())
 
 const link = (label: string, to: string) => ({ label, run: () => void navigate(to) })
 
@@ -55,6 +84,29 @@ function useWatched<T>(target: string, read: () => T): T {
 export const useQuestion = (id: string): Question | undefined => useWatched(id, () => store.question(id))
 export const useView = (id: string): View => useWatched(id, () => store.view(id))
 export const useConnection = () => useWatched("connection", () => store.connection)
+/** You, or null if nobody is signed in. */
+export const useMe = (): Me | null => useWatched("me", () => store.me)
+/** What the people around you say about a question. */
+export const useCircle = (id: string): Around => useSyncExternalStore(store.circle.watch, () => store.circle.around(id))
+/** How many people around you are here. */
+export const useCircleSize = (): CircleSize => useSyncExternalStore(store.circle.watch, () => store.circle.size)
+
+/** Who around you is here, and how much you agree with each of them. */
+export function usePeople(): Neighbors {
+  const { online } = useConnection()
+  const size = useCircleSize()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: both are a reason to ask again
+  useEffect(() => void people.refresh(), [online, size])
+  return useSignal(people.around)
+}
+
+/** Somebody's name, and what they have answered. */
+export function useProfile(did: string): Portrait {
+  const { online } = useConnection()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the connection is back, it is worth another try
+  useEffect(() => void people.look(did), [did, online])
+  return useSignal(people.portrait(did))
+}
 
 /** Draw this component again whenever something changes in the whole of a subject. */
 export const useSubject = (subject: Subject): number => useWatched(subject, () => store.revision(subject))

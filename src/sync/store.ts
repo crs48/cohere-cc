@@ -3,17 +3,20 @@ import type {
   Changes,
   Choice,
   LiveMessage,
+  Me,
   Question,
   StatsRow,
   SyncResponse,
   Topic,
   VoteRow,
 } from "../../shared/protocol.ts"
+import { Circle, type SavedCircle } from "./circle.ts"
 
 /** Your answer to one question. */
 export interface Vote {
   questionId: string
-  choice: Choice
+  /** Null if you have taken it back. This stays all the same, or an older answer could come back from somewhere. */
+  choice: Choice | null
   at: number
   /** What the server's tally already includes for you, or null for nothing. */
   counted: Choice | null
@@ -49,6 +52,8 @@ export interface Meta {
   contact?: string | null
   /** Whether somebody reads new questions before everybody gets to see them. */
   review?: boolean | undefined
+  /** Whoever is signed in, the way the server last had them. */
+  me?: Me | null
 }
 
 /** What changed, for writing to IndexedDB. */
@@ -67,12 +72,14 @@ export interface Patch {
   removedVotes: string[]
   removedAsked: string[]
   meta: Meta
-  key: string | null
+  /** Whose answers these are. */
+  who: string | null
 }
 
-export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "votes" | "asked" | "key"> {
+export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "votes" | "asked" | "who"> {
   /** Null if the page was closed before the questions were saved. */
   meta: Meta | null
+  circle?: SavedCircle | null
 }
 
 /** What one question shows on screen. Replaced and never changed, so React can compare it by identity. */
@@ -90,14 +97,17 @@ export interface View {
  *   answers     you answered something
  *   tallies     somebody did
  *   connection  we reached the server, or lost it
+ *   me          you have another name or picture
  */
-export type Subject = "catalogue" | "answers" | "tallies" | "connection"
+export type Subject = "catalogue" | "answers" | "tallies" | "connection" | "me"
 
 export interface Connection {
   /** Whether the last attempt to reach the server worked. */
   online: boolean
   /** Whether we have caught up with the server since the page opened. */
   caughtUp: boolean
+  /** The server does not know any more who this is. What you answer waits here until you have signed in again. */
+  signedOut: boolean
 }
 
 /**
@@ -111,15 +121,30 @@ export class Store {
   readonly stats = new Map<string, StatsRow>()
   readonly votes = new Map<string, Vote>()
   readonly asked = new Map<string, Asked>()
+  readonly circle = new Circle()
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
-  key: string | null = null
-  connection: Connection = { online: true, caughtUp: false }
+  /** Whose page this is, or null if nobody is signed in. As long as it is open, it is nobody else's. */
+  readonly who: string | null
+  connection: Connection = { online: true, caughtUp: false, signedOut: false }
 
   readonly #views = new Map<string, View>()
   readonly #watchers = new Map<string, Set<() => void>>()
-  readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0 }
+  readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0, me: 0 }
+  /** You, as long as the server has not said more than `who` does. */
+  readonly #unnamed: Me | null
+
+  constructor(who: string | null = null) {
+    this.who = who
+    const [did = "", id = ""] = who?.split("#") ?? []
+    this.#unnamed = who === null ? null : { did, id, handle: did, name: null, avatar: null }
+  }
 
   // ---------------------------------------------------------------- reading
+
+  /** You, or null if nobody is signed in. */
+  get me(): Me | null {
+    return this.#unnamed && (this.meta.me ?? this.#unnamed)
+  }
 
   get contact(): string | null {
     return this.meta.contact ?? null
@@ -133,6 +158,11 @@ export class Store {
   isWaiting(id: string): boolean {
     const status = this.asked.get(id)?.status
     return status === "review" || (status === "sending" && this.review)
+  }
+
+  /** Whether you have an answer to this question. `votes` also has those that you have taken back. */
+  isAnswered(id: string): boolean {
+    return (this.votes.get(id)?.choice ?? null) !== null
   }
 
   question(id: string): Question | undefined {
@@ -198,9 +228,10 @@ export class Store {
 
   // ---------------------------------------------------------------- your own changes
 
-  answer(id: string, choice: Choice, now: number): Patch | null {
+  /** Without a choice, you take back what you have said. */
+  answer(id: string, choice: Choice | null, now: number): Patch | null {
     const before = this.votes.get(id)
-    if (before?.choice === choice) return null
+    if ((before?.choice ?? null) === choice) return null
     const vote: Vote = {
       questionId: id,
       choice,
@@ -212,6 +243,21 @@ export class Store {
     this.votes.set(id, vote)
     this.#announce([id], ["answers"])
     return this.#patch({ votes: [vote] })
+  }
+
+  /** Answers from another time, which you have only now said are yours. What you have said since stays. */
+  takeOver(rows: VoteRow[]): Patch {
+    const votes = rows.flatMap(([questionId, choice, at]): Vote[] => {
+      const mine = this.votes.get(questionId)
+      if (mine && mine.at >= at) return []
+      return [{ questionId, choice, at, counted: mine?.counted ?? null, dirty: true }]
+    })
+    for (const vote of votes) this.votes.set(vote.questionId, vote)
+    this.#announce(
+      votes.map((vote) => vote.questionId),
+      ["answers"],
+    )
+    return this.#patch({ votes })
   }
 
   ask(question: Question): Patch {
@@ -248,7 +294,7 @@ export class Store {
   /** How many of the questions that are here you have answered. */
   get answered(): number {
     let count = 0
-    for (const id of this.votes.keys()) if (this.questions.has(id)) count++
+    for (const id of this.votes.keys()) if (this.questions.has(id) && this.isAnswered(id)) count++
     return count
   }
 
@@ -274,9 +320,10 @@ export class Store {
 
   // ---------------------------------------------------------------- changes from elsewhere
 
-  setConnection(connection: Connection): void {
-    if (connection.online === this.connection.online && connection.caughtUp === this.connection.caughtUp) return
-    this.connection = connection
+  setConnection(change: Partial<Connection>): void {
+    const now = { ...this.connection, ...change }
+    if (isAlike(now, this.connection)) return
+    this.connection = now
     this.#announce([], ["connection"])
   }
 
@@ -288,7 +335,7 @@ export class Store {
     for (const vote of saved.votes) this.votes.set(vote.questionId, vote)
     for (const asked of saved.asked) this.asked.set(asked.question.id, asked)
     if (saved.meta) this.meta = saved.meta
-    this.key = saved.key
+    if (saved.circle) this.circle.take({ reset: true, ...saved.circle })
     this.#announceAll()
   }
 
@@ -310,17 +357,20 @@ export class Store {
       this.votes.delete(mine.id)
       removedVotes.push(mine.id)
       changed.add(mine.id)
-      if (vote.dirty && !this.votes.has(now.id)) late.set(now.id, vote)
+      // As on the server: what you have said about the other one stays, unless you had taken that back by then.
+      const other = this.votes.get(now.id)
+      if (vote.dirty && (!other || (other.choice === null && other.at < vote.at))) late.set(now.id, vote)
     }
 
     // Your answers, as the server has them. They are from the same instant as the tallies above.
     const theirs = new Set(response.votes.map((row) => row[0]))
     const sentAt = new Map(sent.map((vote) => [vote.questionId, vote.at]))
     for (const row of response.votes) {
-      votes.set(row[0], reconcile(this.votes.get(row[0]), row, sentAt.get(row[0]), response.reset))
+      const [id] = row
+      votes.set(id, reconcile(this.votes.get(id), row, sentAt.get(id), response.reset))
     }
     for (const [id, { choice, at }] of late) {
-      const theirs = votes.get(id)
+      const theirs = votes.get(id) ?? (response.reset ? undefined : this.votes.get(id))
       if (theirs && (theirs.at >= at || theirs.choice === choice)) continue
       votes.set(id, { questionId: id, choice, at, counted: theirs?.counted ?? null, dirty: true })
     }
@@ -348,7 +398,8 @@ export class Store {
     }
     for (const [id, vote] of votes) {
       // One that is no news goes along to be saved all the same, in case that failed the first time.
-      if (isSame(this.votes.get(id), vote)) continue
+      const mine = this.votes.get(id)
+      if (mine && isAlike(mine, vote)) continue
       this.votes.set(id, vote)
       changed.add(id)
     }
@@ -359,8 +410,9 @@ export class Store {
       votesCursor: response.reset ? response.votesCursor : Math.max(before.votesCursor, response.votesCursor),
       contact: response.contact ?? null,
       review: response.review,
+      // The same as before stays the same object, so that nothing is drawn again for it.
+      me: before.me && response.me && isAlike(before.me, response.me) ? before.me : response.me,
     }
-    if (response.key) this.key = response.key
 
     const patch = this.#patch({
       ...changes,
@@ -374,6 +426,7 @@ export class Store {
     else {
       const subjects = this.#subjects(patch, changed)
       if (this.contact !== (before.contact ?? null) || this.meta.review !== before.review) subjects.push("catalogue")
+      if (this.meta.me !== before.me) subjects.push("me")
       this.#announce(changed, subjects)
     }
     return { patch, rejected, accepted }
@@ -508,7 +561,7 @@ export class Store {
 
   #announceAll(): void {
     const everything = new Set([...this.#views.keys(), ...this.#watchers.keys()])
-    this.#announce(everything, ["catalogue", "answers", "tallies"])
+    this.#announce(everything, ["catalogue", "answers", "tallies", "me"])
   }
 
   #patch(changes: Partial<Patch>): Patch {
@@ -526,7 +579,7 @@ export class Store {
       removedAsked: [],
       ...changes,
       meta: this.meta,
-      key: this.key,
+      who: this.who,
     }
   }
 }
@@ -552,5 +605,6 @@ function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefi
   return mine
 }
 
-const isSame = (a: Vote | undefined, b: Vote): boolean =>
-  a !== undefined && a.choice === b.choice && a.at === b.at && a.counted === b.counted && a.dirty === b.dirty
+/** For small things without anything nested in them. */
+const isAlike = <T extends object>(a: T, b: T): boolean =>
+  (Object.keys({ ...a, ...b }) as (keyof T)[]).every((name) => a[name] === b[name])

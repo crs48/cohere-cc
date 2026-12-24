@@ -11,6 +11,7 @@ import { formatCount, plural } from "@/lib/numbers"
 import { Link } from "@/lib/router"
 import { autoAdvance } from "@/lib/settings"
 import { useSignal } from "@/lib/signal"
+import { lastHandle } from "@/lib/signin"
 import { PATTERN, type Summary, summarize } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
 import { engine, store, useSubject } from "@/sync/client"
@@ -69,6 +70,7 @@ export function You() {
               Cohere doesn’t know who you are. Your answers are tied to a random key that lives in this browser. Other
               people only ever see totals.
             </p>
+            {/* Also if you have taken every one of them back, because the server keeps a note of that. */}
             {store.votes.size > 0 && <DeleteAnswers />}
           </Card>
         </Section>
@@ -148,6 +150,7 @@ function AdvanceSetting() {
 function DeleteAnswers() {
   const forget = async () => {
     await engine.forget()
+    lastHandle.set(null)
     // Going back would show this page as it was, with all the answers still on it.
     addEventListener("pageshow", () => location.reload())
     location.assign("/")

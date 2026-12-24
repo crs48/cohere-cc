@@ -42,7 +42,8 @@ export function arrange(store: Store, { topicId, from, sort, show, search, seed 
   const { matches, close } = find(search, here, store.topics)
   const chosen = here.filter(
     (question) =>
-      (!matches || matches.has(question)) && (show === "all" || store.votes.has(question.id) === (show === "answered")),
+      (!matches || matches.has(question)) &&
+      (show === "all" || store.isAnswered(question.id) === (show === "answered")),
   )
 
   const rank: Record<Sort, (question: Question) => number> = {

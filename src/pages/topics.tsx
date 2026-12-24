@@ -64,7 +64,7 @@ export function Topics() {
                 sum={{
                   ...NOTHING,
                   questions: visitors.length,
-                  answered: visitors.filter((id) => store.votes.has(id)).length,
+                  answered: visitors.filter((id) => store.isAnswered(id)).length,
                 }}
               >
                 Asked by visitors

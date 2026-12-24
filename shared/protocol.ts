@@ -1,19 +1,35 @@
 /**
  * What the browser and the server say to each other.
  *
- *   GET    /api/sync   everything that changed since the cursors the browser holds
- *   POST   /api/push   answers and new questions from this browser, then the same as sync
- *   GET    /api/live   a stream of changes, as other people make them
- *   DELETE /api/me     forget this browser and everything it answered
+ *   GET    /api/sync     everything that changed since the cursors the browser holds
+ *   POST   /api/push     your answers and new questions, then the same as sync
+ *   GET    /api/live     a stream of changes, as other people make them
+ *   POST   /api/signin   where to go to sign in with Bluesky
+ *   POST   /api/signout  this browser is nobody's any more
+ *   DELETE /api/me       forget you and everything you answered
+ *   GET    /api/before   how much this browser answered when nobody had to sign in
+ *   DELETE /api/before   forget that
  *
- * What the owners say to it about new questions is in review.ts.
+ * What it says about the people around you is in people.ts, and what the owners say to it about new
+ * questions is in review.ts.
  */
 
 /** Raise this when an old browser tab could misread a new response. It will reload itself. */
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 
 export const PROTOCOL_HEADER = "x-cohere-protocol"
-export const KEY_HEADER = "x-cohere-key"
+
+/**
+ * With every request a page says whom it belongs to: <did>#<id>. That proves nothing. The session does,
+ * in a cookie that no page can read. But somebody else may have signed in on another tab since, and then
+ * the two do not agree, and no answer gets a name that it was not given for.
+ */
+export const WHO_HEADER = "x-cohere-who"
+/** Where a page finds that out. */
+export const WHO_COOKIE = "cohere_who"
+
+/** The key that each browser made up for itself when nobody had to sign in. Only /api/before still knows it. */
+export const OLD_KEY_HEADER = "x-cohere-key"
 
 /** Disagree, pass, agree. */
 export type Choice = -1 | 0 | 1
@@ -32,7 +48,43 @@ export interface Question {
   body: string
   /** Unix milliseconds. */
   createdAt: number
+  /** Whoever asked it, if they have an account and nothing against being named to everybody. */
+  by?: Person
 }
+
+/** Somebody on Bluesky, as everybody here sees them. */
+export interface Person {
+  /** Who they are. The rest can change. */
+  did: string
+  handle: string
+  name: string | null
+  /** The address of a small picture. */
+  avatar: string | null
+}
+
+/** You. Whoever deletes everything and signs in again gets another id, so that nothing old comes back. */
+export interface Me extends Person {
+  id: string
+}
+
+export const whoIs = ({ did, id }: Pick<Me, "did" | "id">): string => `${did}#${id}`
+
+export interface SignInRequest {
+  /** Whatever they have typed. Without it, Bluesky asks them who they are. */
+  handle?: string
+  /** They have no account yet, and want to make one there. */
+  create?: boolean
+  /** Which page to come back to, as a path on this site. */
+  back: string
+  /** Which version of the words about answering in public they have said yes to. */
+  agreed: string
+}
+
+/** The address to go to now. Otherwise nobody has that handle, or Bluesky does not answer. */
+export type SignInReply = { url: string } | { problem: "handle" | "unreachable" }
+
+/** If nobody is signed in after all, the page they come back to finds the reason in its address, as ?signin= */
+export type SignInProblem = "cancelled" | "failed" | "other-browser"
 
 /**
  * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.
@@ -40,7 +92,8 @@ export interface Question {
  */
 export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
 
-export type VoteRow = [questionId: string, choice: Choice, at: number]
+/** Without a choice, it is an answer that has been taken back. It counts nowhere. */
+export type VoteRow = [questionId: string, choice: Choice | null, at: number]
 
 /** Changes to what everybody sees. Rows are whole, so applying one twice does no harm. */
 export interface Changes {
@@ -75,8 +128,8 @@ export interface SyncResponse extends Changes {
   epoch: string
   /** The response is everything, not a difference: replace what you have. */
   reset: boolean
-  /** The key the server knows this browser by, or null if it has never answered anything. */
-  key: string | null
+  /** Whoever is signed in, or null if nobody is. */
+  me: Me | null
   /** Your own answers. They have their own cursor because the live stream does not carry them. */
   votes: VoteRow[]
   votesCursor: number

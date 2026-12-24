@@ -5,8 +5,8 @@ import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { brotliDecompressSync } from "node:zlib"
 import { connect } from "../server/db.ts"
-import type { SyncResponse } from "../shared/protocol.ts"
-import { addQuestions, newKey, newQuestion, person, startServer, type TestServer } from "./helpers.ts"
+import { PROTOCOL, type SyncResponse } from "../shared/protocol.ts"
+import { addQuestions, handleOf, newQuestion, person, startServer, type TestServer } from "./helpers.ts"
 
 let server: TestServer
 let app: TestServer["app"]
@@ -42,7 +42,7 @@ test("a first visit carries the questions with it", async () => {
   assert.ok(!html.includes("<!--"))
   const snapshot = snapshotIn(html)!
   assert.equal(snapshot.reset, true)
-  assert.equal(snapshot.key, null)
+  assert.equal(snapshot.me, null)
   assert.ok(snapshot.questions.some((q) => q.id === id))
 })
 
@@ -55,7 +55,7 @@ test("while the app starts, the page says already where you are", async () => {
   await ann.push({ [id]: 1 })
   const waiting = async (path: string, headers = {}) => waitingIn(await (await app.request(path, { headers })).text())
   assert.deepEqual(await waiting("/"), ["home", "Questions"], "somebody new is told what this is")
-  assert.deepEqual(await waiting("/", { cookie: `cohere_key=${ann.state.key}` }), ["list", "Questions"])
+  assert.deepEqual(await waiting("/", { cookie: ann.account!.cookie }), ["list", "Questions"])
   assert.deepEqual(await waiting("/t/topic-a"), ["topic", "Topic A"])
   assert.deepEqual(await waiting(`/q/${id}`), ["question", "Is this wait-001 a question?"])
   assert.deepEqual(await waiting("/topics"), ["page", "Topics"])
@@ -89,19 +89,23 @@ test("somebody we know gets their own answers, and nobody else does", async () =
   const [id] = (await addQuestions(server.sql, 1, "mine")) as [string]
   const ann = person(server.app)
   await ann.push({ [id]: 1 })
-  const html = await (await app.request("/", { headers: { cookie: `cohere_key=${ann.state.key}` } })).text()
+  const { did, id: number, cookie } = ann.account!
+  const html = await (await app.request("/", { headers: { cookie } })).text()
   assert.deepEqual(
     snapshotIn(html)!.votes.map((v) => v.slice(0, 2)),
     [[id, 1]],
   )
-  assert.ok(!html.includes(ann.state.key!), "the key itself is not in the page")
+  assert.deepEqual(snapshotIn(html)!.me, { did, id: number, handle: handleOf(did), name: null, avatar: null })
+  assert.ok(!html.includes(cookie.match(/session=([^;]+)/)![1]!), "what is in the cookie is not in the page")
   assert.deepEqual(snapshotIn(await (await app.request("/")).text())!.votes, [])
 })
 
 test("what people write cannot break out of the page", async () => {
   const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot--><!--heading--> data-page="home"`
   const question = newQuestion(nasty)
-  await person(server.app).push([], [question])
+  const author = person(server.app)
+  await author.push([], [question])
+  await server.sql`update users set name = ${nasty} where did = ${author.account!.did}`
   const fresh = server.another({ site: directory })
   const html = await (await fresh.request(`/q/${question.id}`)).text()
   assert.equal(html.match(/<script/g)?.length, 1)
@@ -109,7 +113,7 @@ test("what people write cannot break out of the page", async () => {
   assert.ok(!html.includes("<script>alert"))
   assert.match(html, /<meta property="og:title" content="&#60;\/script&#62;/)
   assert.match(waitingIn(html)![1]!, /^&#60;\/script&#62;.*&#60;!--heading--&#62; data-page=&#34;home&#34;$/)
-  assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty))
+  assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty && q.by?.name === nasty))
 })
 
 test("link previews name the question or the topic", async () => {
@@ -145,7 +149,7 @@ test("unknown addresses are a 404 that still opens the app", async () => {
   assert.match(old.headers.get("content-type")!, /javascript/)
   assert.equal(old.headers.get("cache-control"), "no-store")
   assert.match(await old.text(), /location\.reload\(\)/, "a page from before an update fetches itself again")
-  assert.equal((await app.request("/api/nope", { headers: { "x-cohere-protocol": "1" } })).status, 404)
+  assert.equal((await app.request("/api/nope", { headers: { "x-cohere-protocol": String(PROTOCOL) } })).status, 404)
 })
 
 test("compression and caching", async () => {
@@ -185,7 +189,7 @@ test("without the database there is still a page, for whoever comes from whereve
   const lost = connect("postgres://nobody@127.0.0.1:1/nothing")
   const alone = server.another({ site: directory, sql: lost })
   for (const path of ["/", "/topics", "/t/topic-a", "/q/some-question"]) {
-    for (const cookie of ["", `cohere_key=${newKey()}`]) {
+    for (const cookie of ["", "session=something"]) {
       const response = await alone.request(path, { headers: { cookie } })
       assert.equal(response.status, 200, path)
       const html = await response.text()

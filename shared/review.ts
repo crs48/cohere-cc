@@ -14,7 +14,7 @@ export const REVIEW_HEADER = "x-cohere-review"
 export const MIN_REVIEW_KEY = 20
 
 export interface Queue {
-  /** Whoever asked a question stays unknown here, too. */
+  /** With the name that everybody is going to see, if there is one. */
   waiting: Question[]
   /** How many there are, in case they do not all fit in one reply. */
   total: number

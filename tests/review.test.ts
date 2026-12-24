@@ -8,6 +8,7 @@ import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
+  handleOf,
   newQuestion,
   owner as openReview,
   person,
@@ -115,8 +116,13 @@ describe("the key", () => {
     const write = (...args: unknown[]) => written.push(...args.map((arg) => (arg instanceof Error ? arg.stack : arg)))
     Object.assign(console, { log: write, warn: write, error: write })
     try {
-      const broken = { begin: () => Promise.reject(new Error("The database is away")) }
-      const app = server.another({ sql: Object.assign(() => broken.begin(), broken) as unknown as TestServer["sql"] })
+      const begin = () => {
+        const failure = Promise.reject(new Error("The database is away"))
+        // Some of these are only parts of a query, and nobody waits for those.
+        failure.catch(() => {})
+        return failure
+      }
+      const app = server.another({ sql: Object.assign(() => begin(), { begin }) as unknown as TestServer["sql"] })
       const failed = [await owner(app).request(), await owner(app).request("some-question", { action: "decline" })]
       for (const response of failed) assert.equal(response.status, 503)
       await owner(server.app, "wrong").request()
@@ -134,7 +140,7 @@ describe("the key", () => {
 })
 
 describe("what waits", () => {
-  test("comes with its words and its topic, the oldest first, and with nothing about its author", async () => {
+  test("comes with its words, its topic and the name that everybody is going to see, the oldest first", async () => {
     const first = await ask("Which of these was here first?")
     await server.sql`update questions set created_at = now() - interval '1 hour' where id = ${first.id}`
     const second = await ask("And which of these came later on?", -1)
@@ -144,14 +150,12 @@ describe("what waits", () => {
     assert.ok(!waiting.some(({ id }) => id === "not-waiting"))
     const [a, b] = [first, second].map(({ id }) => waiting.findIndex((each) => each.id === id)) as [number, number]
     assert.ok(a >= 0 && a < b)
-    assert.deepEqual(Object.keys(waiting[a]!).sort(), ["body", "createdAt", "id", "topicId"])
+    // Not what they have answered, nor anything else about them.
+    for (const each of waiting) assert.deepEqual(Object.keys(each).sort(), ["body", "by", "createdAt", "id", "topicId"])
     assert.deepEqual([waiting[a]!.body, waiting[a]!.topicId], ["Which of these was here first?", "topic-a"])
+    const { did } = first.author.account!
+    assert.deepEqual(waiting[a]!.by, { did, handle: handleOf(did), name: null, avatar: null })
     assert.ok(Math.abs(waiting[a]!.createdAt - (Date.now() - 3_600_000)) < 10_000)
-
-    const [author] = await server.sql`select author_id from questions where id = ${first.id}`
-    assert.ok(author!.author_id, "the database knows")
-    const text = JSON.stringify(await (await owner().request()).json())
-    assert.ok(!text.includes(first.author.state.key!) && !/author|user|vote|agree/i.test(text))
   })
 
   test("nothing that makes no sense changes anything", async () => {
@@ -383,8 +387,7 @@ describe("joining it with another question", () => {
     const ids = await addQuestions(server.sql, 20, "bye")
     for (const live of ids) {
       const { author, id } = await ask(`Does ${live} remain if I go away?`)
-      const forget = () => server.app.request("/api/me", { method: "DELETE", headers: author.headers() })
-      const [response] = await Promise.all([forget(), owner().settle(id, { action: "merge", into: live })])
+      const [response] = await Promise.all([author.forget(), owner().settle(id, { action: "merge", into: live })])
       assert.equal(response.status, 200)
       assert.deepEqual([...(await answersTo(id)), ...(await answersTo(live))], [])
       assert.deepEqual([(await rowOf(id))!.status, (await rowOf(id))!.into], ["hidden", live])
@@ -405,7 +408,7 @@ describe("deciding", () => {
 
   test("a question can wait after its author has gone, and be published without them", async () => {
     const { author, id } = await ask("What if I am not here any more?")
-    await server.app.request("/api/me", { method: "DELETE", headers: author.headers() })
+    await author.forget()
     assert.ok((await owner().queue()).waiting.some((question) => question.id === id))
     const body = "What if its author is not here any more?"
     assert.deepEqual(await owner().settle(id, { action: "publish", body, topicId: "topic-a" }), {
@@ -491,10 +494,7 @@ describe("deciding", () => {
           await someone.push([[question.id, 1, Date.now()]], [question])
           await someone.push([[question.id, -1, Date.now()], ...live.map((id): [string, Choice, number] => [id, 1, i])])
         }
-        if (n % 4 === 0) {
-          const response = await server.app.request("/api/me", { method: "DELETE", headers: someone.headers() })
-          assert.equal(response.status, 200)
-        }
+        if (n % 4 === 0) assert.equal((await someone.forget()).status, 200)
       }
       const owners = Promise.all([settleAll(0), settleAll(1)])
       await Promise.all(Array.from({ length: 24 }, (_, n) => visit(n)))

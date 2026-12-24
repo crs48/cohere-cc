@@ -24,6 +24,7 @@ export default defineRailway(() => {
     env: {
       DATABASE_URL: db.env.DATABASE_URL,
       // Set by hand when they are needed. Applying this file must not take them away again.
+      PUBLIC_URL: preserve(),
       NEW_QUESTIONS: preserve(),
       REVIEW_KEY: preserve(),
       CONTACT: preserve(),

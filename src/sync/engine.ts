@@ -1,6 +1,5 @@
 import {
   type Choice,
-  KEY_HEADER,
   type LiveMessage,
   MAX_QUESTIONS_PER_PUSH,
   MAX_VOTES_PER_PUSH,
@@ -10,8 +9,11 @@ import {
   type Question,
   type StatsRow,
   type SyncResponse,
+  type VoteRow,
+  WHO_HEADER,
+  whoIs,
 } from "../../shared/protocol.ts"
-import { type Local, randomKey } from "./local.ts"
+import type { Local } from "./local.ts"
 import type { Accepted, Asked, Patch, Store, Vote } from "./store.ts"
 
 export interface EngineOptions {
@@ -32,11 +34,13 @@ export interface EngineOptions {
   onOutdated?: () => void
   /** Another tab has deleted all your answers. */
   onForgotten?: () => void
+  /** This page is not for whoever is signed in now. */
+  onSomebodyElse?: () => void
 }
 
 type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true }
-/** The key says whose news this is. Null if that tab does not know its own yet. */
-export type TabMessage = News & { key: string | null }
+/** With whose news this is. */
+export type TabMessage = News & { who: string | null }
 
 const TIMEOUT_MS = 15_000
 const MAX_RETRY_MS = 60_000
@@ -65,7 +69,6 @@ export class Engine {
   /** How far the stream has got, if it brought something during this round that could not be used. */
   #missed: { epoch: string; cursor: number } | undefined
   #running: Promise<void> | undefined
-  #identity: Promise<void> | undefined
   /** Done when the questions that came with the page have been saved. */
   #kept: Promise<unknown> = Promise.resolve()
   #again = false
@@ -82,9 +85,14 @@ export class Engine {
 
   /** Fill the store with what this browser saved or, on a first visit, with what came with the page. */
   async load(snapshot: SyncResponse | null = null): Promise<void> {
+    const { who } = this.store
     const saved = await atMost(this.#storageMs, this.#local.load())
-    if (saved) this.store.hydrate(saved)
+    if (saved?.who === who) this.store.hydrate(saved)
+    // Either this is new, or it is from before they deleted everything on another device.
+    else if (who) void this.#local.begin(who)
     if (this.store.meta.epoch || !snapshot) return
+    // Somebody may have signed in or out since the server made it.
+    if ((snapshot.me && whoIs(snapshot.me)) !== who) return
     const { patch } = this.store.applyResponse(snapshot)
     // Hundreds of rows take a moment to write. Let the page appear first.
     this.#kept = whenIdle().then(() => this.#local.save(patch))
@@ -92,19 +100,41 @@ export class Engine {
 
   // ---------------------------------------------------------------- what you do
 
-  answer(id: string, choice: Choice): void {
-    const patch = this.store.answer(id, choice, Date.now())
-    if (!patch) return
-    void this.#local.saveOwn(patch)
-    void this.#identify()
-    this.#share(patch)
-    this.sync(this.#gatherMs)
+  /** False if nobody is signed in, because then there is nobody who could answer. */
+  answer(id: string, choice: Choice): boolean {
+    return this.#say(id, choice)
   }
 
-  ask(question: Question): void {
+  /** From now on it is as if you had never answered this. */
+  takeBack(id: string): boolean {
+    return this.#say(id, null)
+  }
+
+  #say(id: string, choice: Choice | null): boolean {
+    if (!this.store.who) return false
+    const patch = this.store.answer(id, choice, Date.now())
+    if (!patch) return true
+    void this.#local.saveOwn(patch)
+    this.#share(patch)
+    this.sync(this.#gatherMs)
+    return true
+  }
+
+  /** False if nobody is signed in, as with an answer. */
+  ask(question: Question): boolean {
+    if (!this.store.who) return false
     void this.#local.saveOwn(this.store.ask(question))
-    void this.#identify()
     this.sync()
+    return true
+  }
+
+  /** Answers from before you had a name here are yours now. Throws if they could not be saved. */
+  async takeOver(rows: VoteRow[]): Promise<void> {
+    const patch = this.store.takeOver(rows)
+    const isSaved = await this.#local.saveOwn(patch)
+    this.#share(patch)
+    this.sync()
+    if (!isSaved) throw new Error("This browser did not save them")
   }
 
   /** Let go of a question that was rejected. */
@@ -112,22 +142,11 @@ export class Engine {
     void this.#local.save(this.store.dismiss(id))
   }
 
-  /** People who only look around get no identity. It is made up with the first answer. */
-  #identify(): Promise<void> {
-    if (this.store.key) return Promise.resolve()
-    this.#identity ??= atMost(this.#storageMs, this.#local.identity()).then((key) => {
-      this.store.key ??= key ?? randomKey()
-    })
-    return this.#identity
-  }
-
   /** Delete every answer from the server and from this browser. Throws if the server cannot be reached. */
   async forget(): Promise<void> {
     this.stop()
-    // Your key may still be in the making, if your first answer was only a moment ago.
-    await this.#identity
     try {
-      await this.#request("/api/me", { method: "DELETE" })
+      await this.request("/api/me", { method: "DELETE" })
     } catch (error) {
       // It may have worked all the same, and only the reply got lost. The next request will tell.
       this.#stopped = false
@@ -135,13 +154,13 @@ export class Engine {
       throw error
     }
     this.#tellTabs({ forgotten: true })
-    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+    await atMost(this.#storageMs, this.#local.clear(this.store.who))
   }
 
   /** Everything has been deleted, and this page is late to hear of it. */
   async #startAgain(): Promise<void> {
     this.stop()
-    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+    await atMost(this.#storageMs, this.#local.clear(this.store.who))
     this.#options.onForgotten?.()
   }
 
@@ -193,7 +212,7 @@ export class Engine {
       }
       if (this.#stopped) return
       this.#failures = 0
-      this.store.setConnection({ online: true, caughtUp: true })
+      this.store.setConnection({ online: true, caughtUp: true, signedOut: false })
       if (this.#again || this.store.pending > 0 || this.#isBehind()) continue
       // Whatever was planned for later has come with this reply.
       clearTimeout(this.#timer)
@@ -214,12 +233,11 @@ export class Engine {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
     let response: Response
     if (votes.length + questions.length > 0) {
-      await this.#identify()
-      response = await this.#request("/api/push", this.#push(votes, questions))
+      response = await this.request("/api/push", this.#push(votes, questions))
     } else {
       const query = new URLSearchParams({ since: String(cursor), votesSince: String(votesCursor) })
       if (epoch) query.set("epoch", epoch)
-      response = await this.#request(`/api/sync?${query}`)
+      response = await this.request(`/api/sync?${query}`)
     }
     const reply = (await response.json()) as SyncResponse
     if (this.#stopped) return
@@ -242,13 +260,28 @@ export class Engine {
     return { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
   }
 
-  async #request(path: string, init: RequestInit = {}): Promise<Response> {
+  /** Asks the server in the name of whoever this page belongs to. Throws if it does not work out. */
+  async request(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     headers.set(PROTOCOL_HEADER, String(PROTOCOL))
-    if (this.store.key) headers.set(KEY_HEADER, this.store.key)
+    if (this.store.who) headers.set(WHO_HEADER, this.store.who)
     const response = await this.#options.fetch(path, { signal: after(TIMEOUT_MS), ...init, headers })
     if (!response.ok) throw new HttpError(response.status, Number(response.headers.get("retry-after")) || 0)
     return response
+  }
+
+  /** Asks for something that is not kept in step here, such as who somebody is. Throws if that does not work. */
+  async read<T>(path: string): Promise<T> {
+    // The server would say the same.
+    if (this.#stopped || !this.store.who) throw new HttpError(401, 0)
+    try {
+      const response = await this.request(path)
+      return (await response.json()) as T
+    } catch (error) {
+      // This page is not theirs any more, or too old. What to do about that is decided in one place.
+      if (error instanceof HttpError && [401, 403, 409, 410].includes(error.status)) this.sync()
+      throw error
+    }
   }
 
   #fail(error: unknown): void {
@@ -259,11 +292,19 @@ export class Engine {
       this.#tellTabs({ forgotten: true })
       return void this.#startAgain()
     }
+    if (http?.status === 401) {
+      // Nothing gets lost, and there is nothing more to do until they have signed in again.
+      this.stop()
+      this.store.setConnection({ online: true, signedOut: true })
+      return
+    }
     // This page is about to be replaced by one that starts from what this one has saved.
     if (http?.status === 409)
       void atMost(IDLE_MS + this.#storageMs, this.#kept).then(() => this.#options.onOutdated?.())
-    // Being told to wait is not the same as being offline, and nothing to bother anybody with.
-    if (http?.status !== 429) this.store.setConnection({ ...this.store.connection, online: false })
+    // And this one by a page for whoever is signed in now.
+    if (http?.status === 403) this.#options.onSomebodyElse?.()
+    // Being told to wait or to go is not the same as being offline, and nothing to bother anybody with.
+    else if (http?.status !== 429) this.store.setConnection({ online: false })
     // Spread out, so that everybody does not come back in the same instant after an outage.
     const spread = 1 + Math.random()
     if (http?.retryAfter) {
@@ -282,8 +323,8 @@ export class Engine {
    */
   farewell(): void {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
-    if (this.#stopped || !this.store.key || votes.length + questions.length === 0) return
-    void this.#request("/api/push", { ...this.#push(votes, questions), keepalive: true }).catch(() => {})
+    if (this.#stopped || votes.length + questions.length === 0) return
+    void this.request("/api/push", { ...this.#push(votes, questions), keepalive: true }).catch(() => {})
   }
 
   // ---------------------------------------------------------------- hearing about changes
@@ -302,11 +343,10 @@ export class Engine {
 
   /** Something another tab of this browser has to say. */
   hear(message: TabMessage): void {
-    const { key, votes } = this.store
-    // After everything was deleted, one of us has already begun again, and the other has yet to notice.
-    if (key && message.key && message.key !== key) return
+    // After everything was deleted, one of us has already signed in again, and the other has yet to notice.
+    if (message.who !== this.store.who) return
     if ("forgotten" in message) {
-      if (!this.#stopped && (key || votes.size > 0)) void this.#startAgain()
+      if (!this.#stopped || this.store.connection.signedOut) void this.#startAgain()
       return
     }
     // Even while everything is being deleted here, because that can fail.
@@ -394,12 +434,12 @@ export class Engine {
   }
 
   #tellTabs(news: News): void {
-    this.#options.channel?.postMessage({ ...news, key: this.store.key } satisfies TabMessage)
+    this.#options.channel?.postMessage({ ...news, who: this.store.who } satisfies TabMessage)
   }
 }
 
 /** The result of some work, or null if it takes too long. */
-function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
+export function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
   return new Promise((done, fail) => {
     const timer = setTimeout(() => done(null), ms)
     work.then(done, fail).finally(() => clearTimeout(timer))
@@ -414,14 +454,14 @@ export function after(ms: number): AbortSignal {
   return controller.signal
 }
 
-function whenIdle(): Promise<unknown> {
+export function whenIdle(): Promise<unknown> {
   return new Promise((done) => {
     if ("requestIdleCallback" in globalThis) requestIdleCallback(done, { timeout: IDLE_MS })
     else setTimeout(done, 200)
   })
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number
   readonly retryAfter: number
   constructor(status: number, retryAfter: number) {
