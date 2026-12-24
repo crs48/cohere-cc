@@ -1,33 +1,27 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { once } from "node:events"
-import { after, test } from "node:test"
-import { connect } from "../server/db.ts"
+import { after, before, test } from "node:test"
 import { KEY_HEADER, PROTOCOL, PROTOCOL_HEADER } from "../shared/protocol.ts"
 import { REVIEW_HEADER } from "../shared/review.ts"
-import { newKey, newQuestion, root } from "./helpers.ts"
+import { newDatabase, newKey, newQuestion, root } from "./helpers.ts"
 
 /** The server the way it is started in production, with nothing but settings. */
 
-const SERVER = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 const KEY = "correct horse battery staple"
 
-const name = `test_${randomBytes(6).toString("hex")}`
-const admin = connect(SERVER, { max: 1 })
-const url = new URL(SERVER)
-url.pathname = `/${name}`
-after(async () => {
-  await admin.unsafe(`drop database if exists ${name} with (force)`)
-  await admin.end()
+let database: Awaited<ReturnType<typeof newDatabase>>
+before(async () => {
+  database = await newDatabase()
 })
+after(() => database.drop())
 
 /** Starts it, does something with it, and returns what it has written meanwhile. */
 async function run(settings: Record<string, string>, visit: (site: string) => Promise<void>): Promise<string> {
   const { NEW_QUESTIONS: _, REVIEW_KEY: __, ...env } = process.env
   const server = spawn(process.execPath, ["--no-warnings", "server/main.ts"], {
     cwd: root,
-    env: { ...env, DATABASE_URL: url.href, NODE_ENV: "production", PORT: "0", ...settings },
+    env: { ...env, DATABASE_URL: database.url, NODE_ENV: "production", PORT: "0", ...settings },
   })
   let said = ""
   const port = new Promise<string>((done, fail) => {
@@ -62,7 +56,6 @@ const open = async (site: string, key: string) =>
   (await fetch(`${site}/api/review`, { headers: { ...headers, [REVIEW_HEADER]: encodeURIComponent(key) } })).status
 
 test("new questions wait unless the settings clearly say otherwise", async () => {
-  await admin.unsafe(`create database ${name}`)
   const nobody = await run({}, async (site) => {
     assert.equal(await ask(site, "Does this one have to wait?"), "review")
     assert.equal(await open(site, KEY), 404)

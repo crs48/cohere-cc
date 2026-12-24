@@ -123,11 +123,14 @@ async function merge(tx: Transaction, id: string, into: string): Promise<Settled
   const [target] = await tx`select from questions where id = ${into} and status = 'live'`
   if (!target) return { problem: "into" }
 
-  // Its author may have answered the other one as well. Then that is the answer that counts.
+  // Its author may have answered the other one as well. Then that is the answer that counts, unless
+  // they have taken it back, and have answered this one since.
   await tx`
     insert into votes (user_id, question_id, choice, answered_at, day)
-    select user_id, ${into}, choice, answered_at, day from votes where question_id = ${id}
-    on conflict do nothing`
+    select user_id, ${into}, choice, answered_at, day from votes where question_id = ${id} and choice is not null
+    on conflict (user_id, question_id) do update
+      set choice = excluded.choice, answered_at = excluded.answered_at, day = excluded.day
+      where votes.choice is null and votes.answered_at < excluded.answered_at`
   await tx`delete from votes where question_id = ${id}`
   // This one may have been public before, with others joined to it. They go along as well.
   await tx`update questions set merged_into = ${into} where merged_into = ${id}`

@@ -40,7 +40,8 @@ export interface Question {
  */
 export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
 
-export type VoteRow = [questionId: string, choice: Choice, at: number]
+/** Without a choice, it is an answer that has been taken back. It counts nowhere. */
+export type VoteRow = [questionId: string, choice: Choice | null, at: number]
 
 /** Changes to what everybody sees. Rows are whole, so applying one twice does no harm. */
 export interface Changes {

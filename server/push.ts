@@ -16,7 +16,7 @@ const cursor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const time = z.number().nonnegative().max(8.64e15)
 const vote = z.tuple([
   z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
-  z.union([z.literal(-1), z.literal(0), z.literal(1)]),
+  z.union([z.literal(-1), z.literal(0), z.literal(1)]).nullable(),
   time,
 ])
 const question = z.object({
@@ -60,8 +60,11 @@ function keepValid<T>(schema: z.ZodType<T>, items: unknown[]): T[] {
  * Save answers. One statement, so a batch lands completely or not at all.
  *
  * Safe to repeat: an answer only counts if it is newer than the one on record, and the
- * tallies follow from the rows themselves (see count_vote in the migration), so sending
+ * tallies follow from the rows themselves (see count_vote in the migrations), so sending
  * the same batch twice cannot count anybody twice.
+ *
+ * Taking an answer back is one more thing to say, and the newest wins here as well. That is
+ * why it leaves a row, even if there was none: an older answer may still be on its way.
  */
 export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): Promise<void> {
   // One statement may not touch the same row twice, so keep the last answer to each question.

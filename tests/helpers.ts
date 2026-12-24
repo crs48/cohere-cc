@@ -13,11 +13,30 @@ import {
   type PushRequest,
   type Question,
   type SyncResponse,
+  type VoteRow,
 } from "../shared/protocol.ts"
 import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 
 export const root = join(import.meta.dirname, "..")
 const SERVER = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
+
+/** An empty database of its own. */
+export async function newDatabase(): Promise<{ url: string; drop(): Promise<void> }> {
+  const name = `test_${randomBytes(6).toString("hex")}`
+  // On a busy computer it can take a while to make one, and even longer to delete it.
+  const admin = connect(SERVER, { max: 1, patient: true })
+  await admin`set statement_timeout = 0`
+  await admin.unsafe(`create database ${name}`)
+  const url = new URL(SERVER)
+  url.pathname = `/${name}`
+  return {
+    url: url.href,
+    async drop() {
+      await admin.unsafe(`drop database ${name} with (force)`)
+      await admin.end()
+    },
+  }
+}
 
 export interface TestServer {
   sql: Sql
@@ -33,14 +52,8 @@ export interface TestServer {
  * because most tests are about what happens after that.
  */
 export async function startServer(options: Partial<AppOptions> = {}, connections = 6): Promise<TestServer> {
-  const name = `test_${randomBytes(6).toString("hex")}`
-  // On a busy computer it can take a while to make a database, and even longer to delete one.
-  const admin = connect(SERVER, { max: 1, patient: true })
-  await admin`set statement_timeout = 0`
-  await admin.unsafe(`create database ${name}`)
-  const url = new URL(SERVER)
-  url.pathname = `/${name}`
-  const sql = connect(url.href, { max: connections })
+  const { url, drop } = await newDatabase()
+  const sql = connect(url, { max: connections })
   await migrate(sql, root)
   // Tests cannot restart Postgres. Theirs is a row in a table, because a new version of the view
   // would show up at once, even in a request that still sees everything else as it was before.
@@ -57,8 +70,7 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
     async close() {
       await live.close()
       await sql.end({ timeout: 5 })
-      await admin.unsafe(`drop database ${name} with (force)`)
-      await admin.end()
+      await drop()
     },
   }
 }
@@ -117,13 +129,10 @@ export function person(app: Hono, key: string | null = newKey()) {
         }),
       )
     },
-    async push(
-      votes: Record<string, Choice> | [string, Choice, number][],
-      questions: Question[] = [],
-    ): Promise<SyncResponse> {
+    async push(votes: Record<string, Choice | null> | VoteRow[], questions: Question[] = []): Promise<SyncResponse> {
       const rows = Array.isArray(votes)
         ? votes
-        : Object.entries(votes).map(([id, choice]): [string, Choice, number] => [id, choice, Date.now()])
+        : Object.entries(votes).map(([id, choice]): VoteRow => [id, choice, Date.now()])
       const { epoch, since, votesSince } = state
       const response = await this.raw({ epoch, since, votesSince, votes: rows, questions } satisfies PushRequest)
       if (!response.ok) throw new Error(`push: ${response.status} ${await response.text()}`)

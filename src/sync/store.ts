@@ -317,7 +317,16 @@ export class Store {
     const theirs = new Set(response.votes.map((row) => row[0]))
     const sentAt = new Map(sent.map((vote) => [vote.questionId, vote.at]))
     for (const row of response.votes) {
-      votes.set(row[0], reconcile(this.votes.get(row[0]), row, sentAt.get(row[0]), response.reset))
+      const [id] = row
+      const mine = this.votes.get(id)
+      const vote = reconcile(mine, row, sentAt.get(id), response.reset)
+      if (vote) votes.set(id, vote)
+      else if (mine) {
+        // It has been taken back on another device.
+        this.votes.delete(id)
+        removedVotes.push(id)
+        changed.add(id)
+      }
     }
     for (const [id, { choice, at }] of late) {
       const theirs = votes.get(id)
@@ -536,14 +545,14 @@ const hasWaited = (mine: Asked): boolean => mine.status === "review" || mine.wai
 /**
  * Combine your answer with the server's copy of it. `sentAt` says which answer was just
  * sent, if one was. `reset` means the tallies have been replaced, with only the server's
- * copy counted in them.
+ * copy counted in them. Null means that there is no answer any more.
  */
-function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefined, reset: boolean): Vote {
+function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefined, reset: boolean): Vote | null {
   const [questionId, choice, at] = row
-  const theirs: Vote = { questionId, choice, at, counted: choice, dirty: false }
+  const theirs: Vote | null = choice === null ? null : { questionId, choice, at, counted: choice, dirty: false }
   if (!mine || at >= mine.at) return theirs
   // The server has settled on this for the answer we sent. It may have set the time back, if our clock is fast.
-  if (mine.at === sentAt) return { ...theirs, at: mine.at }
+  if (mine.at === sentAt) return theirs && { ...theirs, at: mine.at }
   // You changed your mind while the last one was on its way.
   if (mine.dirty) return { ...mine, counted: choice }
   // Yours was confirmed, but the database has since gone back to an earlier copy. Send it again.

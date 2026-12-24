@@ -22,7 +22,7 @@ interface StatsRecord {
 }
 interface VoteRecord {
   questionId: string
-  choice: Choice
+  choice: Choice | null
   at: number
 }
 interface RemovedRecord {
