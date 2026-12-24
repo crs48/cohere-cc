@@ -84,7 +84,7 @@ export function ListEnd({
       </End>
     )
   }
-  const answered = all.filter((id) => store.votes.has(id)).length
+  const answered = all.filter((id) => store.isAnswered(id)).length
   const isDone = answered === all.length
   const them = from ? "all of them" : topic ? topic.name : "every question"
   const [to, name] = next ? [`/t/${next.id}`, `Next: ${next.name}`] : ["/topics", "Pick a topic"]

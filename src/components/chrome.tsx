@@ -201,7 +201,8 @@ function Tab({
         if (current && scrollY <= listStart())
           setTimeout(() => scrollTo({ top: 0, behavior: isCalm() ? "instant" : "smooth" }))
       }}
-      className="tab flex h-13 flex-col items-center rounded-lg justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft focus-visible:ring-inset low:h-9 low:flex-row low:gap-2 low:text-xs"
+      // With very large letters, they are as large as four of them fit beside each other.
+      className="tab flex h-13 flex-col items-center rounded-lg justify-center gap-1 text-[min(0.6875rem,5.4vw)] font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring-soft focus-visible:ring-inset low:h-9 low:flex-row low:gap-2 low:text-xs"
     >
       <span ref={icon} className="flex h-5 items-center">
         <PageIcon to={to} icon={Icon} current={current} className={size} />
