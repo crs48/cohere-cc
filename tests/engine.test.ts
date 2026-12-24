@@ -14,6 +14,7 @@ import {
   startServer,
   type TestServer,
   until,
+  untilSettled,
 } from "./helpers.ts"
 
 let server: TestServer
@@ -236,9 +237,8 @@ describe("the saved copy", () => {
     await engine.flush()
     const { cursor } = store.meta
     await person(server.app).push({ [one]: 1 })
-    // (A transaction that is still open somewhere on the same Postgres holds the cursor back.)
     let lost = await live(cursor)
-    await until(async () => {
+    await untilSettled(async () => {
       lost = await live(cursor)
       return lost.cursor > cursor
     }, "the cursor moves on")
@@ -281,10 +281,10 @@ describe("the saved copy", () => {
       await phone.engine.flush()
     })
     const { cursor } = phone.store.meta
-    await until(async () => {
-      await phone.engine.flush()
-      return phone.store.meta.cursor > cursor
-    }, "the cursor moves on")
+    // If the phone asked each time, it would have to save everything again, and could not keep up.
+    await untilSettled(async () => (await live(cursor)).cursor > cursor, "the cursor moves on")
+    await phone.engine.flush()
+    assert.ok(phone.store.meta.cursor > cursor)
     const next = await phone.visit()
     assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
   })

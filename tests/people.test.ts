@@ -18,6 +18,7 @@ import {
   startServer,
   type TestServer,
   until,
+  untilSettled,
 } from "./helpers.ts"
 
 /** What people get to see of each other, and what they never do. */
@@ -128,14 +129,14 @@ describe("the people around you", () => {
       cursor = circle.cursor
       return circle.rows
     }
-    await until(async () => (await news()).length === 0, "nothing is new")
+    await untilSettled(async () => (await news()).length === 0, "nothing is new")
     await friend.say({ [two]: -1, [three]: 0 })
     const rows: CircleRow[] = [
       [two, 0, 0, 1, 0, 0, 0],
       [three, 0, 1, 0, 0, 0, 0],
     ]
     assert.deepEqual((await news()).sort(), rows.sort())
-    await until(async () => (await news()).length === 0, "nothing is new")
+    await untilSettled(async () => (await news()).length === 0, "nothing is new")
     await friend.say({ [one]: null })
     assert.deepEqual(await news(), [[one, 0, 0, 0, 0, 0, 0]], "otherwise the old number would stay")
     assert.deepEqual((await ann.circle()).rows.length, 2)

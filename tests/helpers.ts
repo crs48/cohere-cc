@@ -296,3 +296,9 @@ export async function until(check: () => boolean | Promise<boolean>, what: strin
     await new Promise((done) => setTimeout(done, 10))
   }
 }
+
+/**
+ * The same, for what only happens once every older transaction has ended, in all databases on this Postgres.
+ * On a busy computer, one that makes or deletes a database for some other test can take a good while.
+ */
+export const untilSettled = (check: () => Promise<boolean>, what: string): Promise<void> => until(check, what, 60_000)

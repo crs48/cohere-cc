@@ -14,6 +14,7 @@ import {
   startServer,
   type TestServer,
   until,
+  untilSettled,
 } from "./helpers.ts"
 
 let server: TestServer
@@ -57,7 +58,7 @@ describe("database", () => {
     }
     assert.ok((await news()) > 0, "this is what the server has to prevent")
     await migrate(server.sql, root)
-    await until(async () => (await news()) === 0, "there is nothing left to send")
+    await untilSettled(async () => (await news()) === 0, "there is nothing left to send")
     assert.deepEqual(statsFor(await person(server.app).sync(), id)?.slice(1, 4), [1, 0, 0])
   })
 
@@ -250,7 +251,7 @@ describe("sync", () => {
     held.release()
 
     assert.ok(has(await watcher.sync(), "Slow change to a question"), "the slow change still arrives")
-    await until(async () => (await watcher.sync()).questions.length === 0, "it is quiet again")
+    await untilSettled(async () => (await watcher.sync()).questions.length === 0, "it is quiet again")
   })
 
   test("hiding a question removes it, and showing it again brings back its tallies", async () => {
@@ -282,7 +283,7 @@ describe("sync", () => {
     await server.sql`delete from questions where id = ${id}`
     assert.ok((await ann.sync()).removedQuestions.includes(id))
     // It may come more than once, for as long as an older transaction is still going on somewhere.
-    await until(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
+    await untilSettled(async () => (await ann.sync()).removedQuestions.length === 0, "she has heard enough of it")
     assert.deepEqual((await person(server.app, null).sync()).removedQuestions, [], "newcomers never hear of it")
     assert.equal(await countMismatches(server.sql), 0)
 
