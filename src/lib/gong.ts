@@ -15,6 +15,8 @@ const TONES = [
 ]
 /** It is struck with something soft: the tones do not begin all at once, and none of them with a click. */
 const SOFT = 0.018
+/** A slow phone needs a moment to put all of them together, and a tone that is late would begin with a click after all. */
+const SOON = 0.05
 /** Whoever leaves does not hear the end of it, but it does not break off either. */
 const AWAY = 0.15
 /** What two clocks may differ, in seconds, until one of them must have been standing still. */
@@ -34,7 +36,7 @@ class Gong {
   strike(): void {
     this.hush()
     const context = this.wake()
-    if (context) this.#stop = ring(context, context.currentTime + 0.01, 0.75)
+    if (context) this.#stop = ring(context, context.currentTime + SOON, 0.75)
   }
 
   /** In so many seconds, at the end. */
@@ -53,7 +55,7 @@ class Gong {
     if (!context) return
     const isOn = this.#coming !== null && this.#coming.at - context.currentTime < SAME
     if (!isOn) this.callOff()
-    this.#stop = isOn ? this.#coming!.stop : ring(context, context.currentTime + 0.01, 1)
+    this.#stop = isOn ? this.#coming!.stop : ring(context, context.currentTime + SOON, 1)
     this.#coming = null
   }
 

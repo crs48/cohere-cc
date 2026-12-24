@@ -33,7 +33,8 @@ async function listen(page: Page): Promise<void> {
     const { start, stop } = OscillatorNode.prototype
     OscillatorNode.prototype.start = function (at = 0) {
       // It has many tones. The lowest one stands for all of them, which is really two, and this is the lower one.
-      if (this.frequency.value < 208) gongs.push({ in: Math.round(at - this.context.currentTime), isOff: false })
+      // On a slow computer, "now" may have been a moment ago, and that would be a zero with a minus.
+      if (this.frequency.value < 208) gongs.push({ in: Math.round(at - this.context.currentTime) || 0, isOff: false })
       start.call(this, at)
     }
     OscillatorNode.prototype.stop = function (at) {
