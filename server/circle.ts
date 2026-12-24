@@ -22,6 +22,8 @@ const circleOf = (sql: Sql | Transaction, me: Me) => sql`
 /** What the people around somebody say: everything, or what is new since the last time. */
 export async function readCircle(sql: Sql, me: Me, request: { epoch: string | null; since: number }) {
   return sql.begin("isolation level repeatable read read only", async (tx): Promise<CircleResponse> => {
+    // After a few times, Postgres would use one plan for every "since". For large circles that takes six times as long.
+    await tx`set local plan_cache_mode = force_custom_plan`
     const { epoch, horizon } = await position(tx)
     const reset = request.epoch !== epoch || request.since <= 0 || request.since > horizon
     const from = String(request.since)
