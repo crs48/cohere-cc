@@ -1,4 +1,4 @@
-import { expect, type Locator } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 import {
   button,
   choose,
@@ -28,6 +28,19 @@ const expectCare = (within: Locator, much: "a lot" | "a little" | "normal") =>
 const expectRevisit = (within: Locator, wanted: boolean) =>
   expect(revisiting(within)).toHaveAttribute("aria-pressed", String(wanted))
 const ANY = expect.any(Number)
+
+/** A page that has just been opened still asks for this and that by itself. Waits until it has not for a second. */
+async function quiet(page: Page): Promise<void> {
+  let last = Date.now()
+  const note = () => {
+    last = Date.now()
+  }
+  page.on("request", note)
+  page.on("requestfinished", note)
+  await expect.poll(() => Date.now() - last > 1_000, { timeout: 15_000 }).toBe(true)
+  page.off("request", note)
+  page.off("requestfinished", note)
+}
 
 test("an answer still takes one tap, and what else there is to say comes after it", async ({ page, isMobile }) => {
   await page.goto("/t/commitment")
@@ -151,6 +164,7 @@ test("whoever has been signed out is asked to sign in, and what they said before
   await choose(first, "Agree")
   await expect.poll(() => saved(page)).toEqual([[id, 1, ANY, 0, false]])
   await still(page)
+  await quiet(page)
   // No session lasts for ever. The page only hears of it when it has something to send.
   await context.clearCookies({ name: "session" })
   await press(caring(first))
