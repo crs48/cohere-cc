@@ -289,7 +289,8 @@ test("a search is over when you go somewhere else, and there again when you come
   await page.getByRole("link", { name: "Questions", exact: true }).filter({ visible: true }).click()
   await expect(field).toHaveCount(0)
   await expect(page).toHaveURL("/")
-  expect((await idsOf(rows(page))).slice(0, 6)).toEqual(everything.slice(0, 6))
+  // Among the first dozen, because somebody else may have asked something in the meantime.
+  expect(await idsOf(rows(page))).toEqual(expect.arrayContaining(everything.slice(0, 6)))
   await expect(rows(page).first()).toBeInViewport()
 
   await page.goBack()
@@ -312,6 +313,45 @@ test("you can open what you find the moment you see it, and come back to your se
   await expect(rows(page).first()).toContainText(/robot/i)
 })
 
+test("a search stays as you typed it, whatever you choose around it and however you leave", async ({ page }) => {
+  await page.goto("/you")
+  await page.getByRole("link", { name: "Questions", exact: true }).filter({ visible: true }).click()
+  await page.getByRole("button", { name: "Search" }).click()
+  const field = page.getByRole("searchbox")
+  const show = page.getByLabel("Show")
+  // Some choose first and type afterwards.
+  await show.selectOption("Answered")
+  await expect(page).toHaveURL("/?show=answered")
+  await page.getByRole("link", { name: "New", exact: true }).click()
+  await expect(page).toHaveURL("/?sort=new&show=answered")
+  await expect(field).toHaveValue("")
+  await show.selectOption("Unanswered")
+
+  // Phones put a space after every word they suggest.
+  await field.pressSequentially("free ")
+  await page.getByRole("link", { name: "Popular" }).click()
+  await field.click()
+  await field.pressSequentially("speech")
+  await expect(field).toHaveValue("free speech")
+  await expect(rows(page).first()).toContainText(/speech/i)
+
+  // What you have chosen holds for the next word as well, even if you have to think about it.
+  await field.fill("")
+  await expect(page).toHaveURL("/?show=unanswered")
+  await field.fill("robots")
+  await expect(rows(page).first()).toContainText(/robot/i)
+  await expect(show).toHaveValue("unanswered")
+
+  // Back before the address bar has caught up.
+  await field.fill("school")
+  await page.evaluate(() => history.back())
+  await expect(page).toHaveURL("/you")
+  await page.goForward()
+  await expect(field).toHaveValue("school")
+  await expect(page).toHaveURL("/?show=unanswered&q=school")
+  await expect(rows(page).first()).toContainText(/school/i)
+})
+
 test("a search says when nothing fits exactly, and what the filter hides", async ({ page }) => {
   await page.goto("/?show=all")
   await page.getByRole("button", { name: "Search" }).click()
@@ -330,6 +370,7 @@ test("a search says when nothing fits exactly, and what the filter hides", async
   await expect(page.getByText("You haven’t answered any questions about “robots”")).toBeVisible()
   await page.getByRole("link", { name: /^See \d+ questions?$/ }).click()
   await expect(rows(page).first()).toContainText(/robot/i)
+  await expect(page.getByRole("main"), "the keyboard goes on from the top").toBeFocused()
   await expect(show).toHaveValue("all")
   await expect(page).toHaveURL("/?q=robots")
 
@@ -682,6 +723,18 @@ test.describe("when something else has changed the page", () => {
     await expect(button(here, "Agree")).toHaveAttribute("aria-pressed", "true")
     expect(Math.abs((await middle(here)) - before)).toBeLessThan(2)
     await expect(page.getByRole("searchbox")).toHaveValue("school")
+  })
+
+  test("what you type still goes into the search, not to the questions", async ({ page }) => {
+    await page.goto("/")
+    await rows(page).first().waitFor()
+    await page.getByRole("button", { name: "Search" }).click()
+    // They would make way for the results with the first letter, but they are gone already.
+    await page.getByRole("navigation", { name: "Topics" }).evaluate((topics) => topics.parentElement!.remove())
+    await page.keyboard.type("sad songs", { delay: 30 })
+    await expect(page.getByRole("searchbox")).toHaveValue("sad songs")
+    await page.goto("/?show=answered")
+    await expect(page.getByText("Nothing here yet")).toBeVisible()
   })
 })
 

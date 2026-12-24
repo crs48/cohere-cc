@@ -116,6 +116,8 @@ interface Word {
   root: string
   /** "voting" may come from "vot" or from "vote". */
   cut: boolean
+  /** What its relatives begin with as well: "vaccine" and "vaccination", "creative" and "creativity". */
+  start: string
 }
 /** Without the ends that English hangs on its words: "pet's" is about a pet, and "don't" is one word. */
 const wordsOf = (text: string): Word[] =>
@@ -137,14 +139,15 @@ function rootOf(word: string): Word {
   let root = word.replace(/^(..+)our/, "$1or").replace(/men$/, "man")
   let cut = false
   if (/(ies|ied|ie|ying)$/.test(root)) root = root.replace(/(ies|ied|ie|ying)$/, "y")
-  else if (/...ing$|..[^e]ed$|..(s|x|z|ch|sh)es$/.test(root) && root !== "evening") {
+  else if (/...ing$|..[^e]ed$|..(s|x|z|ch|sh|.o)es$/.test(root) && root !== "evening") {
     root = root.replace(/(ing|ed|es)$/, "")
     const single = root.replace(/([bdfgmnprt])\1$/, "$1")
     cut = single === root
     root = single
   } else if (/..[^sui]s$/.test(root) && root !== "news") root = root.slice(0, -1)
   // "lonely" is the beginning of "loneliness".
-  return { word, root: root.replace(/y$/, "i"), cut }
+  root = root.replace(/y$/, "i")
+  return { word, root, cut, start: root.replace(/^(.{6,})e$/, "$1") }
 }
 
 const isSame = (a: Word, b: Word): boolean =>
@@ -165,7 +168,7 @@ function closest(wish: Wish, words: Word[]): number {
   for (const each of words) {
     if (isSame(wish, each) || wish.joined.some((both) => isSame(both, each))) return 2
     // "art" finds "artist" but not "party", and "loneliness" finds "lonely".
-    const [short, long] = wish.root.length < each.root.length ? [wish.root, each.root] : [each.root, wish.root]
+    const [short, long] = wish.start.length < each.start.length ? [wish.start, each.start] : [each.start, wish.start]
     if (each.word.startsWith(wish.word) || (short.length > 4 && long.startsWith(short))) best = 1
   }
   return best

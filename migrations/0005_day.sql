@@ -3,7 +3,7 @@
 -- question: answering and deleting, over and over, could still lead it to the top.
 
 -- Days since a fixed date. An answer given on one of them weighs 2^day.
-create function today() returns double precision language sql stable as $$
+create or replace function today() returns double precision language sql stable as $$
   select (extract(epoch from now() - timestamptz '2026-01-01 00:00:00+00') / 86400)::float8
 $$;
 
@@ -16,7 +16,7 @@ where stats.question_id = votes.question_id and heat is not null;
 
 -- The score is log2 of the sum of all these weights.
 drop function warmer(double precision);
-create function warmer(heat double precision, day double precision) returns double precision language sql immutable as $$
+create or replace function warmer(heat double precision, day double precision) returns double precision language sql immutable as $$
   select case
     when heat is null then day
     else greatest(heat, day) + ln(1 + exp(-ln(2.0::float8) * least(abs(heat - day), 60))) / ln(2.0::float8)
@@ -26,7 +26,7 @@ $$;
 -- When nearly all of the sum goes, what is left of it is lost in rounding. Then the score falls
 -- by fifty days, which is far enough down.
 drop function cooler(double precision, int);
-create function cooler(heat double precision, day double precision) returns double precision language sql immutable as $$
+create or replace function cooler(heat double precision, day double precision) returns double precision language sql immutable as $$
   select heat + ln(greatest(1 - power(2.0::float8, greatest(least(day - heat, 0), -60)), 1e-15::float8)) / ln(2.0::float8)
 $$;
 

@@ -41,7 +41,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
     const next = new URLSearchParams({ sort, show: chosen ?? "", q: search.text.trim(), ...change })
     // What you get anyway goes without saying.
     if (next.get("sort") === "popular") next.delete("sort")
-    if (next.get("show") === "unanswered" && !next.get("q")) next.delete("show")
+    if (next.get("show") === "unanswered" && !search.open) next.delete("show")
     for (const [name, value] of [...next]) if (!value) next.delete(name)
     const added = next.toString()
     return added ? `${base}?${added}` : base
@@ -58,7 +58,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
 
   // Keep the address right for sharing, reloading and coming back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the search changes by itself
-  useEffect(() => describe(key, address({})), [term])
+  useEffect(() => describe(key, address({})), [search])
 
   return (
     <>
@@ -173,7 +173,8 @@ function useSearch(entry: string, asked: string) {
   const [last, setLast] = useState<SearchState>({ entry, text: asked, open: asked !== "" })
   let search = last
   if (last.entry !== entry) {
-    search = { entry, text: asked, open: asked !== "" }
+    // In another order or with another filter it is still the same search, just as you typed it.
+    search = last.text.trim() === asked ? { ...last, entry } : { entry, text: asked, open: asked !== "" }
     setLast(search)
   }
   // The list may lag behind somebody who types, but not behind somebody who goes to another entry.
@@ -405,7 +406,13 @@ function ListEnd({
         show === "answered" ? "You haven’t answered any questions about" : "You’ve answered everything about"
       return (
         <End title={`${title} “${search}”`}>
-          <Link to={everything} replace className={buttonVariants({ size: "lg" })}>
+          <Link
+            to={everything}
+            replace
+            // This link goes away. Whoever uses the keyboard should go on from the top, not from behind the results.
+            onClick={() => document.querySelector("main")?.focus({ preventScroll: true })}
+            className={buttonVariants({ size: "lg" })}
+          >
             {`See ${plural(hidden, "question")}`}
           </Link>
         </End>

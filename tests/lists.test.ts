@@ -136,6 +136,10 @@ describe("lists", () => {
         question("work", "any", "Four days of work a week are enough."),
         question("speed", "any", "Speeding should cost you your license."),
         question("homework", "any", "Homework is bad for kids."),
+        question("vaccine", "any", "Whether to take a vaccine is your own choice."),
+        question("creative", "any", "Creativity cannot be taught."),
+        question("hero", "any", "Every firefighter is a hero."),
+        question("policy", "any", "A foreign policy needs patience."),
       ],
     })
     const find = (search: string) => arrange(store, { ...everything, search }).ids
@@ -147,6 +151,11 @@ describe("lists", () => {
     assert.deepEqual(find("kids shouldn't have homework"), ["homework"])
     assert.deepEqual(find("kids don’t need homework"), ["homework"])
     assert.deepEqual(find("speed limit"), ["speed"])
+    assert.deepEqual(find("mandatory vaccination"), ["vaccine"])
+    assert.deepEqual(find("vaccinated"), ["vaccine"])
+    assert.deepEqual(find("creative"), ["creative"])
+    assert.deepEqual(find("heroes"), ["hero"])
+    assert.deepEqual(find("police"), [], "that has nothing to do with a policy")
     assert.deepEqual(find("four"), ["work"], "not everything that says “for”")
     // The next word has only just begun.
     assert.deepEqual(find("four days w"), ["work"])

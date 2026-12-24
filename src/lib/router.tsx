@@ -12,6 +12,8 @@ export interface Place {
 
 const watchers = new Set<() => void>()
 const scrolls = new Map<string, number>()
+/** What the address bar should say about each place. It may not have got round to it when you leave. */
+const addresses = new Map<string, string>()
 const newKey = () => Math.random().toString(36).slice(2)
 
 history.scrollRestoration = "manual"
@@ -28,6 +30,7 @@ function read(): Place {
 
 function move(): void {
   place = read()
+  settle()
   for (const callback of watchers) callback()
 }
 
@@ -46,7 +49,6 @@ export function navigate(to: string, { replace = false } = {}): string {
   return place.key
 }
 
-let description: { key: string; address: string } | null = null
 let timer = 0
 
 /**
@@ -54,17 +56,16 @@ let timer = 0
  * browsers do not put up with a new address for every keystroke.
  */
 export function describe(key: string, address: string): void {
-  description = { key, address }
+  addresses.set(key, address)
   clearTimeout(timer)
   timer = window.setTimeout(settle, 400)
 }
 
 function settle(): void {
-  if (description?.key === place.key && description.address !== location.pathname + location.search) {
-    history.replaceState(history.state, "", description.address)
-    place = read()
-  }
-  description = null
+  const address = addresses.get(place.key)
+  if (address === undefined || address === location.pathname + location.search) return
+  history.replaceState(history.state, "", address)
+  place = read()
 }
 
 /** Remember the place as it is now, because the page is about to change. */
