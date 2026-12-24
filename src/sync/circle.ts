@@ -95,14 +95,17 @@ export class CircleKeeper {
   /** How many times in a row the reply was not the last word, or did not come. */
   #tries = 0
   #timer: ReturnType<typeof setTimeout> | undefined
+  /** Lets the page show what has come of it. */
+  #show = (change: () => void): void => change()
 
   constructor(options: KeeperOptions) {
     this.#options = options
   }
 
-  /** Runs in the browser only. The page itself comes first. */
-  start(): void {
+  /** Runs in the browser only. The page itself comes first. `show` is given every change that can be seen on it. */
+  start(show: (change: () => void) => void): void {
     if (!this.#options.store.who) return
+    this.#show = show
     document.addEventListener("visibilitychange", () => this.plan())
     requestAnimationFrame(() => void whenIdle().then(() => this.open()))
   }
@@ -138,7 +141,7 @@ export class CircleKeeper {
       const isAll = reply.reset || (reply.following === following && reply.followers === followers)
       this.#cursor = isAll ? reply.cursor : 0
       this.#epoch = reply.epoch
-      store.circle.take(reply)
+      this.#show(() => store.circle.take(reply))
       void local.saveCircle(store.who!, reply)
     }
     this.#tries = reply && this.#cursor > 0 ? 0 : this.#tries + 1

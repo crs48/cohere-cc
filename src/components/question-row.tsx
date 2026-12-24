@@ -1,5 +1,6 @@
 import { type MouseEvent, memo, useRef } from "react"
 import { Answers, titleOf } from "@/components/answers"
+import { useHasAround, WithYou } from "@/components/around"
 import { Status } from "@/components/glyph"
 import { Tally } from "@/components/progress"
 import { answer, meantBy, open } from "@/lib/answering"
@@ -23,7 +24,8 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
   const current = useIsCurrent(id)
   const waiting = choice === null
   const row = useRef<HTMLLIElement>(null)
-  useFarAway(row, question?.body, current, waiting)
+  const hasAround = useHasAround(id)
+  useFarAway(row, question?.body, current, waiting, hasAround)
   if (!question) return null
 
   const click = (event: MouseEvent<HTMLElement>) => {
@@ -80,6 +82,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
             <Count id={id} />
           </p>
           <Answers id={id} open={current} />
+          <WithYou id={id} />
         </div>
       </div>
     </li>

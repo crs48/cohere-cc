@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import type { SyncResponse } from "../shared/protocol.ts"
 import { App } from "./app.tsx"
 import { Recover } from "./components/recover.tsx"
+import { inPlace } from "./lib/answering.ts"
 import { follow } from "./lib/follow.ts"
 import { listenToKeys } from "./lib/keys.ts"
 import { navigate } from "./lib/router.tsx"
@@ -29,7 +30,7 @@ follow()
 listenToKeys()
 listenToSwipes()
 engine.start()
-circle.start()
+circle.start(inPlace)
 keepCopy()
 
 /** Somebody may have just been to Bluesky to sign in. */

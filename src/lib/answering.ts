@@ -77,6 +77,14 @@ export function meantBy(place: HTMLElement, { clientX: x, clientY: y }: { client
   return SIDES[away.indexOf(Math.min(...away))] ?? null
 }
 
+/** For what arrives by itself. Whatever makes room for it, the question you are looking at stays where it is. */
+export function inPlace(change: () => void): void {
+  const here = onHand()
+  const before = here && whereItGoes(here).top
+  const scroll = () => (here?.isConnected ? whereItGoes(here).top - before! : 0)
+  rearrange(change, { feel: "glide", scroll })
+}
+
 /** The questions you have answered on this visit, for going back to one. */
 const answered: string[] = []
 export const lastAnswered = (): string | undefined => answered.findLast((id) => placeOf(id))

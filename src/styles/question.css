@@ -670,3 +670,43 @@
     transform: scale(1.2);
   }
 }
+
+/* How many of the people around you are with you: below the result, or below the question if there is room beside it. */
+@layer components {
+  .with {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.25rem;
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    letter-spacing: -0.005em;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .with > span + span + span::before {
+    content: "· ";
+  }
+  @media (min-width: 64rem) {
+    .question-row .face:has(> .with) {
+      align-content: center;
+      padding-block: 0.375rem;
+    }
+    .face:has(> .with) > .status,
+    .face:has(> .with) > .answers {
+      grid-row: 1 / 3;
+    }
+    .question-row .with {
+      grid-area: 2 / 2;
+      margin: 0;
+      font-size: 0.75rem;
+      line-height: 0.875rem;
+      letter-spacing: 0;
+    }
+    /* Above the link that lies on the whole line, so that each number can say more about itself. */
+    .question-row .with > span {
+      position: relative;
+    }
+  }
+}
