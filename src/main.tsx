@@ -17,6 +17,13 @@ import { ignoreSecondTaps } from "./lib/twice.ts"
 import { keepCopy } from "./lib/updates.ts"
 import { before, circle, engine, store } from "./sync/client.ts"
 
+/** Why somebody who is back from Bluesky is not signed in. They hear of it first of all, so this has to come first. */
+const PROBLEMS = {
+  failed: "Signing in didn’t work.",
+  // It can happen with a site on the home screen, when the phone opens Bluesky somewhere else.
+  "other-browser": "You began to sign in in another browser. Go back there, or try it here.",
+}
+
 await engine.load(sentAlong())
 welcomeBack()
 
@@ -62,12 +69,6 @@ function welcomeBack(): void {
     navigate(`/q/${back.question.id}`, { replace: true })
   }
   void greet()
-}
-
-const PROBLEMS = {
-  failed: "Signing in didn’t work.",
-  // It can happen with a site on the home screen, when the phone opens Bluesky somewhere else.
-  "other-browser": "You began to sign in in another browser. Go back there, or try it here.",
 }
 
 /** Says who they are now, and whether there is something from before that only they can decide about. */
