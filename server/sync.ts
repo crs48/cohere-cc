@@ -40,6 +40,9 @@ export interface PullRequest {
   touched?: string[]
 }
 
+/** With fewer answers, the score of a question says little more than on which days people gave them. */
+const ENOUGH_TO_TREND = 5
+
 /** Everything but what comes from the settings and from the session. */
 export type Pulled = Omit<SyncResponse, "me" | "contact" | "review">
 
@@ -154,7 +157,7 @@ async function readChanges(
       s.agree,
       s.pass,
       s.disagree,
-      s.heat === null ? null : Math.round(s.heat * 1e4) / 1e4,
+      s.heat === null || s.agree + s.pass + s.disagree < ENOUGH_TO_TREND ? null : Math.round(s.heat * 1e4) / 1e4,
       s.rev,
     ]),
     removedTopics: everything ? [] : [...topics.filter((t) => t.hidden).map((t) => t.id), ...gone("topic")],

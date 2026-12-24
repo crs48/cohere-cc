@@ -90,8 +90,9 @@ export type SignInReply = { url: string } | { problem: "handle" | "unreachable" 
 export type SignInProblem = "cancelled" | "failed" | "other-browser"
 
 /**
- * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.
- * `rev` counts up on every change, so a late message is never applied over a newer one.
+ * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day. There is
+ * none while there are only a few of them. `rev` counts up on every change, so a late message is never applied
+ * over a newer one. It begins anywhere, because it is nobody's business how many changes there were.
  */
 export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
 

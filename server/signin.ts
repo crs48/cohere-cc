@@ -91,8 +91,9 @@ export function createSignIn(options: SignInOptions) {
     const [known] = await sql`select from users where did = ${did}`
     if (!known && !allowNew(c)) return null
     return sql.begin(async (tx) => {
+      // Until Bluesky has said whether they want to be shown to everybody, nobody without an account sees them.
       const [row] = await tx<{ id: string }[]>`
-        insert into users (did, agreed_at, agreed_to) values (${did}, now(), ${agreed})
+        insert into users (did, private, agreed_at, agreed_to) values (${did}, true, now(), ${agreed})
         on conflict (did) do update set
           -- As long as the words are the same, the first yes is the one that counts.
           agreed_at = case when users.agreed_to = excluded.agreed_to then users.agreed_at else excluded.agreed_at end,

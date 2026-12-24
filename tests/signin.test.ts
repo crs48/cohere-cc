@@ -186,9 +186,11 @@ describe("signing in", () => {
     assert.ok(Date.now() - begun < 4_500, "Bluesky keeps quiet, and they are here all the same")
     const { handle, name } = (await visitor.me())!
     assert.deepEqual([handle, name], [dave.did, null])
+    assert.equal((await row(dave))!.private, true, "nobody knows yet whether they want to be shown to everybody")
     fake.trouble = null
     await visitor.signIn(dave.did)
     assert.equal((await visitor.me())?.handle, "dave.test")
+    assert.equal((await row(dave))!.private, false)
   })
 
   test("what Bluesky says about somebody counts here as well", async () => {

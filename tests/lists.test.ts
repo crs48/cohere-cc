@@ -52,7 +52,7 @@ describe("lists", () => {
 
   test("sort by popular, trending and new", () => {
     assert.deepEqual(list({}), ["q2", "q3", "q1", "q4"])
-    assert.deepEqual(list({ sort: "trending" }).slice(0, 2), ["q1", "q2"])
+    assert.deepEqual(list({ sort: "trending" }), ["q1", "q2", "q3", "q4"])
     assert.deepEqual(list({ sort: "new" }), ["q2", "q3", "q4", "q1"])
   })
   test("trending is what gets more answers than usual, not what always gets many", () => {

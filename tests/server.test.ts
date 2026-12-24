@@ -121,6 +121,24 @@ describe("database", () => {
     for (const remove of removeFirst) assert.equal((await remove()).status, 200)
     for (const score of await scores()) about(score, 0)
   })
+
+  test("nothing that everybody gets says when somebody answered, or how often they changed their mind", async () => {
+    const ids = await addQuestions(server.sql, 10, "when")
+    const everything = Object.fromEntries(ids.map((id) => [id, 1 as const]))
+    const answer = () => person(server.app).push(everything)
+    const seen = async () => (await person(server.app, null).sync()).stats.filter(([id]) => ids.includes(id))
+
+    for (let i = 0; i < 4; i++) await answer()
+    assert.ok(
+      (await seen()).every(([, agree, , , heat]) => agree === 4 && heat === null),
+      "that is not a trend yet",
+    )
+    await answer()
+    assert.ok((await seen()).every(([, , , , heat]) => heat !== null))
+    const days = await server.sql<{ day: number }[]>`select day from votes where question_id = any(${ids}::text[])`
+    assert.ok(days.every(({ day }) => Number.isInteger(day)) && days.length === 50, "the day, but not the minute")
+    assert.ok(new Set((await seen()).map((row) => row[5])).size > 1, "the same has happened to all of them")
+  })
 })
 
 describe("sync", () => {

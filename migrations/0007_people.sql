@@ -34,6 +34,29 @@ begin
   return null;
 end $$;
 
+-- ---------------------------------------------------------------- what the totals must not say
+
+-- From now on answers have names, and nobody gets to know when somebody gave theirs. Everybody gets the score,
+-- so an answer in it is as new as the day it was given on, and not as the second.
+create or replace function today() returns double precision language sql stable as $$
+  select floor(extract(epoch from now() - timestamptz '2026-01-01 00:00:00+00') / 86400)::float8
+$$;
+
+-- With a single answer, the number of changes would say how often somebody has changed their mind. All that
+-- browsers need is that it goes up, so it begins anywhere.
+create or replace function stamp_stats_change() returns trigger language plpgsql as $$
+begin
+  new.changed_xid := pg_current_xact_id();
+  new.rev := new.rev + 1;
+  -- Once the last answer to a question is gone, it is no longer trending either.
+  if new.agree + new.pass + new.disagree = 0 then
+    new.heat := null;
+  end if;
+  return new;
+end $$;
+alter table question_stats alter column rev set default floor(random() * 1e6)::int;
+update question_stats set rev = rev + floor(random() * 1e6)::int;
+
 -- ---------------------------------------------------------------- people
 
 -- A row with a key is a browser from before. What it answered stays in the totals, without a name.
@@ -45,7 +68,7 @@ alter table users
   add column if not exists handle        text,
   add column if not exists name          text,
   add column if not exists avatar        text,
-  -- They have asked Bluesky to show them to nobody who is not signed in.
+  -- They have asked Bluesky to show them to nobody who is not signed in, or we do not know yet.
   add column if not exists private       boolean not null default false,
   -- When they said yes to answering in public, and to which words.
   add column if not exists agreed_at     timestamptz,
