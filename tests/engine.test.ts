@@ -256,9 +256,10 @@ describe("the saved copy", () => {
     const [mine, other] = (await addQuestions(server.sql, 2, "again")) as [string, string]
     const { store, engine, visit } = browser()
     await engine.flush()
-    engine.answer(mine, 1)
     await Promise.all([person(server.app).push({ [mine]: 1 }), person(server.app).push({ [other]: 1 })])
-    const { patch } = store.applyLive(await live(store.meta.cursor)) // the write to storage failed
+    const message = await live(store.meta.cursor)
+    engine.answer(mine, 1)
+    const { patch } = store.applyLive(message) // the write to storage failed
     assert.ok(patch?.stats.some((row) => row[0] === other))
     await engine.flush()
     const next = await visit()

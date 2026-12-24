@@ -345,6 +345,8 @@ test("topics lead to subtopics, breadcrumbs lead back", async ({ page }) => {
   await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "Artificial intelligence" }).click()
   await expect(page).toHaveURL("/t/ai")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Artificial intelligence")
+  // Nobody has read this page any sooner. Another tap at the same place would only be the second half of the first one.
+  await page.waitForTimeout(650)
   await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "AI governance" }).click()
   await expect(page).toHaveURL("/t/ai-governance")
   await expect(page).toHaveTitle("AI governance · Cohere")

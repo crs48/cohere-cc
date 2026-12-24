@@ -46,6 +46,28 @@ test.describe("with a finger", () => {
     await expect(page).toHaveURL("/t/drugs-alcohol")
   })
 
+  test("a tap counts where the finger came down, even if another link is nearer", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only here can a test say how wide a finger is")
+    await page.goto("/t/water")
+    const cdp = await context.newCDPSession(page)
+    // Among the answers still, but the next question begins only two pixels below.
+    for (const [i, name] of (["Disagree", "Pass", "Agree"] as const).entries()) {
+      const here = button(rows(page).nth(i), name)
+      const { x, y, width, height } = (await here.boundingBox())!
+      const touchPoints = [{ x: x + width - 30, y: y + height + 10, radiusX: 16, radiusY: 16 }]
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect(here).toHaveAttribute("aria-pressed", "true")
+      await still(page)
+    }
+    await expect(page).toHaveURL("/t/water")
+    await expect(answered(page)).toHaveCount(3)
+  })
+
   test("two swipes in a row are for two questions, even if the second one is early", async ({ page }) => {
     await page.goto("/t/bridging-divides")
     const [first, second] = [rows(page).nth(0), rows(page).nth(1)]

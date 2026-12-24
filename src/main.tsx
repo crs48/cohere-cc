@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import type { SyncResponse } from "../shared/protocol.ts"
 import { App } from "./app.tsx"
 import { Recover } from "./components/recover.tsx"
+import { listenToAim } from "./lib/aim.ts"
 import { follow } from "./lib/follow.ts"
 import { listenToKeys } from "./lib/keys.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
@@ -27,6 +28,7 @@ follow()
 listenToKeys()
 listenToSwipes()
 ignoreSecondTaps()
+listenToAim()
 engine.start()
 keepCopy()
 
