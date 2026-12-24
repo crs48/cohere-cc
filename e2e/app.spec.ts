@@ -744,7 +744,7 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   await expect(page.getByRole("heading", { name: "Where you stand apart" })).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
 
-  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete everything" }).click()
   await context.setOffline(true)
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("alertdialog").getByRole("alert")).toHaveText(/^That didn’t work/)
@@ -797,7 +797,7 @@ test("if everything is deleted and only the reply gets lost, every tab finds out
     }
   })
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
-  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete everything" }).click()
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
   await expect(elsewhere).toHaveAttribute("aria-pressed", "false")
@@ -854,7 +854,7 @@ test("an old phone can do it all as well", async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
   const readable = (element: Locator) =>
     element.evaluate((it) => getComputedStyle(it).color !== getComputedStyle(it).backgroundColor)
-  const [first, second] = ["Delete all my answers", "Delete"].map((name) =>
+  const [first, second] = ["Delete everything", "Delete"].map((name) =>
     page.getByRole("button", { name, exact: true }),
   ) as [Locator, Locator]
   expect(await readable(first)).toBe(true)
@@ -877,9 +877,9 @@ test("in a page that the browser translates, everything still works and stays up
   await expect(button(first, "Agree")).toHaveText("50% Agree")
 
   const you = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ })
-  await expect(you).toHaveText("You · 1")
+  await expect(you).toHaveAccessibleName("You · 1")
   await choose(rows(page).nth(1), "Pass")
-  await expect(you).toHaveText("You · 2")
+  await expect(you).toHaveAccessibleName("You · 2")
   await expect(page.getByText("2 of 8 answered").filter({ visible: true })).toBeVisible()
 
   await page.goto(`/q/${id}`)
@@ -1062,7 +1062,7 @@ test.describe("with a keyboard", () => {
     await page.goto("/t/birth-rates")
     await rows(page).first().waitFor()
     await page.keyboard.press("ControlOrMeta+k")
-    const field = page.getByRole("combobox", { name: "Search questions, topics and commands" })
+    const field = page.getByRole("combobox", { name: "Search questions, topics and people" })
     const current = page.getByRole("option", { selected: true })
     await expect(field).toBeFocused()
     // What there is to do with the question you are on comes first, and before that something that does no harm.

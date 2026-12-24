@@ -77,7 +77,10 @@ function Around() {
         <Nobody isLooking={isLooking} isOffline={state === "offline"} />
       ) : (
         <>
-          <div data-rise className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 lg:gap-x-4 lg:pt-6">
+          <div
+            data-rise
+            className="choices flex flex-wrap items-center justify-between gap-1 px-3 py-2 lg:gap-x-4 lg:pt-6"
+          >
             <Tabs
               label="Who"
               current={group}
