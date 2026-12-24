@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { after, before, test } from "node:test"
-import { KEY_HEADER, PROTOCOL, PROTOCOL_HEADER } from "../shared/protocol.ts"
+import { connect } from "../server/db.ts"
+import { PROTOCOL, PROTOCOL_HEADER, WHO_HEADER } from "../shared/protocol.ts"
 import { REVIEW_HEADER } from "../shared/review.ts"
-import { newDatabase, newKey, newQuestion, root } from "./helpers.ts"
+import { newDatabase, newQuestion, root, signIn } from "./helpers.ts"
 
 /** The server the way it is started in production, with nothing but settings. */
 
@@ -46,9 +47,12 @@ async function run(settings: Record<string, string>, visit: (site: string) => Pr
 const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), "content-type": "application/json" }
 /** What becomes of a new question. */
 async function ask(site: string, body: string): Promise<string> {
+  const sql = connect(database.url, { max: 1 })
+  const { who, cookie, ready } = signIn(sql)
+  await ready.finally(() => sql.end())
   const question = newQuestion(body, "ai-safety")
   const push = { epoch: null, since: 0, votesSince: 0, votes: [], questions: [question] }
-  const init = { method: "POST", headers: { ...headers, [KEY_HEADER]: newKey() }, body: JSON.stringify(push) }
+  const init = { method: "POST", headers: { ...headers, [WHO_HEADER]: who, cookie }, body: JSON.stringify(push) }
   const response = await fetch(`${site}/api/push`, init)
   return ((await response.json()) as { asked: { status: string }[] }).asked[0]!.status
 }

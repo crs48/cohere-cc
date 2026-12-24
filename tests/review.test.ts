@@ -151,7 +151,7 @@ describe("what waits", () => {
     const [author] = await server.sql`select author_id from questions where id = ${first.id}`
     assert.ok(author!.author_id, "the database knows")
     const text = JSON.stringify(await (await owner().request()).json())
-    assert.ok(!text.includes(first.author.state.key!) && !/author|user|vote|agree/i.test(text))
+    assert.ok(!text.includes(first.author.account!.did) && !/author|user|vote|agree/i.test(text))
   })
 
   test("nothing that makes no sense changes anything", async () => {
@@ -383,8 +383,7 @@ describe("joining it with another question", () => {
     const ids = await addQuestions(server.sql, 20, "bye")
     for (const live of ids) {
       const { author, id } = await ask(`Does ${live} remain if I go away?`)
-      const forget = () => server.app.request("/api/me", { method: "DELETE", headers: author.headers() })
-      const [response] = await Promise.all([forget(), owner().settle(id, { action: "merge", into: live })])
+      const [response] = await Promise.all([author.forget(), owner().settle(id, { action: "merge", into: live })])
       assert.equal(response.status, 200)
       assert.deepEqual([...(await answersTo(id)), ...(await answersTo(live))], [])
       assert.deepEqual([(await rowOf(id))!.status, (await rowOf(id))!.into], ["hidden", live])
@@ -405,7 +404,7 @@ describe("deciding", () => {
 
   test("a question can wait after its author has gone, and be published without them", async () => {
     const { author, id } = await ask("What if I am not here any more?")
-    await server.app.request("/api/me", { method: "DELETE", headers: author.headers() })
+    await author.forget()
     assert.ok((await owner().queue()).waiting.some((question) => question.id === id))
     const body = "What if its author is not here any more?"
     assert.deepEqual(await owner().settle(id, { action: "publish", body, topicId: "topic-a" }), {
@@ -491,10 +490,7 @@ describe("deciding", () => {
           await someone.push([[question.id, 1, Date.now()]], [question])
           await someone.push([[question.id, -1, Date.now()], ...live.map((id): [string, Choice, number] => [id, 1, i])])
         }
-        if (n % 4 === 0) {
-          const response = await server.app.request("/api/me", { method: "DELETE", headers: someone.headers() })
-          assert.equal(response.status, 200)
-        }
+        if (n % 4 === 0) assert.equal((await someone.forget()).status, 200)
       }
       const owners = Promise.all([settleAll(0), settleAll(1)])
       await Promise.all(Array.from({ length: 24 }, (_, n) => visit(n)))

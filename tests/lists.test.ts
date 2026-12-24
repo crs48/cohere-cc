@@ -39,7 +39,7 @@ function fixture(): Store {
     votes: [vote("q3")],
     asked: [],
     meta: null,
-    key: null,
+    who: null,
   })
   return store
 }
@@ -94,7 +94,7 @@ describe("lists", () => {
   test("search knows the forms of a word and what a topic is about, and settles for the best there is", () => {
     const store = new Store()
     store.hydrate({
-      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ stats: [], votes: [], asked: [], meta: null, who: null },
       topics: [
         { ...topic("fairness", null), description: "Crime, prison, and who deserves a second chance" },
         { ...topic("streets", null), description: "Traffic, and getting from here to there" },
@@ -138,7 +138,7 @@ describe("lists", () => {
   test("search copes with how people write", () => {
     const store = new Store()
     store.hydrate({
-      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ stats: [], votes: [], asked: [], meta: null, who: null },
       topics: [topic("any", null)],
       questions: [
         question("health", "any", "Healthcare should be free."),
@@ -176,7 +176,7 @@ describe("lists", () => {
   test("a shuffle is repeatable, complete and different each time", () => {
     const big = new Store()
     big.hydrate({
-      ...{ topics: [], stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ topics: [], stats: [], votes: [], asked: [], meta: null, who: null },
       questions: Array.from({ length: 200 }, (_, i) => question(`q${i}`, "ai", `Number ${i}?`)),
     })
     const shuffle = (seed: number) => arrange(big, { ...everything, sort: "shuffle", seed }).ids

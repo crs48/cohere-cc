@@ -1,6 +1,6 @@
 name: Live
 
-# Two people use the live site with real browsers. Every answer they give is deleted again.
+# Visits the live site with real browsers. Nobody signs in, so nothing is left behind.
 on:
   workflow_dispatch:
     inputs:

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { join } from "node:path"
 import type { Hono } from "hono"
 import { type AppOptions, createApp } from "../server/app.ts"
@@ -7,13 +7,15 @@ import { type Live, startLive } from "../server/live.ts"
 import { migrate } from "../server/migrate.ts"
 import {
   type Choice,
-  KEY_HEADER,
   PROTOCOL,
   PROTOCOL_HEADER,
   type PushRequest,
   type Question,
   type SyncResponse,
   type VoteRow,
+  WHO_COOKIE,
+  WHO_HEADER,
+  whoIs,
 } from "../shared/protocol.ts"
 import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 
@@ -62,11 +64,16 @@ export async function startServer(options: Partial<AppOptions> = {}, connections
   await sql`insert into topics (id, parent_id, name) values ('area', null, 'Area'), ('topic-a', 'area', 'Topic A'), ('topic-b', 'area', 'Topic B')`
   const live = await startLive(sql, { gatherMs: 20 })
   const base = { sql, live, reviewQuestions: false, ...options }
+  const another = (more: Partial<AppOptions> = {}) => {
+    const app = createApp({ ...base, ...more })
+    databases.set(app, sql)
+    return app
+  }
   return {
     sql,
     live,
-    app: createApp(base),
-    another: (more = {}) => createApp({ ...base, ...more }),
+    app: another(),
+    another,
     async close() {
       await live.close()
       await sql.end({ timeout: 5 })
@@ -83,7 +90,81 @@ export async function addQuestions(sql: Sql, count: number, prefix = "seed"): Pr
   return ids
 }
 
+const databases = new WeakMap<Hono, Sql>()
+export const databaseOf = (app: Hono): Sql => databases.get(app)!
+
+export interface SignedIn {
+  did: string
+  id: string
+  who: string
+  /** What their browser sends along with everything. */
+  cookie: string
+  /** Done when the server knows them. */
+  ready: Promise<unknown>
+}
+
+export const newDid = () =>
+  `did:plc:${Array.from(randomBytes(24), (byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte & 31]).join("")}`
+let ids = 0
+/** Far from the ones that people get when they really sign in. */
+const newId = () => String(1_000_000_000 + ++ids)
+
+/**
+ * Somebody has signed in with Bluesky, and all that is left of it are these two rows. With the `did` and `id`
+ * of somebody else it is them on another device, and with the `did` alone it is them once more, after they
+ * have deleted everything.
+ */
+export function signIn(sql: Sql, { did = newDid(), id = newId() }: { did?: string; id?: string } = {}): SignedIn {
+  const token = randomBytes(32).toString("base64url")
+  const who = whoIs({ did, id })
+  const ready = sql.begin(async (tx) => {
+    await tx`
+      insert into users (id, did, handle) overriding system value values (${id}::bigint, ${did}, ${handleOf(did)})
+      on conflict do nothing`
+    await tx`
+      insert into sessions (token_hash, user_id)
+      values (${createHash("sha256").update(token).digest("hex")}, ${id}::bigint)`
+  })
+  ready.catch(() => {}) // Whoever waits for it hears of it.
+  return { did, id, who, cookie: `session=${token}; ${WHO_COOKIE}=${encodeURIComponent(who)}`, ready }
+}
+export const handleOf = (did: string) => `${did.slice(-8)}.test`
+
+/** What a browser from when nobody had to sign in is known by. */
 export const newKey = () => randomBytes(24).toString("base64url")
+
+/** The cookies of one browser, as far as this site goes. */
+export class Cookies {
+  readonly #all = new Map<string, string>()
+
+  /** Takes what a page would find in document.cookie, and with it what no page can read. */
+  add(text: string): void {
+    for (const each of text.split("; ")) this.#set(each)
+  }
+  /** Does what a reply says, and hands it on. */
+  keep(response: Response): Response {
+    for (const each of response.headers.getSetCookie()) {
+      if (/; Max-Age=0/i.test(each)) this.#all.delete(each.split("=")[0]!)
+      else this.#set(each.split(";")[0]!)
+    }
+    return response
+  }
+  clear(): void {
+    this.#all.clear()
+  }
+  get(name: string): string | null {
+    const value = this.#all.get(name)
+    return value === undefined ? null : decodeURIComponent(value)
+  }
+  toString(): string {
+    return [...this.#all].map(([name, value]) => `${name}=${value}`).join("; ")
+  }
+  #set(text: string): void {
+    const at = text.indexOf("=")
+    this.#all.set(text.slice(0, at), text.slice(at + 1))
+  }
+}
+
 export const newQuestion = (body: string, topicId = "topic-a"): Question => ({
   id: `u_${randomUUID().replaceAll("-", "")}`,
   topicId,
@@ -95,14 +176,14 @@ let addresses = 0
 /** Everybody has an address of their own, which only counts if the server is behind a proxy. */
 const newAddress = () => `10.${(++addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`
 
-/** The least a browser has to do: remember its cursors and key, and send requests. */
-export function person(app: Hono, key: string | null = newKey()) {
-  const state = { key, epoch: null as string | null, since: 0, votesSince: 0 }
+/** The least a browser has to do: remember its cursors, say whose it is, and send requests. Null is a visitor. */
+export function person(app: Hono, account: SignedIn | null = signIn(databaseOf(app))) {
+  const state = { epoch: null as string | null, since: 0, votesSince: 0 }
   const ip = newAddress()
   const headers = () => ({
     [PROTOCOL_HEADER]: String(PROTOCOL),
     "x-real-ip": ip,
-    ...(state.key ? { [KEY_HEADER]: state.key } : {}),
+    ...(account && { [WHO_HEADER]: account.who, cookie: account.cookie }),
   })
   const remember = (response: SyncResponse) => {
     state.epoch = response.epoch
@@ -111,23 +192,29 @@ export function person(app: Hono, key: string | null = newKey()) {
     return response
   }
   return {
+    account,
     state,
     headers,
     async sync(): Promise<SyncResponse> {
+      await account?.ready
       const query = new URLSearchParams({ since: String(state.since), votesSince: String(state.votesSince) })
       if (state.epoch) query.set("epoch", state.epoch)
       const response = await app.request(`/api/sync?${query}`, { headers: headers() })
       if (!response.ok) throw new Error(`sync: ${response.status} ${await response.text()}`)
       return remember((await response.json()) as SyncResponse)
     },
-    raw(body: unknown, extra: Record<string, string> = {}): Promise<Response> {
-      return Promise.resolve(
-        app.request("/api/push", {
-          method: "POST",
-          headers: { ...headers(), "content-type": "application/json", ...extra },
-          body: typeof body === "string" ? body : JSON.stringify(body),
-        }),
-      )
+    async raw(body: unknown, extra: Record<string, string> = {}): Promise<Response> {
+      await account?.ready
+      return app.request("/api/push", {
+        method: "POST",
+        headers: { ...headers(), "content-type": "application/json", ...extra },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      })
+    },
+    /** Delete everything. */
+    async forget(): Promise<Response> {
+      await account?.ready
+      return app.request("/api/me", { method: "DELETE", headers: headers() })
     },
     async push(votes: Record<string, Choice | null> | VoteRow[], questions: Question[] = []): Promise<SyncResponse> {
       const rows = Array.isArray(votes)

@@ -1,19 +1,33 @@
 /**
  * What the browser and the server say to each other.
  *
- *   GET    /api/sync   everything that changed since the cursors the browser holds
- *   POST   /api/push   answers and new questions from this browser, then the same as sync
- *   GET    /api/live   a stream of changes, as other people make them
- *   DELETE /api/me     forget this browser and everything it answered
+ *   GET    /api/sync     everything that changed since the cursors the browser holds
+ *   POST   /api/push     your answers and new questions, then the same as sync
+ *   GET    /api/live     a stream of changes, as other people make them
+ *   POST   /api/signout  this browser is nobody's any more
+ *   DELETE /api/me       forget you and everything you answered
+ *   GET    /api/before   how much this browser answered when nobody had to sign in
+ *   DELETE /api/before   forget that
  *
  * What the owners say to it about new questions is in review.ts.
  */
 
 /** Raise this when an old browser tab could misread a new response. It will reload itself. */
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 
 export const PROTOCOL_HEADER = "x-cohere-protocol"
-export const KEY_HEADER = "x-cohere-key"
+
+/**
+ * With every request a page says whom it belongs to: <did>#<id>. That proves nothing. The session does,
+ * in a cookie that no page can read. But somebody else may have signed in on another tab since, and then
+ * the two do not agree, and no answer gets a name that it was not given for.
+ */
+export const WHO_HEADER = "x-cohere-who"
+/** Where a page finds that out. */
+export const WHO_COOKIE = "cohere_who"
+
+/** The key that each browser made up for itself when nobody had to sign in. Only /api/before still knows it. */
+export const OLD_KEY_HEADER = "x-cohere-key"
 
 /** Disagree, pass, agree. */
 export type Choice = -1 | 0 | 1
@@ -32,7 +46,26 @@ export interface Question {
   body: string
   /** Unix milliseconds. */
   createdAt: number
+  /** Whoever asked it, if they have an account and nothing against being named to everybody. */
+  by?: Person
 }
+
+/** Somebody on Bluesky, as everybody here sees them. */
+export interface Person {
+  /** Who they are. The rest can change. */
+  did: string
+  handle: string
+  name: string | null
+  /** The address of a small picture. */
+  avatar: string | null
+}
+
+/** You. Whoever deletes everything and signs in again gets another id, so that nothing old comes back. */
+export interface Me extends Person {
+  id: string
+}
+
+export const whoIs = ({ did, id }: Pick<Me, "did" | "id">): string => `${did}#${id}`
 
 /**
  * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day.
@@ -76,8 +109,8 @@ export interface SyncResponse extends Changes {
   epoch: string
   /** The response is everything, not a difference: replace what you have. */
   reset: boolean
-  /** The key the server knows this browser by, or null if it has never answered anything. */
-  key: string | null
+  /** Whoever is signed in, or null if nobody is. */
+  me: Me | null
   /** Your own answers. They have their own cursor because the live stream does not carry them. */
   votes: VoteRow[]
   votesCursor: number

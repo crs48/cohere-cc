@@ -39,8 +39,8 @@ export interface PullRequest {
   touched?: string[]
 }
 
-/** Everything but what comes from the settings and from the key. */
-export type Pulled = Omit<SyncResponse, "key" | "contact" | "review">
+/** Everything but what comes from the settings and from the session. */
+export type Pulled = Omit<SyncResponse, "me" | "contact" | "review">
 
 /**
  * Read everything that changed since the browser's cursors, as of one instant.

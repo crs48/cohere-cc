@@ -1,6 +1,5 @@
 import {
   type Choice,
-  KEY_HEADER,
   type LiveMessage,
   MAX_QUESTIONS_PER_PUSH,
   MAX_VOTES_PER_PUSH,
@@ -10,8 +9,9 @@ import {
   type Question,
   type StatsRow,
   type SyncResponse,
+  WHO_HEADER,
 } from "../../shared/protocol.ts"
-import { type Local, randomKey } from "./local.ts"
+import type { Local } from "./local.ts"
 import type { Accepted, Asked, Patch, Store, Vote } from "./store.ts"
 
 export interface EngineOptions {
@@ -35,8 +35,8 @@ export interface EngineOptions {
 }
 
 type News = { epoch: string | null; votes: Vote[]; stats: StatsRow[] } | { forgotten: true }
-/** The key says whose news this is. Null if that tab does not know its own yet. */
-export type TabMessage = News & { key: string | null }
+/** With whose news this is. */
+export type TabMessage = News & { who: string | null }
 
 const TIMEOUT_MS = 15_000
 const MAX_RETRY_MS = 60_000
@@ -65,7 +65,6 @@ export class Engine {
   /** How far the stream has got, if it brought something during this round that could not be used. */
   #missed: { epoch: string; cursor: number } | undefined
   #running: Promise<void> | undefined
-  #identity: Promise<void> | undefined
   /** Done when the questions that came with the page have been saved. */
   #kept: Promise<unknown> = Promise.resolve()
   #again = false
@@ -82,8 +81,11 @@ export class Engine {
 
   /** Fill the store with what this browser saved or, on a first visit, with what came with the page. */
   async load(snapshot: SyncResponse | null = null): Promise<void> {
+    const { who } = this.store
     const saved = await atMost(this.#storageMs, this.#local.load())
-    if (saved) this.store.hydrate(saved)
+    if (saved?.who === who) this.store.hydrate(saved)
+    // Either this is new, or it is from before they deleted everything on another device.
+    else if (who) void this.#local.begin(who)
     if (this.store.meta.epoch || !snapshot) return
     const { patch } = this.store.applyResponse(snapshot)
     // Hundreds of rows take a moment to write. Let the page appear first.
@@ -92,19 +94,23 @@ export class Engine {
 
   // ---------------------------------------------------------------- what you do
 
-  answer(id: string, choice: Choice): void {
+  /** False if nobody is signed in, because then there is nobody who could answer. */
+  answer(id: string, choice: Choice): boolean {
+    if (!this.store.who) return false
     const patch = this.store.answer(id, choice, Date.now())
-    if (!patch) return
+    if (!patch) return true
     void this.#local.saveOwn(patch)
-    void this.#identify()
     this.#share(patch)
     this.sync(this.#gatherMs)
+    return true
   }
 
-  ask(question: Question): void {
+  /** The same goes for asking. */
+  ask(question: Question): boolean {
+    if (!this.store.who) return false
     void this.#local.saveOwn(this.store.ask(question))
-    void this.#identify()
     this.sync()
+    return true
   }
 
   /** Let go of a question that was rejected. */
@@ -112,20 +118,9 @@ export class Engine {
     void this.#local.save(this.store.dismiss(id))
   }
 
-  /** People who only look around get no identity. It is made up with the first answer. */
-  #identify(): Promise<void> {
-    if (this.store.key) return Promise.resolve()
-    this.#identity ??= atMost(this.#storageMs, this.#local.identity()).then((key) => {
-      this.store.key ??= key ?? randomKey()
-    })
-    return this.#identity
-  }
-
   /** Delete every answer from the server and from this browser. Throws if the server cannot be reached. */
   async forget(): Promise<void> {
     this.stop()
-    // Your key may still be in the making, if your first answer was only a moment ago.
-    await this.#identity
     try {
       await this.#request("/api/me", { method: "DELETE" })
     } catch (error) {
@@ -135,13 +130,13 @@ export class Engine {
       throw error
     }
     this.#tellTabs({ forgotten: true })
-    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+    await atMost(this.#storageMs, this.#local.clear(this.store.who))
   }
 
   /** Everything has been deleted, and this page is late to hear of it. */
   async #startAgain(): Promise<void> {
     this.stop()
-    await atMost(this.#storageMs, this.#local.clear(this.store.key))
+    await atMost(this.#storageMs, this.#local.clear(this.store.who))
     this.#options.onForgotten?.()
   }
 
@@ -214,7 +209,6 @@ export class Engine {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
     let response: Response
     if (votes.length + questions.length > 0) {
-      await this.#identify()
       response = await this.#request("/api/push", this.#push(votes, questions))
     } else {
       const query = new URLSearchParams({ since: String(cursor), votesSince: String(votesCursor) })
@@ -245,7 +239,7 @@ export class Engine {
   async #request(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     headers.set(PROTOCOL_HEADER, String(PROTOCOL))
-    if (this.store.key) headers.set(KEY_HEADER, this.store.key)
+    if (this.store.who) headers.set(WHO_HEADER, this.store.who)
     const response = await this.#options.fetch(path, { signal: after(TIMEOUT_MS), ...init, headers })
     if (!response.ok) throw new HttpError(response.status, Number(response.headers.get("retry-after")) || 0)
     return response
@@ -282,7 +276,7 @@ export class Engine {
    */
   farewell(): void {
     const { votes, questions } = this.store.outbox(MAX_VOTES_PER_PUSH, MAX_QUESTIONS_PER_PUSH)
-    if (this.#stopped || !this.store.key || votes.length + questions.length === 0) return
+    if (this.#stopped || votes.length + questions.length === 0) return
     void this.#request("/api/push", { ...this.#push(votes, questions), keepalive: true }).catch(() => {})
   }
 
@@ -302,11 +296,10 @@ export class Engine {
 
   /** Something another tab of this browser has to say. */
   hear(message: TabMessage): void {
-    const { key, votes } = this.store
-    // After everything was deleted, one of us has already begun again, and the other has yet to notice.
-    if (key && message.key && message.key !== key) return
+    // After everything was deleted, one of us has already signed in again, and the other has yet to notice.
+    if (message.who !== this.store.who) return
     if ("forgotten" in message) {
-      if (!this.#stopped && (key || votes.size > 0)) void this.#startAgain()
+      if (!this.#stopped) void this.#startAgain()
       return
     }
     // Even while everything is being deleted here, because that can fail.
@@ -394,7 +387,7 @@ export class Engine {
   }
 
   #tellTabs(news: News): void {
-    this.#options.channel?.postMessage({ ...news, key: this.store.key } satisfies TabMessage)
+    this.#options.channel?.postMessage({ ...news, who: this.store.who } satisfies TabMessage)
   }
 }
 

@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto"
 import { randomUUID } from "node:crypto"
 import type { Hono } from "hono"
+import { WHO_COOKIE } from "../shared/protocol.ts"
 import { Engine, type TabMessage } from "../src/sync/engine.ts"
 import { Local } from "../src/sync/local.ts"
 import { type Accepted, Store } from "../src/sync/store.ts"
+import { Cookies, databaseOf, type SignedIn, signIn } from "./helpers.ts"
 
 export type Network = (path: string, init: RequestInit, go: () => Promise<Response>) => Promise<Response>
 export const online: Network = (_path, _init, go) => go()
@@ -24,20 +26,38 @@ export interface Tab {
 let browsers = 0
 const open = new Set<Tab>()
 
-/** One person's browser: the real store, engine and storage, talking to the real server. */
+/** One person's browser: the real store, engine and storage, talking to the real server. Somebody is signed in. */
 export function browser(app: Hono, network: Network = online, gatherMs = 0, storageMs = 5_000) {
-  const name = randomUUID()
+  const profile = randomUUID()
   const state = { network, requests: 0, onOutdated: () => {} }
   const ip = `172.16.${++browsers >> 8}.${browsers & 255}`
+  const cookies = new Cookies()
+  let ready: Promise<unknown> = Promise.resolve()
+
+  /** From now on it is theirs. Pages that are open do not notice by themselves. */
+  const use = (account: SignedIn): void => {
+    cookies.clear()
+    cookies.add(account.cookie)
+    ready = account.ready
+  }
+  const account = signIn(databaseOf(app))
+  use(account)
+  let tabs = 0
 
   const newTab = (): Tab => {
-    const store = new Store()
+    const who = cookies.get(WHO_COOKIE)
+    const store = new Store(who)
     const rejected: string[] = []
     const accepted: Accepted[] = []
+    // As in client.ts.
+    const name = `${profile}:${who?.split("#")[0] ?? "nobody"}`
     const channel = new BroadcastChannel(name)
+    const local = new Local(name)
+    // No page does anything before it has loaded. The first one here is spared that, as nothing is saved yet.
+    if (tabs++ === 0) void local.begin(who!)
     const engine = new Engine({
       store,
-      local: new Local(name),
+      local,
       channel,
       gatherMs,
       retryMs: 5,
@@ -48,11 +68,18 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       onForgotten: () => {
         tab.forgotten = true
       },
-      fetch: (path, init = {}) => {
+      fetch: async (path, given = {}) => {
         state.requests++
-        const headers = new Headers(init.headers)
+        const headers = new Headers(given.headers)
         headers.set("x-real-ip", ip)
-        return state.network(path, init, async () => app.request(path, { ...init, headers }))
+        headers.set("cookie", String(cookies))
+        const init = { ...given, headers }
+        const arrive = async () => {
+          await ready
+          return app.request(path, init)
+        }
+        // A reply that gets lost on the way changes none of the cookies.
+        return cookies.keep(await state.network(path, init, arrive))
       },
     })
     channel.onmessage = (event) => engine.hear((event as MessageEvent<TabMessage>).data)
@@ -73,6 +100,10 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
   }
 
   return Object.assign(newTab(), {
+    /** Whoever was signed in at first. */
+    account,
+    cookies,
+    use,
     state,
     newTab,
     /** Another tab, once it has loaded what the browser saved. */
@@ -80,6 +111,11 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       const tab = newTab()
       await tab.engine.load()
       return tab
+    },
+    /** After they have deleted everything, the same person signs in once more. */
+    comeBack(): Promise<Tab> {
+      use(signIn(databaseOf(app), { did: account.did }))
+      return this.visit()
     },
   })
 }

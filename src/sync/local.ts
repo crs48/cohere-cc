@@ -8,7 +8,7 @@ interface Schema extends DBSchema {
   stats: { key: string; value: StatsRow }
   votes: { key: string; value: Vote }
   asked: { key: string; value: Asked }
-  /** "sync" holds the cursors, "key" holds this browser's identity. */
+  /** "sync" holds the cursors, "who" says whose answers these are. */
   meta: { key: string; value: Meta | string }
 }
 const STORES = ["topics", "questions", "stats", "votes", "asked", "meta"] as const
@@ -71,14 +71,14 @@ export class Local {
   async load(): Promise<Saved | null> {
     return this.#attempt(async (database) => {
       const tx = database.transaction(STORES)
-      const [topics, questions, stats, votes, asked, meta, key] = await Promise.all([
+      const [topics, questions, stats, votes, asked, meta, who] = await Promise.all([
         tx.objectStore("topics").getAll(),
         tx.objectStore("questions").getAll(),
         tx.objectStore("stats").getAll(),
         tx.objectStore("votes").getAll(),
         tx.objectStore("asked").getAll(),
         tx.objectStore("meta").get("sync"),
-        tx.objectStore("meta").get("key"),
+        tx.objectStore("meta").get("who"),
       ])
       return {
         topics,
@@ -87,7 +87,7 @@ export class Local {
         votes,
         asked,
         meta: (meta as Meta | undefined) ?? null,
-        key: (key as string | undefined) ?? null,
+        who: (who as string | undefined) ?? null,
       }
     })
   }
@@ -111,26 +111,24 @@ export class Local {
     await this.#attempt((database) => writePatch(database, patch))
   }
 
-  /** This browser's identity, made up the first time it is needed. Every tab gets the same one. */
-  async identity(): Promise<string | null> {
-    return this.#attempt(async (database) => {
-      const tx = database.transaction("meta", "readwrite")
-      let key = (await tx.store.get("key")) as string | undefined
-      if (!key) {
-        key = randomKey()
-        await tx.store.put(key, "key")
+  /** From now on this copy is theirs. What they deleted on another device before they came back goes away. */
+  async begin(who: string): Promise<void> {
+    await this.#attempt(async (database) => {
+      const tx = database.transaction(STORES, "readwrite")
+      if ((await tx.objectStore("meta").get("who")) !== who) {
+        await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
+        await tx.objectStore("meta").put(who, "who")
       }
       await tx.done
-      return key
     })
   }
 
-  /** Delete everything, unless another tab has already begun again under a new key. */
-  async clear(key: string | null): Promise<void> {
+  /** Delete everything, unless they have signed in again since, and another tab has already begun anew. */
+  async clear(who: string | null): Promise<void> {
     await this.#attempt(async (database) => {
       const tx = database.transaction(STORES, "readwrite")
-      const saved = await tx.objectStore("meta").get("key")
-      if (!saved || saved === key) await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
+      const saved = await tx.objectStore("meta").get("who")
+      if (!saved || saved === who) await Promise.all(STORES.map((store) => tx.objectStore(store).clear()))
       await tx.done
     })
   }
@@ -146,6 +144,9 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   const meta = tx.objectStore("meta")
   const work: Promise<unknown>[] = []
 
+  const owner = await meta.get("who")
+  // They have deleted everything and signed in again, and this tab has yet to hear of it.
+  if (owner && owner !== patch.who) return tx.done
   const saved = (await meta.get("sync")) as Meta | undefined
   // Another tab has started over since, with a database that has been replaced or restarted.
   const isOutdated = !patch.replace && saved !== undefined && saved.epoch !== patch.meta.epoch
@@ -187,14 +188,6 @@ async function writePatch(database: IDBPDatabase<Schema>, patch: Patch): Promise
   for (const id of patch.removedVotes) work.push(votes.delete(id))
   for (const item of patch.asked) work.push(asked.put(item, item.question.id))
   for (const id of patch.removedAsked) work.push(asked.delete(id))
-  if (patch.key) work.push(meta.put(patch.key, "key"))
+  if (patch.who) work.push(meta.put(patch.who, "who"))
   await Promise.all([...work, tx.done])
-}
-
-/** 24 random bytes, as text that is safe in a header or a cookie. */
-export function randomKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24))
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
 }

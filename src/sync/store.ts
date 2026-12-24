@@ -67,10 +67,11 @@ export interface Patch {
   removedVotes: string[]
   removedAsked: string[]
   meta: Meta
-  key: string | null
+  /** Whose answers these are. */
+  who: string | null
 }
 
-export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "votes" | "asked" | "key"> {
+export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "votes" | "asked" | "who"> {
   /** Null if the page was closed before the questions were saved. */
   meta: Meta | null
 }
@@ -112,12 +113,17 @@ export class Store {
   readonly votes = new Map<string, Vote>()
   readonly asked = new Map<string, Asked>()
   meta: Meta = { epoch: null, cursor: 0, votesCursor: 0 }
-  key: string | null = null
+  /** Whose page this is, or null if nobody is signed in. As long as it is open, it is nobody else's. */
+  readonly who: string | null
   connection: Connection = { online: true, caughtUp: false }
 
   readonly #views = new Map<string, View>()
   readonly #watchers = new Map<string, Set<() => void>>()
   readonly #revisions: Record<Subject, number> = { catalogue: 0, answers: 0, tallies: 0, connection: 0 }
+
+  constructor(who: string | null = null) {
+    this.who = who
+  }
 
   // ---------------------------------------------------------------- reading
 
@@ -288,7 +294,6 @@ export class Store {
     for (const vote of saved.votes) this.votes.set(vote.questionId, vote)
     for (const asked of saved.asked) this.asked.set(asked.question.id, asked)
     if (saved.meta) this.meta = saved.meta
-    this.key = saved.key
     this.#announceAll()
   }
 
@@ -369,7 +374,6 @@ export class Store {
       contact: response.contact ?? null,
       review: response.review,
     }
-    if (response.key) this.key = response.key
 
     const patch = this.#patch({
       ...changes,
@@ -535,7 +539,7 @@ export class Store {
       removedAsked: [],
       ...changes,
       meta: this.meta,
-      key: this.key,
+      who: this.who,
     }
   }
 }

@@ -3,18 +3,24 @@ import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
 import { updateNow } from "@/lib/updates"
-import type { Question } from "../../shared/protocol.ts"
+import { type Question, WHO_COOKIE } from "../../shared/protocol.ts"
 import { Engine } from "./engine.ts"
 import { Local } from "./local.ts"
 import { type Asked, Store, type Subject, type View } from "./store.ts"
 
+/** Whose page this is, which is what the server has put in this cookie. */
+const cookie = document.cookie.split("; ").find((each) => each.startsWith(`${WHO_COOKIE}=`))
+const who = cookie ? decodeURIComponent(cookie.slice(WHO_COOKIE.length + 1)) || null : null
+/** Each account has a copy of its own in this browser, so that nobody's answers end up under another name. */
+const name = `cohere:${who?.split("#")[0] ?? "nobody"}`
+
 /** This page's store, and the engine that keeps it in step with the server. */
-export const store = new Store()
+export const store = new Store(who)
 
 export const engine = new Engine({
   store,
-  local: new Local(),
-  channel: "BroadcastChannel" in globalThis ? new BroadcastChannel("cohere") : undefined,
+  local: new Local(name),
+  channel: "BroadcastChannel" in globalThis ? new BroadcastChannel(name) : undefined,
   fetch: (path, init) => fetch(path, init),
   onRejected: (rejected) => {
     // Whoever is still looking at one gets their words back at once. The rest can wait (see Status).

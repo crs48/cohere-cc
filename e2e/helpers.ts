@@ -3,16 +3,33 @@ import { randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
-import { test as base, expect, type Locator, type Page } from "@playwright/test"
+import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
-import type { Choice, PushRequest, Question, SyncResponse, VoteRow } from "../shared/protocol.ts"
+import {
+  type Choice,
+  PROTOCOL,
+  PROTOCOL_HEADER,
+  type PushRequest,
+  type Question,
+  type SyncResponse,
+  type VoteRow,
+  WHO_HEADER,
+} from "../shared/protocol.ts"
 import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
+import { type SignedIn, signIn } from "../tests/helpers.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 /** What the owners type in to approve questions. Made up for each run. */
 export const REVIEW_KEY = randomBytes(24).toString("base64")
 
-export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcomer: boolean }, { site: string }>({
+interface Options {
+  expected: RegExp
+  noErrors: undefined
+  newcomer: boolean
+  visitor: boolean
+}
+
+export const test = base.extend<Options, { site: string }>({
   /**
    * The real server on a new database, for each of Playwright's workers. A test that fails is
    * tried again by a new worker, so the second attempt does not find the answers of the first.
@@ -44,9 +61,12 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
           if (port) done(port)
         })
       })
-      await use(`http://localhost:${await port}`)
+      const site = `http://localhost:${await port}`
+      database = postgres(url.href, { max: 2 })
+      await use(site)
       server.kill()
       await once(server, "exit")
+      await database.end()
       await admin`drop database ${admin(name)} with (force)`
       await admin.end()
     },
@@ -58,7 +78,10 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined; newcome
   },
   /** Whether it is the very first visit. On a phone, the first question then shows that it can be pulled aside. */
   newcomer: [false, { option: true }],
-  context: async ({ context, newcomer }, use) => {
+  /** Whether nobody is signed in. On the live site that is so in any case. */
+  visitor: [Boolean(process.env.LIVE_URL), { option: true }],
+  context: async ({ context, newcomer, visitor }, use) => {
+    if (!visitor) await enter(context)
     if (!newcomer) {
       await context.addInitScript(() => {
         // An empty page has no storage, and says so with an error.
@@ -168,8 +191,18 @@ export async function pull(row: Locator, by: number, { hold = 0 } = {}): Promise
 }
 
 let address = ""
+let database: postgres.Sql
+
+/** Signs somebody in, as if they had just come back from Bluesky. Pages that are open do not notice by themselves. */
+export async function enter(context: BrowserContext, account = signIn(database)): Promise<SignedIn> {
+  await account.ready
+  const cookies = account.cookie.split("; ").map((each) => each.split("=") as [string, string])
+  await context.addCookies(cookies.map(([name, value]) => ({ name, value, url: address })))
+  return account
+}
+
 const api = async <T = SyncResponse>(path: string, init: RequestInit = {}): Promise<T> => {
-  const headers = { "x-cohere-protocol": "1", "content-type": "application/json", ...init.headers }
+  const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), "content-type": "application/json", ...init.headers }
   const response = await fetch(`${address}/api/${path}`, { ...init, headers })
   expect(response.status).toBe(200)
   return (await response.json()) as T
@@ -183,10 +216,11 @@ export function review(id: string, verdict: Verdict): Promise<Settled> {
 
 /** Somebody else, who answers and asks through the same door as the app. */
 export function somebody() {
-  const key = crypto.randomUUID().replaceAll("-", "")
+  const { who, cookie, ready } = signIn(database)
   const push = async (votes: VoteRow[], questions: Question[]) => {
+    await ready
     const body = { epoch: null, since: 0, votesSince: 0, votes, questions } satisfies PushRequest
-    return api("push", { method: "POST", headers: { "x-cohere-key": key }, body: JSON.stringify(body) })
+    return api("push", { method: "POST", headers: { [WHO_HEADER]: who, cookie }, body: JSON.stringify(body) })
   }
   return {
     async answer(...answers: [questionId: string, choice: Choice][]): Promise<void> {
@@ -216,6 +250,13 @@ export async function tally(id: string): Promise<number[]> {
   return stats.find((each) => each[0] === id)!.slice(1, 4) as number[]
 }
 
+/** The copy that this browser keeps for whoever is signed in. */
+export const nameOfCopy = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const who = document.cookie.match(/cohere_who=([^;]+)/)?.[1] ?? "nobody"
+    return `cohere:${decodeURIComponent(who).split("#")[0]}`
+  })
+
 /** Wait until the browser has its own copy of the app and of the questions, moments after a first visit. */
 export async function installed(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -224,11 +265,12 @@ export async function installed(page: Page): Promise<void> {
       await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }))
     }
   })
+  const copy = await nameOfCopy(page)
   const savedQuestions = () =>
     page.evaluate(
-      () =>
+      (copy) =>
         new Promise<number>((done) => {
-          const opening = indexedDB.open("cohere")
+          const opening = indexedDB.open(copy)
           opening.onsuccess = () => {
             const counting = opening.result.transaction("questions").objectStore("questions").count()
             counting.onsuccess = () => {
@@ -237,6 +279,7 @@ export async function installed(page: Page): Promise<void> {
             }
           }
         }),
+      copy,
     )
   await expect.poll(savedQuestions).toBeGreaterThan(0)
 }

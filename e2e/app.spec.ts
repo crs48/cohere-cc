@@ -3,11 +3,13 @@ import {
   button,
   choose,
   countOf,
+  enter,
   expectShown,
   growOld,
   idsOf,
   installed,
   middle,
+  nameOfCopy,
   press,
   pull,
   question,
@@ -640,6 +642,7 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   await page.goto("/t/housing")
   const before = await idsOf(rows(page))
   const other = await browser.newPage()
+  await enter(other.context())
   await other.goto("/ask?topic=housing")
   const text = `Every ${testInfo.project.name} street needs a bench or two`
   await other.getByLabel("Your question").fill(text)
@@ -696,7 +699,7 @@ test("a page that opens before the questions are there fills in all the same", a
   await installed(page)
 
   // The browser still has the app, but nothing to put in it.
-  await page.addInitScript(() => void indexedDB.deleteDatabase("cohere"))
+  await page.addInitScript((copy) => void indexedDB.deleteDatabase(copy), await nameOfCopy(page))
   await page.goto("/ask?topic=culture")
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("culture")
   await page.goto("/you")
@@ -730,6 +733,9 @@ test("if everything is deleted and only the reply gets lost, every tab finds out
   await expect(elsewhere).toHaveAttribute("aria-pressed", "false")
   expect(await tally(id)).toEqual(before)
 
+  // Nobody is signed in now, so both of them can only look until somebody is.
+  await enter(context)
+  await other.reload()
   await choose(question(other, id), "Agree")
   await expect.poll(() => tally(id)).toEqual([before[0]! + 1, before[1], before[2]])
 })

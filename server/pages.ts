@@ -1,9 +1,8 @@
 import { promisify } from "node:util"
 import { brotliCompress, constants, gzip } from "node:zlib"
 import type { Context } from "hono"
-import type { SyncResponse } from "../shared/protocol.ts"
+import type { Me, SyncResponse } from "../shared/protocol.ts"
 import type { Sql } from "./db.ts"
-import type { Identity } from "./identity.ts"
 import type { Live } from "./live.ts"
 import { takeTurns } from "./ratelimit.ts"
 import { pull } from "./sync.ts"
@@ -39,6 +38,11 @@ export interface PageOptions {
   origin: (c: Context) => string
 }
 
+/** Whoever gets the page. Visitors are nobody, and all of them see the same. */
+export interface Reader {
+  me: Me | null
+}
+
 type Meta = typeof DEFAULT
 
 export function createPages({ sql, live, contact, review, template, origin }: PageOptions) {
@@ -59,24 +63,24 @@ export function createPages({ sql, live, contact, review, template, origin }: Pa
     return snapshot
   }
 
-  async function readSnapshot(userId: string | null): Promise<string> {
-    const pulled = await pull(sql, { epoch: null, since: 0, votesSince: 0, userId })
-    const text = embed({ ...pulled, key: null, contact, review } satisfies SyncResponse)
+  async function readSnapshot(me: Me | null): Promise<string> {
+    const pulled = await pull(sql, { epoch: null, since: 0, votesSince: 0, userId: me?.id ?? null })
+    const text = embed({ ...pulled, me, contact, review } satisfies SyncResponse)
     return text.length > MAX_SNAPSHOT ? "" : text
   }
 
-  async function render(c: Context, meta: Meta, identity: Identity | null, status: 200 | 404 = 200): Promise<Response> {
+  async function render(c: Context, meta: Meta, reader: Reader | null, status: 200 | 404 = 200): Promise<Response> {
     const url = origin(c) + c.req.path
     const fillIn = (snapshot: string) => fill(template, meta, { site: origin(c), url }, snapshot)
     c.header("Cache-Control", "private, no-cache")
     c.header("Vary", "Accept-Encoding, Cookie")
     // Two kilobytes, for whoever comes in a rush. Compressing those would cost more than it saves.
-    if (!identity) return c.html(fillIn(""), status)
+    if (!reader) return c.html(fillIn(""), status)
 
     const encoding = preferredEncoding(c.req.header("accept-encoding"))
     let body: Promise<Uint8Array<ArrayBuffer>>
-    if (identity.userId !== null) {
-      body = inTurn(async () => encode(fillIn(await readSnapshot(identity.userId)), encoding))
+    if (reader.me) {
+      body = inTurn(async () => encode(fillIn(await readSnapshot(reader.me)), encoding))
     } else {
       const snapshot = await sharedSnapshot()
       if (finished.snapshot !== snapshot || finished.bodies.size >= KEEP_PAGES)
@@ -95,24 +99,24 @@ export function createPages({ sql, live, contact, review, template, origin }: Pa
   const missing = (c: Context) => render(c, DEFAULT, null, 404)
 
   return {
-    home: (c: Context, identity: Identity) => render(c, DEFAULT, identity),
-    named: (name: string) => (c: Context, identity: Identity) =>
-      render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name }, identity),
+    home: (c: Context, reader: Reader) => render(c, DEFAULT, reader),
+    named: (name: string) => (c: Context, reader: Reader) =>
+      render(c, { ...DEFAULT, title: `${name} · Cohere`, heading: name }, reader),
 
-    async topic(c: Context, identity: Identity) {
+    async topic(c: Context, reader: Reader) {
       const [topic] = await sql<{ name: string; description: string }[]>`
         select name, description from topics where id = ${idOf(c)} and not hidden`
       if (!topic) return missing(c)
       const description = topic.description || DEFAULT.description
-      return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description }, identity)
+      return render(c, { title: `${topic.name} · Cohere`, heading: topic.name, description }, reader)
     },
 
-    async question(c: Context, identity: Identity) {
+    async question(c: Context, reader: Reader) {
       const [question] = await sql<{ body: string }[]>`
         select body from questions where id = ${idOf(c)} and status = 'live'`
       if (!question) return missing(c)
       const description = "Agree, disagree or pass? Answer to see where everyone stands."
-      return render(c, { title: `${question.body} · Cohere`, heading: question.body, description }, identity)
+      return render(c, { title: `${question.body} · Cohere`, heading: question.body, description }, reader)
     },
 
     missing,

@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { getConnInfo } from "@hono/node-server/conninfo"
@@ -9,13 +8,15 @@ import { compress } from "hono/compress"
 import { HTTPException } from "hono/http-exception"
 import { secureHeaders } from "hono/secure-headers"
 import { PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
+import { countBefore, forgetBefore } from "./before.ts"
 import type { Sql } from "./db.ts"
-import { forget, type Identity, identify, register, remember } from "./identity.ts"
+import { forget } from "./forget.ts"
 import type { Live } from "./live.ts"
-import { createPages } from "./pages.ts"
+import { createPages, type Reader } from "./pages.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
 import { network, rateLimit } from "./ratelimit.ts"
 import { createReview } from "./review.ts"
+import { createSessions, signedOut } from "./sessions.ts"
 import { pull } from "./sync.ts"
 
 export interface AppOptions {
@@ -66,6 +67,7 @@ export function createApp(options: AppOptions) {
     c.header("Retry-After", "10")
     return c.json({ error: "slow down" }, 429)
   }
+  const sessions = createSessions(sql, isSecure)
 
   app.use(
     secureHeaders({
@@ -108,22 +110,17 @@ export function createApp(options: AppOptions) {
     return next()
   })
 
-  /** They have deleted everything, and this page has yet to do the same. */
-  const gone = (c: Context) => c.json({ error: "forgotten" }, 410)
-
   api.get("/sync", async (c) => {
-    const { key, userId, fromCookie, forgotten } = await identify(c, sql)
-    if (forgotten) return gone(c)
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
     const pulled = await pull(sql, {
       epoch: c.req.query("epoch") ?? null,
       since: toCursor(c.req.query("since")),
       votesSince: toCursor(c.req.query("votesSince")),
-      userId,
+      userId: me?.id ?? null,
     })
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
-    // Somebody we know, whose browser has lost the cookie.
-    if (key && userId && !fromCookie) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null, contact, review } satisfies SyncResponse)
+    return c.json({ ...pulled, me, contact, review } satisfies SyncResponse)
   })
 
   api.post("/push", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -132,42 +129,46 @@ export function createApp(options: AppOptions) {
     if (!push) return c.json({ error: "invalid" }, 400)
     if (!answers.take(caller(c), push.votes.length)) return slowDown(c)
 
-    let { key, userId, forgotten } = await identify(c, sql)
-    if (forgotten) return gone(c)
-    if (!userId && push.votes.length + push.questions.length > 0) {
-      if (!newPeople.take(caller(c))) return slowDown(c)
-      key ??= randomBytes(24).toString("base64url")
-      userId = await register(sql, key)
-      if (!userId) return gone(c)
-    }
-
-    const asked = userId
-      ? await addQuestions(sql, userId, push.questions, {
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
+    if (!me && push.votes.length + push.questions.length > 0) return signedOut(c)
+    const asked = me
+      ? await addQuestions(sql, me.id, push.questions, {
           review,
           allow: () => newQuestions.take(caller(c)),
         })
       : []
-    if (userId) await recordVotes(sql, userId, push.votes)
+    if (me) await recordVotes(sql, me.id, push.votes)
 
     const touched = [...push.votes.map((vote) => vote[0]), ...push.questions.map((question) => question.id)]
-    const pulled = await pull(sql, { ...push, userId, touched })
+    const pulled = await pull(sql, { ...push, userId: me?.id ?? null, touched })
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
-    if (key && userId) remember(c, key, isSecure(c))
     // News of questions they asked earlier, besides what became of the ones they just sent.
     const earlier = pulled.asked.filter(({ id }) => !asked.some((each) => each.id === id))
-    return c.json({
-      ...pulled,
-      key: userId ? key : null,
-      asked: [...asked, ...earlier],
-      contact,
-      review,
-    } satisfies SyncResponse)
+    return c.json({ ...pulled, me, asked: [...asked, ...earlier], contact, review } satisfies SyncResponse)
+  })
+
+  api.post("/signout", async (c) => {
+    await sessions.end(c)
+    return c.json({ ok: true })
   })
 
   api.delete("/me", async (c) => {
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
+    if (!me) return signedOut(c)
     // This leaves a line in the database, the same as somebody new.
     if (!newPeople.take(caller(c))) return slowDown(c)
-    await forget(c, sql)
+    await forget(sql, [me.id])
+    await sessions.end(c)
+    return c.json({ ok: true })
+  })
+
+  // What this browser said when nobody had to sign in.
+  api.get("/before", async (c) => c.json({ answers: await countBefore(c, sql) }))
+  api.delete("/before", async (c) => {
+    if (!newPeople.take(caller(c))) return slowDown(c)
+    await forgetBefore(c, sql)
     return c.json({ ok: true })
   })
 
@@ -200,13 +201,13 @@ export function createApp(options: AppOptions) {
      * In a rush, or without the database, the page still comes, just without the questions in it.
      * The app shows what the browser has, and keeps asking for the rest.
      */
-    const page = (render: (c: Context, identity: Identity) => Promise<Response>) => async (c: Context) => {
+    const page = (render: (c: Context, reader: Reader) => Promise<Response>) => async (c: Context) => {
       if (!work.take(caller(c))) return pages.shell(c)
       try {
-        const identity = await identify(c, sql)
-        // Newcomers all get the same page, which is made once. Anybody else gets their own.
-        if (identity.userId) work.charge(caller(c), EVERYTHING - 1)
-        return await render(c, identity)
+        const me = await sessions.find(c)
+        // Visitors all get the same page, which is made once. Anybody else gets their own.
+        if (me) work.charge(caller(c), EVERYTHING - 1)
+        return await render(c, { me })
       } catch (error) {
         console.error("A page had to go without its questions:", (error as Error).message)
         return pages.shell(c)

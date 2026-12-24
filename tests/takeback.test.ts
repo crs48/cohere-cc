@@ -9,6 +9,7 @@ import {
   newQuestion,
   owner,
   person,
+  signIn,
   startServer,
   type TestServer,
   until,
@@ -87,7 +88,7 @@ test("sending it twice takes nothing away twice, and deleting everything afterwa
   const at = Date.now() + 1
   for (let i = 0; i < 3; i++) await ann.push([[id, null, at]])
   assert.deepEqual(statsOf(await bob.push({ [id]: 1 }), id), [1, 0, 0])
-  await server.app.request("/api/me", { method: "DELETE", headers: ann.headers() })
+  await ann.forget()
   assert.deepEqual(statsOf(await person(server.app, null).sync(), id), [1, 0, 0])
   about(await scoreOf(id), 0)
 })
@@ -110,7 +111,7 @@ test("answering and taking back, over and over, leads no question to the top", a
 test("other devices hear of it, also after a restart of the database", async () => {
   const [id] = (await addQuestions(server.sql, 1, "device")) as [string]
   const phone = person(server.app)
-  const laptop = person(server.app, phone.state.key)
+  const laptop = person(server.app, signIn(server.sql, phone.account!))
   await phone.push({ [id]: 1 })
   assert.equal(voteOn(await laptop.sync(), id)?.[1], 1)
   await phone.push([[id, null, Date.now() + 1]])
@@ -129,7 +130,7 @@ test("a browser that still shows the answer lets go of it, unless it has a newer
   laptop.engine.answer(id, 1)
   laptop.engine.answer(other, 1)
   await laptop.engine.flush()
-  const phone = person(server.app, laptop.store.key)
+  const phone = person(server.app, signIn(server.sql, laptop.account))
 
   laptop.state.network = offline
   const at = Date.now() + 1
