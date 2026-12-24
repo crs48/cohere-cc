@@ -11,6 +11,7 @@ import { formatCount, plural } from "@/lib/numbers"
 import { Link } from "@/lib/router"
 import { autoAdvance } from "@/lib/settings"
 import { useSignal } from "@/lib/signal"
+import { lastHandle } from "@/lib/signin"
 import { PATTERN, type Summary, summarize } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
 import { engine, store, useSubject } from "@/sync/client"
@@ -149,6 +150,7 @@ function AdvanceSetting() {
 function DeleteAnswers() {
   const forget = async () => {
     await engine.forget()
+    lastHandle.set(null)
     // Going back would show this page as it was, with all the answers still on it.
     addEventListener("pageshow", () => location.reload())
     location.assign("/")

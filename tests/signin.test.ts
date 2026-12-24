@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { after, before, beforeEach, describe, test } from "node:test"
+import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test"
 import type { Hono } from "hono"
 import { createBluesky } from "../server/bluesky.ts"
 import { toHandle } from "../server/signin.ts"
@@ -12,8 +12,10 @@ import {
   WHO_COOKIE,
   WHO_HEADER,
 } from "../shared/protocol.ts"
+import * as page from "../src/lib/signin.ts"
 import { type Somebody, startBluesky } from "./bluesky.ts"
-import { Cookies, newDid, ORIGIN, startServer, type TestServer, until } from "./helpers.ts"
+import { closeAll, browser as openBrowser } from "./browser.ts"
+import { addQuestions, Cookies, newDid, ORIGIN, startServer, type TestServer, until } from "./helpers.ts"
 
 const PICTURE = "https://cdn.bsky.app/img/avatar/plain/did:plc:x/bafy"
 const alice: Somebody = { did: newDid(), handle: "alice.test", name: "Alice \u2705", avatar: PICTURE }
@@ -351,6 +353,164 @@ test("one address can start only so many", async () => {
     [200, 429],
   )
   assert.ok((await new Visitor().start()).url)
+})
+
+describe("the page", () => {
+  const { fetch } = globalThis
+  /** Just as much of a browser as it takes. */
+  const put = (name: string, value: unknown) =>
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
+  const storage = () => {
+    const items = new Map<string, string>()
+    return {
+      getItem: (name: string) => items.get(name) ?? null,
+      setItem: (name: string, value: string) => void items.set(name, value),
+      removeItem: (name: string) => void items.delete(name),
+    }
+  }
+  let reloads = 0
+  /** Where the page goes. What it does after that moment has to wait for the clock. */
+  let leaves: Promise<string>
+  beforeEach(() => {
+    reloads = 0
+    put("sessionStorage", storage())
+    put("localStorage", storage())
+    leaves = new Promise((done) => {
+      const assign = (address: string) => {
+        mock.timers.enable({ apis: ["setTimeout"] })
+        done(address)
+      }
+      put("location", { pathname: "/q/7", search: "?x=1", assign, reload: () => reloads++ })
+    })
+  })
+  afterEach(() => {
+    mock.timers.reset()
+    globalThis.fetch = fetch
+    for (const name of ["sessionStorage", "localStorage", "location"]) Reflect.deleteProperty(globalThis, name)
+    closeAll()
+  })
+  type Sent = RequestInit & { headers: Record<string, string> }
+  /** Who replies to the page. The server runs in here as well, and still gets to talk to Bluesky. */
+  const serve = (reply: (path: string, init: Sent) => Promise<Response>) => {
+    globalThis.fetch = (to, init) => (String(to).startsWith("/") ? reply(String(to), init as Sent) : fetch(to, init))
+  }
+  const isIn = (visitor: Visitor) => serve((path, init) => visitor.open(path, init))
+  const isAway = () => serve(() => Promise.reject(new TypeError("Failed to fetch")))
+
+  test("leaves for Bluesky, and what somebody has tapped is still there when they are back", async () => {
+    const visitor = new Visitor()
+    isIn(visitor)
+    const answer = { id: "7", choice: 1 } as const
+    const busy = page.signIn({ handle: "@alice.test", answer })
+    const url = await leaves
+    let isBusy = true
+    void busy.then(() => {
+      isBusy = false
+    })
+    mock.timers.tick(4_000)
+    await Promise.resolve()
+    assert.ok(isBusy, "the other page may take a moment")
+    mock.timers.tick(1_000)
+    assert.equal(await busy, null)
+    mock.timers.reset()
+
+    assert.equal(await visitor.comeBack(fake.decide(url, alice.did)), `${ORIGIN}/q/7?x=1`)
+    assert.equal((await visitor.me())?.did, alice.did)
+    assert.equal((await row(alice))?.agreed_to, page.AGREED)
+    assert.deepEqual(page.takeWaiting(), answer)
+    assert.equal(page.takeWaiting(), null, "nobody else gets it")
+  })
+
+  test("goes to where one makes an account, and an answer from an earlier try stays behind", async () => {
+    isIn(new Visitor())
+    page.keepForLater({ id: "7", choice: 1 })
+    void page.signIn({ create: true })
+    await leaves
+    assert.deepEqual(asked(), ["par hint=null prompt=create"])
+    assert.equal(page.takeWaiting(), null)
+  })
+
+  test("says what is in the way, and stays", async () => {
+    isIn(new Visitor())
+    const answer = { id: "7", choice: 1 } as const
+    assert.equal(await page.signIn({ handle: "nobody.test", answer }), "handle")
+    assert.equal(page.takeWaiting(), null, "they may still give up")
+    fake.trouble = () => 500
+    assert.equal(await page.signIn(), "unreachable")
+
+    serve(async () => Response.json({}, { status: 429 }))
+    assert.equal(await page.signIn(), "limit")
+    serve(async () => Response.json({}, { status: 503 }))
+    assert.equal(await page.signIn(), "offline")
+    isAway()
+    assert.equal(await page.signIn(), "offline")
+    assert.equal(reloads, 0)
+    serve(async () => Response.json({}, { status: 409 }))
+    assert.equal(await page.signIn(), "offline")
+    assert.equal(reloads, 1, "it is too old, and the next one can")
+  })
+
+  test("reads what came of it from the address, and takes it out", () => {
+    for (const [address, rest, problem] of [
+      ["/topics?signin=cancelled", "/topics", "cancelled"],
+      ["/?sort=new&signin=other-browser&q=a+b", "/?sort=new&q=a+b", "other-browser"],
+      ["/?signin=anything", "/", null],
+      ["/?q=signin", null, null],
+      ["/", null, null],
+    ] as const) {
+      page.signInProblem.set(null)
+      assert.equal(page.readProblem(address), rest, address)
+      assert.equal(page.signInProblem.get(), problem, address)
+    }
+  })
+
+  test("lets go of what waits after an hour, and can do without storage", (t) => {
+    const answer = { id: "7", choice: 0 } as const
+    let now = Date.now()
+    t.mock.method(Date, "now", () => now)
+    page.keepForLater(answer)
+    now += 59 * 60_000
+    assert.deepEqual(page.takeWaiting(), answer)
+    page.keepForLater(answer)
+    now += 61 * 60_000
+    assert.equal(page.takeWaiting(), null)
+
+    Reflect.deleteProperty(globalThis, "sessionStorage")
+    page.keepForLater(answer)
+    assert.equal(page.takeWaiting(), null)
+  })
+
+  test("remembers who was here last", async () => {
+    page.lastHandle.set("alice.test")
+    // Not from the memory of this page, but from the browser's.
+    const next: string = "../src/lib/signin.ts?next"
+    const { lastHandle }: typeof page = await import(next)
+    assert.equal(lastHandle.get(), "alice.test")
+    lastHandle.set(null)
+    assert.equal(localStorage.getItem("cohere:handle"), null)
+  })
+
+  test("signs out, but not before the last answer has been sent", async () => {
+    const [id] = (await addQuestions(server.sql, 1)) as [string]
+    const ann = openBrowser(server.app, undefined, 60_000)
+    await ann.engine.flush()
+    ann.engine.answer(id, 1)
+    isAway()
+    await assert.rejects(page.signOut(ann.engine))
+    serve(async () => Response.json({}, { status: 503 }))
+    await assert.rejects(page.signOut(ann.engine))
+    serve(async (path, init) => {
+      const headers = { ...init.headers, cookie: String(ann.cookies) }
+      return ann.cookies.keep(await server.app.request(path, { ...init, headers }))
+    })
+    await page.signOut(ann.engine)
+    assert.equal(await leaves, "/")
+    assert.equal(String(ann.cookies), "")
+    const of = server.sql`user_id = ${ann.account.id}::bigint`
+    assert.deepEqual([...(await server.sql`select choice from votes where ${of}`)], [{ choice: 1 }])
+    assert.equal((await server.sql`select from sessions where ${of}`).length, 0)
+    assert.equal((await ann.saved(ann.store.who))?.votes.length, 1, "it is still here when they come back")
+  })
 })
 
 test("what people type", () => {

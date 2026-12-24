@@ -3,6 +3,7 @@ import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
+import { lastHandle } from "@/lib/signin"
 import { loadAgain, updateNow } from "@/lib/updates"
 import type { Me, Question } from "../../shared/protocol.ts"
 import { type Around, CircleKeeper, type CircleSize } from "./circle.ts"
@@ -47,6 +48,12 @@ export const engine = new Engine({
 })
 export const circle = new CircleKeeper({ store, engine, local })
 export const people = new People(engine)
+
+store.watch("me", () => {
+  const { me } = store
+  // Until the server has said more, the DID stands in for the handle.
+  if (me && me.handle !== me.did) lastHandle.set(me.handle)
+})
 
 /** On another tab, somebody may have signed in or out while nobody was looking at this one. */
 function compare(): void {
