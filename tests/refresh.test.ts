@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { getEventListeners } from "node:events"
 import { after, before, beforeEach, describe, test } from "node:test"
 import { createBluesky } from "../server/bluesky.ts"
 import { createRefresher } from "../server/refresh.ts"
@@ -185,6 +186,14 @@ test("Bluesky never gets more than four requests at a time, and nobody waits in 
   assert.ok(Date.now() - begun < 1_000, "it was not even their turn yet")
   letGo(undefined)
   assert.equal((await Promise.all(busy)).length, 4)
+})
+
+test("nothing stays in memory of what Bluesky has said", async () => {
+  const ann = await somebody({ follows: dids(250) })
+  const { signal } = new AbortController()
+  const bluesky = createBluesky(fake.url)
+  assert.equal((await bluesky.follows(ann.did, { signal })).length, 250)
+  assert.equal(getEventListeners(signal, "abort").length, 0, "one that is left would hold on to the whole reply")
 })
 
 describe("once an hour", () => {

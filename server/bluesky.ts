@@ -162,11 +162,14 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000 }
 /** Whoever is waiting for this stops waiting when the signal says so, even if it has not had its turn yet. */
 function orGiveUp<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work
+  let giveUp = () => {}
   const over = new Promise<never>((_, fail) => {
-    if (signal.aborted) fail(signal.reason)
-    signal.addEventListener("abort", () => fail(signal.reason), { once: true })
+    giveUp = () => fail(signal.reason)
+    if (signal.aborted) giveUp()
+    signal.addEventListener("abort", giveUp)
   })
-  return Promise.race([work, over])
+  // The signal may last as long as the server does, and would keep every reply in memory until then.
+  return Promise.race([work, over]).finally(() => signal.removeEventListener("abort", giveUp))
 }
 
 function toAccount({ did, handle, displayName, avatar, labels = [], followsCount = 0 }: Profile): Account {
