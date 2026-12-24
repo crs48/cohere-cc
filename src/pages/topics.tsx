@@ -23,19 +23,21 @@ export function Topics() {
   useTitle("Topics")
   const { byTopic } = summarize(store)
   const areas = childrenOf(store.topics, null)
-  const comparable = areas.some((area) => byTopic.get(area.id)?.coherence != null)
+  const hasValue = ({ id }: { id: string }) => byTopic.get(id)?.coherence != null
+  const comparable = areas.some(hasValue)
   const visitors = [...store.questions.keys()].filter(askedByVisitor)
   const list = useRef<HTMLDivElement>(null)
   const { current, handlers } = useRows(list, usePlace().key)
-  const row = (to: string) => ({ to, current: current === to })
+  const row = (to: string) => ({ to, current: current === to, isColumn: comparable })
 
   return (
     <>
       <Header title={<Title>Topics</Title>} />
       <Column>
-        <div data-rise className="px-5 pt-1 pb-3 lg:hidden">
+        <div data-moves data-rise className="px-5 pt-1 pb-3 lg:hidden">
           <PageTitle>Topics</PageTitle>
-          {comparable && (
+          {/* There is no use in explaining what nobody can see yet. */}
+          {areas.slice(0, 2).some(hasValue) && (
             <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
               Coherence is how much people agree with each other, on the questions you have answered.
             </p>
@@ -43,11 +45,11 @@ export function Topics() {
         </div>
         {areas.length === 0 && <SkeletonRows />}
         {areas.length > 0 && (
-          <div data-rise className="flex gap-3 px-5 pt-6 pb-1.5 text-xs text-muted-foreground max-lg:hidden">
+          <div data-moves data-rise className="flex gap-3 px-5 pt-6 pb-1.5 text-xs text-muted-foreground max-lg:hidden">
             <span className="mr-auto">Topic</span>
             {comparable && (
               <span className={COHERENCE_COLUMN}>
-                <span data-tip={COHERENCE} className="explained">
+                <span data-tip={COHERENCE} data-tip-above className="explained">
                   Coherence
                 </span>
                 <span className="sr-only">{COHERENCE}</span>
@@ -73,7 +75,7 @@ export function Topics() {
           )}
           {areas.map((area) => (
             <section key={area.id} data-rise className="pb-3">
-              <div className="sticky top-0 z-10 bg-background px-2 py-1 lg:top-14">
+              <div data-moves className="sticky top-0 z-10 bg-background px-2 py-1 lg:top-14">
                 <AreaRow id={area.id} {...row(`/t/${area.id}`)} sum={byTopic.get(area.id) ?? NOTHING}>
                   {area.name}
                 </AreaRow>
@@ -100,6 +102,8 @@ interface RowProps {
   id?: string
   to: string
   current: boolean
+  /** Whether there is a column for how much people agree. */
+  isColumn: boolean
   sum: TopicSummary
   children: ReactNode
 }
@@ -110,21 +114,21 @@ const ROW =
 const COHERENCE_COLUMN = "shrink-0 lg:w-26"
 const ANSWERED_COLUMN = "shrink-0 text-right lg:w-16"
 
-function AreaRow({ id, to, current, sum: { answered, questions, coherence }, children }: RowProps) {
+function AreaRow({ id, to, current, isColumn, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
-    <Link to={to} data-row={to} className={cn(ROW, "min-h-10 flex-wrap bg-muted py-2 text-[0.8125rem] lg:min-h-9")}>
+    <Link to={to} data-row={to} className={cn(ROW, "min-h-10 flex-wrap bg-lens-soft py-2 text-[0.8125rem] lg:min-h-9")}>
       {current && <span className="pill -z-1" aria-hidden />}
       <h2 data-shared={`t/${id}`} className="mr-auto min-w-0 truncate font-semibold">
         {children}
       </h2>
-      <Coherence of={coherence} says="coherence" />
+      <Coherence of={coherence} says="coherence" isColumn={isColumn} />
       <Answered answered={answered} questions={questions} />
     </Link>
   )
 }
 
 /** Some questions, and how many of them you have answered. */
-function TopicRow({ id, to, current, sum: { answered, questions, coherence }, children }: RowProps) {
+function TopicRow({ id, to, current, isColumn, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
     <Link
       to={to}
@@ -137,7 +141,7 @@ function TopicRow({ id, to, current, sum: { answered, questions, coherence }, ch
         {children}
       </span>
       <span className="max-lg:hidden">
-        <Coherence of={coherence} />
+        <Coherence of={coherence} isColumn={isColumn} />
       </span>
       <Answered answered={answered} questions={questions} />
     </Link>
@@ -145,8 +149,11 @@ function TopicRow({ id, to, current, sum: { answered, questions, coherence }, ch
 }
 
 /** On a phone it says what it is, because there is no room for a word above it. */
-function Coherence({ of: value, says }: { of: number | null; says?: string }) {
-  if (value === null) return null
+function Coherence({ of: value, says, isColumn }: { of: number | null; says?: string; isColumn: boolean }) {
+  // Not yet: you have not answered anything here, or nobody else has.
+  if (value === null) {
+    return isColumn && <span className={cn("hidden text-faint lg:block", COHERENCE_COLUMN)}>–</span>
+  }
   return (
     <span
       className={cn(

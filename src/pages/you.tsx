@@ -41,7 +41,7 @@ export function You() {
               Answer a few questions and this page will show where you stand with everybody else, and where you stand
               apart.
             </p>
-            <Link to="/" className={buttonVariants({ size: "lg" })}>
+            <Link to="/" className={buttonVariants({ size: "main" })}>
               Start answering
             </Link>
           </div>

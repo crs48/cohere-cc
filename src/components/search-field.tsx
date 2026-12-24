@@ -64,7 +64,7 @@ export function SearchField({ search: { text, open, type, begin, close, button }
         data-keys="/"
         data-rise="fade"
         data-same="search"
-        className="size-11 text-foreground lg:size-8 lg:text-muted-foreground"
+        className="size-11 text-foreground lg:size-8 lg:text-muted-foreground pointer-coarse:size-11"
         onClick={begin}
       >
         <Glass className={present ? "size-5 opacity-0 lg:size-4" : "size-5 lg:size-4"} strokeWidth={1.75} />
@@ -111,7 +111,7 @@ export function SearchField({ search: { text, open, type, begin, close, button }
             variant="ghost"
             size="icon-lg"
             aria-label="Close search"
-            className="-mr-[0.9625rem] size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground"
+            className="-mr-[0.9625rem] size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground pointer-coarse:size-11"
             onClick={close}
           >
             <X ref={cross} className="size-5.5 lg:size-4" strokeWidth={1.75} />

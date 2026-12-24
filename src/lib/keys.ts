@@ -1,5 +1,5 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, idOf, lastAnswered, onHand, placeOf, questions } from "./answering"
+import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, placeOf, questions, wayOn } from "./answering"
 import { askPath } from "./asking"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
@@ -72,9 +72,18 @@ export function listenToKeys(): void {
       overlay.set(overlay.get() === "menu" ? null : "menu")
       return
     }
+    if (key === "escape" && leaveField(event)) return
     if (isBusy(event.target as Element) || event.metaKey || event.ctrlKey || event.altKey) return
     if (overlay.get() === "menu" ? typeAhead(event.key) : press(key, event)) event.preventDefault()
   })
+}
+
+/** Where a question is written, the first Esc leaves the field, and the next one the page. With nothing in it, one is enough. */
+function leaveField(event: KeyboardEvent): boolean {
+  const field = event.target as HTMLElement
+  if (!field.matches("main .composer :is(textarea, select)")) return false
+  field.blur()
+  return (field instanceof HTMLTextAreaElement && field.value !== "") || press("escape", event)
 }
 
 /** From the moment you have asked for the command menu, what you type is meant for it, and not for the page. */
@@ -111,10 +120,11 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
       return isOnIt(here) ? go(`/q/${idOf(here)}`) : true
     }
     case "z": {
-      const last = lastAnswered()
+      const [last, here] = [lastAnswered(), onHand()]
       used("keys")
       if (last) goTo(placeOf(last)!)
-      return last !== undefined
+      else if (here) giveWay(here, -1)
+      return true
     }
     case "/":
       used("keys")
@@ -166,19 +176,33 @@ export function step(by: 1 | -1, hurried = false): boolean {
     walk.step(by, hurried)
     return true
   }
-  const all = questions()
-  if (all.length === 0) return false
+  const [all, end] = [questions(), wayOn()]
+  if (all.length === 0 && !end) return false
   used("keys")
+  if (isAtEnd()) {
+    if (by < 0 && all.length > 0) goTo(all.at(-1)!)
+    else if (!hurried) giveWay(end!, by)
+    return true
+  }
   const here = onHand()
   // If you have scrolled away, you start with what you see.
   const isOn = here !== null && idOf(here) === cursor.id
   const next = isOn ? all[all.indexOf(here) + by] : here
   if (next) goTo(next, { hurried, stays: !isOn })
+  // After the last question comes what you can do next. Whoever holds the key down stops before it.
+  else if (by > 0 && end && !hurried) goToEnd()
   else if (here && !hurried) giveWay(here, by)
   return true
 }
 
+/** Whether the keys are on what comes after the last question. */
+const isAtEnd = (): boolean => document.activeElement?.closest("[data-end]") != null
+
 function choose(choice: Choice): boolean {
+  if (isAtEnd()) {
+    giveWay(wayOn()!, 1)
+    return true
+  }
   const here = onHand()
   if (!here) return false
   if (!isOnIt(here)) return true

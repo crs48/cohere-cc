@@ -1,6 +1,6 @@
-import { answer, idOf, inSight, placeOf } from "./answering"
+import { answer, idOf, inSight, meantBy, placeOf } from "./answering"
 import { cursor } from "./cursor"
-import { isCalm, type Playing, play } from "./motion"
+import { between, type Feel, isCalm, type Playing, play } from "./motion"
 import { choiceOf, type Side } from "./reveal"
 
 /**
@@ -21,6 +21,8 @@ const [SHORT, FAST] = [28, 480]
 const GAP = 6
 /** Nobody sees within this time that a question has not quite made way for the next one, in milliseconds. */
 const BLIND = 260
+/** So long after a finger has gone, a browser may still make a click of it, in milliseconds. */
+const [AFTER_PULL, AFTER_TAP] = [80, 300]
 
 interface Pull {
   row: HTMLElement
@@ -59,7 +61,8 @@ export function listenToSwipes(): void {
   addEventListener(
     "click",
     (event) => {
-      if (performance.now() > swallowUntil) return
+      if (!event.isTrusted || performance.now() > swallowUntil) return
+      swallowUntil = 0
       event.preventDefault()
       event.stopPropagation()
     },
@@ -81,7 +84,7 @@ function begin({ touches, timeStamp: time }: TouchEvent): void {
   if (row && row === last?.row && time - last.time < BLIND && cursor.id) row = placeOf(cursor.id)
   const trace = [{ x, time }]
   if (pull?.isHint && pull.row === row && touches.length === 1) {
-    // It holds still under the finger, which may want to tap a button, to scroll or to pull.
+    // It holds still for the finger, which may want to tap a button, to scroll or to pull.
     pull = { ...pull, x, y, from: pull.at, trace, isHint: false, wasHint: true }
     return
   }
@@ -149,10 +152,8 @@ function follow(pull: Pull, wanted: number): void {
 function end({ touches, timeStamp }: TouchEvent): void {
   if (!pull || pull.isHint || touches.length > 0) return
   if (!pull.follows) {
-    // It was a tap. That has to land on what was under the finger, before the question goes back.
-    const tapped = pull
-    if (pull.beside) setTimeout(() => pull === tapped && letGo(null), 60)
-    else pull = null
+    if (pull.wasHint) tap(pull)
+    pull = null
     return
   }
   const { row, at, from, trace, beside, wasHint } = pull
@@ -162,12 +163,27 @@ function end({ touches, timeStamp }: TouchEvent): void {
   // Whoever is on the way back has changed their mind.
   const far = beside!.counts && outwards > -FAST && !(wasHint && Math.abs(at - from) < SHORT)
   const counts = thrown || far
-  swallowUntil = performance.now() + 80
+  swallowUntil = performance.now() + AFTER_PULL
   if (counts) {
     learned()
     last = { row, time: timeStamp }
   }
   letGo(counts ? side : null, speed)
+}
+
+/**
+ * A tap while the question was showing that it can be pulled aside. Nobody aims at something that
+ * moves by itself, so what counts is what has its place under the finger, and not what is there now.
+ */
+function tap({ row, x, y, at }: Pull): void {
+  const meant = meantBy(row, { clientX: x + at, clientY: y })
+  const below = document.elementFromPoint(x + at, y)
+  swallowUntil = performance.now() + AFTER_TAP
+  letGo(null)
+  if (meant) {
+    row.dataset.pulled = "back"
+    answer(idOf(row), choiceOf(meant))
+  } else (below?.closest<HTMLElement>(".question-row a") ?? row).click()
 }
 
 /** How fast the finger was going at the end. */
@@ -183,11 +199,12 @@ function letGo(side: Side | null, speed = 0): void {
   const { row, card, at, beside } = pull
   pull = null
   if (!beside) return
-  beside.keepHeight()
   if (side) {
     beside.count(true)
     row.dataset.pulled = "back"
-    answer(idOf(row), choiceOf(side), { pulled: true })
+    const { offsetHeight: height } = row
+    const feel = answer(idOf(row), choiceOf(side), { pulled: true })
+    beside.shrink(height, feel)
   }
   // The answer is given, and only now does the question go back, at the speed at which you let it go.
   const playing = play(card, { transform: (left) => `translateX(${left}px)` }, "settle", { from: at, speed })
@@ -224,9 +241,17 @@ function learned(): void {
 }
 
 /** How long nothing has to happen before the hint, how long it takes, and how far it goes: until it would count. */
-const [QUIET_MS, HINT_MS, HINT_PX] = [1500, 2200, FAR + 8]
+const [QUIET_MS, HINT_MS, HINT_PX] = [1500, 2600, FAR + 8]
 let hintTimer = 0
 let watching: AbortController | undefined
+
+/** From standing still to standing still, softly, between two parts of the time it takes. */
+function ease(part: number, from: number, to: number): number {
+  const t = Math.min(1, Math.max(0, (part - from) / (to - from)))
+  return t ** 3 * (t * (t * 6 - 15) + 10)
+}
+/** To one side, and a moment there to read what it says, across to the other, and home again. */
+const sway = (part: number): number => ease(part, 0, 0.24) - 2 * ease(part, 0.36, 0.66) + ease(part, 0.78, 1)
 
 /**
  * On a phone nobody would guess that a question can be pulled aside. So the first one shows it,
@@ -260,9 +285,7 @@ function hint(): void {
     const part = (performance.now() - begun) / HINT_MS
     if (part > 0.5) learned()
     if (part >= 1) return letGo(null)
-    // Round and round like a pendulum, but it stays a little longer where there is something to read.
-    const swing = Math.sin(part * 2 * Math.PI)
-    follow(mine, Math.sign(swing) * Math.abs(swing) ** 0.6 * HINT_PX)
+    follow(mine, sway(part) * HINT_PX)
     requestAnimationFrame(lean)
   }
   lean()
@@ -318,9 +341,10 @@ class Beside {
     play(this.#element.firstElementChild!, { transform: (left) => `scale(${1.2 - left * 0.2})` }, "pop")
   }
 
-  /** The question may become lower with its answer, but not what is about to vanish beside it. */
-  keepHeight(): void {
-    this.#element.style.height = `${this.#element.offsetHeight}px`
+  /** The question becomes lower with its answer, and so does this, as the next one comes up below it. */
+  shrink(from: number, feel: Feel): void {
+    const to = this.#element.offsetHeight
+    if (from !== to) play(this.#element, { height: (left) => `${between(from, to, left)}px` }, feel)
   }
 
   close(from: number, speed: number): void {

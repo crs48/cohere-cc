@@ -115,6 +115,21 @@
   .tab > .pill {
     z-index: -1;
   }
+  /* What a finger comes down on says so. */
+  .tab:active {
+    color: var(--foreground);
+    transition: none;
+  }
+  .tab:active:not([aria-current], [data-tabs] > *) {
+    background: var(--lens);
+  }
+  .tab svg {
+    transition: transform 150ms;
+  }
+  .tab:active svg {
+    transform: scale(0.9);
+    transition-duration: 60ms;
+  }
   @media (hover: hover) {
     .nav-item:hover {
       background: var(--lens-soft);
@@ -122,6 +137,22 @@
   }
   .nav-item[aria-current] {
     background: var(--lens);
+  }
+}
+
+/* What is in a box may be more than fits. It fades out where it goes on. */
+@layer components {
+  .fading {
+    --before: 0px;
+    --more: 0px;
+    -webkit-mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+    mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+  }
+  .fading[data-before] {
+    --before: 1.75rem;
+  }
+  .fading[data-more] {
+    --more: 1.75rem;
   }
 }
 
@@ -368,5 +399,21 @@
     font-size: 0.8125rem;
     font-weight: 500;
     color: var(--muted-foreground);
+  }
+  /* A line above it, and on a wide screen as long as those between the questions below it. */
+  .ruled {
+    position: relative;
+  }
+  .ruled::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--border);
+  }
+  @media (min-width: 64rem) {
+    .ruled::before {
+      inset-inline: 1.25rem;
+    }
   }
 }

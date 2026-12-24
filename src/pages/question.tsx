@@ -1,5 +1,5 @@
 import { Share } from "lucide-react"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import { Answers, titleOf } from "@/components/answers"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
@@ -10,9 +10,11 @@ import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
+import { type Look, usePresence } from "@/lib/presence"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
 
 /** One question on a page of its own, for sharing. */
@@ -46,7 +48,7 @@ export function QuestionPage({ id }: { id: string }) {
   const waiting = store.isWaiting(id)
   return (
     <>
-      <Header back title={<TopicPath topicId={question.topicId} />}>
+      <Header back title={<TopicPath topicId={question.topicId} inBar />}>
         {!waiting && <ShareButton id={id} text={question.body} />}
       </Header>
       <Column>
@@ -74,21 +76,31 @@ export function QuestionPage({ id }: { id: string }) {
               {question.body}
             </h1>
             <Answers id={id} open exact={!waiting} />
-            {waiting ? (
-              <Waiting id={id} />
-            ) : (
-              !answered && (
-                <p data-rise className="mt-4 text-[0.8125rem] text-muted-foreground">
-                  Answer to see where everyone else stands.
-                </p>
-              )
-            )}
+            {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
           </div>
           {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
         </article>
         {more.length > 0 && <More ids={more} />}
       </Column>
     </>
+  )
+}
+
+const GONE: Look = { opacity: (out) => 1 - out }
+
+/** It fades where it was once it is no longer true, and nothing waits for that. */
+function Invitation({ shown }: { shown: boolean }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  if (!usePresence(shown, line, GONE, { belongs: true })) return null
+  return (
+    <p
+      ref={line}
+      data-rise
+      aria-hidden={!shown || undefined}
+      className={cn("mt-4 text-[0.8125rem] text-muted-foreground", !shown && "absolute")}
+    >
+      Answer to see where everyone else stands.
+    </p>
   )
 }
 
@@ -142,7 +154,7 @@ function useMore(id: string, topicId: string | undefined): string[] {
 function More({ ids }: { ids: string[] }) {
   return (
     <section>
-      <h2 data-moves data-rise className="section-title border-t">
+      <h2 data-moves data-rise className="section-title ruled">
         More questions
       </h2>
       <ol className="question-list">
@@ -150,8 +162,8 @@ function More({ ids }: { ids: string[] }) {
           <QuestionRow key={other} id={other} />
         ))}
       </ol>
-      <div data-moves data-rise className="flex justify-center py-5">
-        <Link to="/" className={buttonVariants({ size: "lg", variant: "outline" })}>
+      <div data-moves data-rise data-end className="flex justify-center py-5">
+        <Link to="/" className={buttonVariants({ size: "main", variant: "outline" })}>
           All questions
         </Link>
       </div>

@@ -77,20 +77,29 @@ export function meantBy(place: HTMLElement, { clientX: x, clientY: y }: { client
   return SIDES[away.indexOf(Math.min(...away))] ?? null
 }
 
-/** The questions you have answered on this visit, for going back to one. */
+/** The questions you have answered on this visit, the last one at the end, for going back to one. */
 const answered: string[] = []
-export const lastAnswered = (): string | undefined => answered.findLast((id) => placeOf(id))
+/** The one you have answered last on this page. If you are on one of them, it is the one before that. */
+export function lastAnswered(): string | undefined {
+  const here = cursor.id === null ? -1 : answered.indexOf(cursor.id)
+  return answered.slice(0, here < 0 ? undefined : here).findLast((id) => placeOf(id))
+}
+/** When you gave your first answer to a question. Changing it later is no reason to move on. */
+const firsts = new Map<string, number>()
 
-/** Answers a question. If it is the first time, you go on to the next one. */
-export function answer(id: string, choice: Choice, { pulled = false } = {}): void {
+/** What a list leads to once there is nothing left in it. */
+export const wayOn = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-end] a")
+
+/** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
+export function answer(id: string, choice: Choice, { pulled = false } = {}): Feel {
   const here = placeOf(id)
-  if (!here) return
+  if (!here) return "glide"
   const side = placeAmong(choice)
   const first = isOpen(here)
   if (store.view(id).choice === choice) {
     again(answersOf(here), side)
     say(resultOf(id, choice))
-    return
+    return "glide"
   }
   const isHurried = first && performance.now() - lastAt < HURRIED
   lastAt = performance.now()
@@ -101,15 +110,20 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): voi
   const input = lastInput()
   if (first) navigator.vibrate?.(8)
   answered.splice(0, answered.length, ...answered.filter((each) => each !== id).slice(-50), id)
+  // With nothing left to answer, the keys go on to what comes after the list, and a finger is on nothing in particular.
+  const goesOn = input === "keys" && autoAdvance.get() && wayOn() !== null
+  const isOver = first && inList && !next && (goesOn || input === "touch")
 
   const change = () => {
     engine.answer(id, choice)
-    // With nothing left to answer, a finger is on nothing in particular, but the keys still have to be somewhere.
-    if (first) cursor.set(next ? idOf(next) : input === "touch" && inList ? null : id)
+    if (first) firsts.set(id, Date.now())
+    if (first) cursor.set(next ? idOf(next) : isOver ? null : id)
   }
   const scroll = () => {
     const last = document.querySelector("[data-end] > :last-child")
-    if (first && inList && !next && last && autoAdvance.get()) return toEnd(here, last)
+    const way = document.querySelector<HTMLElement>("[data-end] [data-goes-on]")
+    if (first && inList && !next && last && autoAdvance.get())
+      return input === "touch" && way ? wayToThumb(here, way) : toEnd(here, last)
     // If something else had changed the page, it has just been drawn afresh, right where you were.
     if (!next?.isConnected) return 0
     return input === "keys" ? toKeys(next, true) : toThumb(here, next)
@@ -129,8 +143,12 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): voi
       ...(pulled ? { aside: here.querySelector(".lens") } : { lens }),
     }),
   )
-  if (first && next && input === "keys") focusOn(next)
+  if (first && input === "keys") {
+    if (next) focusOn(next)
+    else if (isOver) wayOn()!.focus({ preventScroll: true })
+  }
   say(resultOf(id, choice))
+  return feel
 }
 
 const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
@@ -178,6 +196,17 @@ export function goTo(place: HTMLElement, { hurried = false, focus = true, stays 
   if (focus) focusOn(place)
 }
 
+/** After the last question comes what you can do next. The highlight has nowhere to go, so the focus says where you are. */
+export function goToEnd(): void {
+  const [here, last] = [
+    cursor.id === null ? null : placeOf(cursor.id),
+    document.querySelector("[data-end] > :last-child"),
+  ]
+  const scroll = () => (here && last ? toEnd(here, last) : 0)
+  withCue({ delay: 0, feel: "swift" }, () => rearrange(() => cursor.set(null), { feel: "swift", scroll }))
+  wayOn()?.focus({ preventScroll: true })
+}
+
 /** Whoever goes by keys, or listens to the page, is where the highlight is. */
 export function focusOn(place: HTMLElement): void {
   place.querySelector<HTMLElement>("h1, h3 a")?.focus({ preventScroll: true })
@@ -208,12 +237,28 @@ function toEnd(here: HTMLElement, last: Element): number {
   return Math.max(0, Math.min(beyond, here.getBoundingClientRect().top - top))
 }
 
+/** What comes next is where your thumb is already, as every question before it was. The page gets as long as that takes. */
+function wayToThumb(here: HTMLElement, way: HTMLElement): number {
+  const { top } = inSight()
+  const [answers, box] = [answersOf(here).getBoundingClientRect(), way.getBoundingClientRect()]
+  // But what came of the last one has to stay in view.
+  const distance = Math.max(0, Math.min(box.top - answers.top, answers.top - top - 24))
+  const end = way.closest<HTMLElement>("[data-end]")!
+  const missing = scrollY + distance + innerHeight - document.documentElement.scrollHeight
+  if (missing > 0) end.style.minHeight = `${end.offsetHeight + missing}px`
+  return distance
+}
+
 /** Only as far as it takes to have all of it in view, and on a wide screen what comes after it as well. */
 function toEdge(place: HTMLElement): number {
   const { top, bottom } = inSight()
   const box = place.getBoundingClientRect()
   const after = isWide() && place.matches(".question-row") ? box.height : 0
-  return Math.min(Math.max(0, box.bottom + after - bottom), box.top - top)
+  const distance = Math.min(Math.max(0, box.bottom + after - bottom), box.top - top)
+  // What a page is about is there as a whole, or not at all. Half of its words would look like a mistake.
+  const heading = document.querySelector("article h1")?.getBoundingClientRect()
+  const isCut = heading && distance > 0 && heading.top - distance < top && heading.bottom - distance > top
+  return isCut ? Math.min(heading.bottom - top, box.top - top) : distance
 }
 
 /** Safari scrolls by whole pixels only. Without this, the small errors would add up. */
@@ -253,7 +298,7 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
     const isBack = before !== null && ids.includes(before)
     const isWaiting = (id: string) => !store.votes.has(id)
     // Whoever has answered it on its own page goes on from there, as they would have here.
-    const isDone = isBack && autoAdvance.get() && (store.votes.get(before)?.at ?? 0) > at
+    const isDone = isBack && autoAdvance.get() && (firsts.get(before) ?? 0) > at
     const next = isDone ? (ids.slice(ids.indexOf(before) + 1).find(isWaiting) ?? before) : before
     const first = (atFirst ? ids[0] : ids.find(isWaiting)) ?? null
     const tell = cursor.start(list, isBack ? next : first)

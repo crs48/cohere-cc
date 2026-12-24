@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react"
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { useSlidingPill } from "@/components/tabs"
 import { lastInput, used } from "./cursor"
 import { walk } from "./keys"
@@ -15,8 +15,12 @@ export function useRows(list: RefObject<HTMLElement | null>, place: string) {
     return id ? { id, feel: null } : null
   })
   useSlidingPill(list, current?.id ?? "", current?.feel ?? null, { scrolls: false })
+  /** Known at once, and not only when it has been drawn: the focus that goes along asks for it before that. */
   const latest = useRef(current)
-  latest.current = current
+  const goTo = useCallback((next: typeof latest.current) => {
+    latest.current = next
+    setCurrent(next)
+  }, [])
   if (current) left.set(place, current.id)
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when you come back
   useEffect(() => {
@@ -31,7 +35,7 @@ export function useRows(list: RefObject<HTMLElement | null>, place: string) {
       const next = here && isInView(here) ? rows[rows.indexOf(here) + by] : rows.find(isInView)
       if (!next) return
       used("keys")
-      setCurrent({ id: next.dataset.row!, feel: here && !hurried ? "swift" : null })
+      goTo({ id: next.dataset.row!, feel: here && !hurried ? "swift" : null })
       next.focus({ preventScroll: true })
       next.scrollIntoView({ block: "nearest", behavior: hurried || isCalm() ? "instant" : "smooth" })
     }
@@ -39,12 +43,12 @@ export function useRows(list: RefObject<HTMLElement | null>, place: string) {
     return () => {
       if (walk.step === step) walk.step = null
     }
-  }, [list])
+  }, [list, goTo])
 
   const last = useRef({ x: -1, y: -1 })
   const pick = (target: EventTarget, feel: Feel | null) => {
     const id = (target as Element).closest<HTMLElement>("[data-row]")?.dataset.row
-    if (id !== latest.current?.id) setCurrent(id ? { id, feel } : null)
+    if (id !== latest.current?.id) goTo(id ? { id, feel } : null)
   }
   return {
     current: current?.id,
@@ -55,7 +59,7 @@ export function useRows(list: RefObject<HTMLElement | null>, place: string) {
         last.current = { x, y }
         pick(target, null)
       },
-      onPointerLeave: ({ pointerType }: React.PointerEvent) => pointerType === "mouse" && setCurrent(null),
+      onPointerLeave: ({ pointerType }: React.PointerEvent) => pointerType === "mouse" && goTo(null),
       // The Tab key goes from one to the next as well.
       onFocus: ({ target }: React.FocusEvent) => (target as Element).matches(":focus-visible") && pick(target, null),
     },

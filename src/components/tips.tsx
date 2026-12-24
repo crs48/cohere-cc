@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Keys } from "@/components/kbd"
-import { play } from "@/lib/motion"
+import { play, still } from "@/lib/motion"
 import { type Look, usePresence } from "@/lib/presence"
 
 const LOOK: Look = {
@@ -12,10 +12,12 @@ const REST_MS = 420
 /** And whoever has just read what one of them does gets to know about the next one at once. */
 const WARM_MS = 350
 const MARGIN = 8
+/** From a button to the one beside it, it goes along. Any further, in pixels, and it is another one. */
+const BESIDE = 160
 
 /**
  * What a button without words does, and the key that does the same. Any element can say so with
- * `data-tip` and `data-keys`.
+ * `data-tip` and `data-keys`, and with `data-tip-above` if there is something to read below it.
  */
 export function Tips() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -77,15 +79,18 @@ export function Tips() {
     if (!anchor || !place.current) return
     const [at, { offsetWidth: width, offsetHeight: height }] = [anchor.getBoundingClientRect(), place.current]
     const left = Math.max(MARGIN, Math.min(at.left + (at.width - width) / 2, innerWidth - width - MARGIN))
-    const top = at.bottom + 6 + height > innerHeight - MARGIN ? at.top - 6 - height : at.bottom + 6
+    const isAbove = anchor.dataset.tipAbove !== undefined || at.bottom + 6 + height > innerHeight - MARGIN
+    const top = isAbove ? at.top - 6 - height : at.bottom + 6
     const before = spot.current
     spot.current = { left, top }
     place.current.style.left = `${left}px`
     place.current.style.top = `${top}px`
-    // From one button to the next it is the same one that goes along.
+    still(place.current)
     if (!before) return
     const [x, y] = [before.left - left, before.top - top]
-    play(place.current, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, "swift")
+    if (Math.hypot(x, y) < BESIDE)
+      play(place.current, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, "swift")
+    else if (card.current) play(card.current, { opacity: LOOK.opacity! }, "swift")
   }, [anchor, present])
 
   if (!present || !last.current) return null

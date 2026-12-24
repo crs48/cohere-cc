@@ -23,7 +23,8 @@ export function QuestionList({
   const more = useRef(() => {})
   more.current = () => onMore(shown + BATCH)
   const rows = useMemo(() => ids.slice(0, shown), [ids, shown])
-  useMatching("in-list", list, "h3 a", search, rows)
+  // It may be the topic that somebody was looking for.
+  useMatching("in-list", list, "h3 a, .meta a", search, rows)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new observer reports at once if the end is still in sight
   useEffect(() => {

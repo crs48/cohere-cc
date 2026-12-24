@@ -4,7 +4,7 @@ import { ListEnd } from "@/components/list-end"
 import { Nowhere } from "@/components/nowhere"
 import { QuestionList } from "@/components/question-list"
 import { SearchField } from "@/components/search-field"
-import { Toolbar } from "@/components/toolbar"
+import { SHOW_NAMES, SORT_NAMES, Toolbar } from "@/components/toolbar"
 import { TopicPicker, Where } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { FROMS, SHOWS, SORTS } from "@/lib/arrange"
@@ -89,7 +89,8 @@ export function Questions({ topicId }: { topicId: string | null }) {
         searching={term !== ""}
       />
 
-      <h2 className="sr-only">Questions</h2>
+      {/* For whoever goes from heading to heading: what this list has in it. */}
+      <h2 className="sr-only">{term ? "What was found" : `${SORT_NAMES[sort]}, ${SHOW_NAMES[show].toLowerCase()}`}</h2>
       <p role="status" className="sr-only">
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>

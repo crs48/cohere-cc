@@ -10,11 +10,8 @@ import { between, type Feel, isCalm, lasts, type Playing, play } from "./motion"
  * drawing without this page's help.
  */
 const MOVES = ".question-row, [data-moves]"
-/** Just after an answer, a second tap by accident must not hit the question that slides in. */
+/** For so long after an answer, in milliseconds, a second tap by accident must not hit the question that slides in. */
 const GUARD_MS = 260
-/** Lies over the list for that long, and takes the tap. */
-const shield = document.createElement("div")
-shield.className = "shield"
 
 export interface Place {
   top: number
@@ -50,7 +47,7 @@ const BEYOND = 200
 const { dataset } = document.documentElement
 const moving = new Map<Element, Playing>()
 let rest = 0
-let guard = 0
+let guardedUntil = 0
 /** Where the page was put, in pixels. As long as it is there, nobody has scrolled. */
 let put = -1
 export const isWherePut = (): boolean => scrollY === put
@@ -73,7 +70,8 @@ export function rearrange(change: () => void, options: Options): void {
     scrollTo(0, scrollY + distance)
     put = scrollY
   }
-  if (guarded) keepOff()
+  // It counts from the tap itself: a slow phone has taken a while to get here.
+  if (guarded) guardedUntil = (window.event?.timeStamp ?? performance.now()) + GUARD_MS
   if (calm) return
 
   // First everything is measured, and only then does anything move: one look at the page is enough.
@@ -133,19 +131,12 @@ export const isOnItsWay = (): boolean => [...moving.values()].some((each) => Mat
 export function stop(): void {
   halt()
   clearTimeout(rest)
-  clearTimeout(guard)
+  guardedUntil = 0
   delete dataset.gliding
-  shield.remove()
 }
 
-function keepOff(): void {
-  document.body.append(shield)
-  clearTimeout(guard)
-  // It counts from the tap itself: a slow phone has taken a while to get here.
-  const tapped = window.event?.timeStamp ?? performance.now()
-  guard = window.setTimeout(() => shield.remove(), tapped + GUARD_MS - performance.now())
-}
-export const isGuarded = (): boolean => shield.isConnected
+/** Whether something came too soon after the last answer to be meant for what is there now. */
+export const isGuarded = (at = performance.now()): boolean => at < guardedUntil
 
 /** Shows something on its way, until something else happens here. */
 export function run(element: Element, ...how: [Parameters<typeof play>[1], Feel, Parameters<typeof play>[3]?]): void {
@@ -211,12 +202,7 @@ export function moveList(top: number, head: number): void {
   const down = head - headerTop()
   if (Math.abs(down) > 0.4) run(header()!, { transform: (left) => `translateY(${left}px)` }, "glide", { from: down })
   const by = top - toolbarTop()
-  const isBelow = (element: HTMLElement) => {
-    if (!(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
-    const { top, bottom } = element.getBoundingClientRect()
-    return Math.max(bottom, bottom + by) > 0 && Math.min(top, top + by) < innerHeight
-  }
-  const below = [...document.querySelectorAll<HTMLElement>(MOVES)].filter(isBelow)
+  const below = belowOf(bar, by)
   const toolbar = moveToolbar(by, "glide")
   toolbar?.()
   for (const element of below) {
@@ -225,16 +211,37 @@ export function moveList(top: number, head: number): void {
   }
 }
 
+/** What comes after the toolbar and can be seen, or could be seen where it was. */
+function belowOf(bar: Element, by: number): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(MOVES)].filter((element) => {
+    if (!(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+    const { top, bottom } = element.getBoundingClientRect()
+    return Math.max(bottom, bottom + by) > 0 && Math.min(top, top + by) < innerHeight
+  })
+}
+
+/** Something new has come into a list that is on its way as one. It goes the rest of the way with the others. */
+export function joinIn(): void {
+  const bar = document.querySelector("[data-toolbar]")
+  const { left = 0, speed = 0 } = (bar && moving.get(bar)?.now()) ?? {}
+  if (!bar || Math.abs(left) < 1) return
+  for (const element of belowOf(bar, left)) {
+    if (Math.abs(moving.get(element)?.now().left ?? 0) >= 1) continue
+    run(element, { transform: (left) => `translateY(${left}px)` }, "glide", { from: left, speed })
+  }
+}
+
 /**
  * How far down the page is once its list begins right below the toolbar, unless you are further up
  * already. A list may be too short for that. Then the page is at its beginning, and not somewhere in between.
+ * `from` is where you were before the list became what it is.
  */
-export function listStart(): number {
+export function listStart(from = scrollY): number {
   const [bar, list] = [document.querySelector("[data-toolbar]"), document.querySelector("[data-list]")]
   if (!bar || !list) return 0
   const start = scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top)
   const furthest = document.documentElement.scrollHeight - innerHeight
-  return scrollY < start ? Math.min(scrollY, furthest) : start <= furthest ? start : 0
+  return from < start ? Math.min(from, furthest) : start <= furthest ? start : 0
 }
 
 const rowOf = (lens: Element): HTMLElement => lens.closest<HTMLElement>(".question-row")!

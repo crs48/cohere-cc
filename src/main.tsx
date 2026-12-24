@@ -7,6 +7,7 @@ import { Recover } from "./components/recover.tsx"
 import { follow } from "./lib/follow.ts"
 import { listenToKeys } from "./lib/keys.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
+import { ignoreSecondTaps } from "./lib/twice.ts"
 import { keepCopy } from "./lib/updates.ts"
 import { engine } from "./sync/client.ts"
 
@@ -25,6 +26,7 @@ createRoot(document.getElementById("root")!).render(
 follow()
 listenToKeys()
 listenToSwipes()
+ignoreSecondTaps()
 engine.start()
 keepCopy()
 

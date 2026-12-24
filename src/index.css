@@ -84,6 +84,10 @@
   --lens: rgb(20 24 34 / 0.042);
   --lens-soft: rgb(20 24 34 / 0.022);
   --lens-edge: rgb(20 24 34 / 0.09);
+  --lens-ring: #80868f;
+  --found: rgb(20 24 34 / 0.08);
+  /* Between what is said and what is only added to it. */
+  --stronger: #50545d;
   --raised: #ffffff;
   --raised-hover: #f8f8f9;
   --raised-edge: inset 0 0 0 1px rgb(20 24 34 / 0.12), 0 1px 2px rgb(20 24 34 / 0.06);
@@ -128,6 +132,9 @@
     --lens: rgb(255 255 255 / 0.055);
     --lens-soft: rgb(255 255 255 / 0.03);
     --lens-edge: rgb(255 255 255 / 0.1);
+    --lens-ring: #6b717b;
+    --found: rgb(255 255 255 / 0.15);
+    --stronger: #b4b8c0;
     --raised: #2a2c31;
     --raised-hover: #303238;
     --raised-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.35);

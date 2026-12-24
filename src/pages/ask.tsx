@@ -19,6 +19,7 @@ import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
 import { useMakingRoom } from "@/lib/making-room"
 import { navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { engine, store, useSubject } from "@/sync/client"
 import { checkBody, tidyBody } from "../../shared/ask.ts"
 
@@ -61,7 +62,7 @@ export function Ask() {
     <>
       <Header title={<Title>Ask a question</Title>} />
       <Column>
-        <form onSubmit={submit} data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
+        <form onSubmit={submit} data-moves data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
           <div className="px-5 lg:max-w-2xl">
             <PageTitle>Ask a question</PageTitle>
             <p
@@ -77,7 +78,7 @@ export function Ask() {
               topicId={topicId}
               onTopic={setWanted}
               onEnter={submit}
-              placeholder="Every city should have a day without cars."
+              placeholder="Cities should have days without cars."
               autoFocus
               // What you have written becomes the heading of its page.
               data-shared={`q/${newId}`}
@@ -87,13 +88,16 @@ export function Ask() {
               problem={(tried || problem === "duplicate" || problem === "link") && explained}
               enterKeyHint="send"
             >
-              {/* It lights up as soon as there is something to send. */}
+              {/* It lights up as soon as there is something to send. Until then it is only there. */}
               <Button
                 type="submit"
                 size="lg"
-                variant={body ? "default" : "secondary"}
+                variant={body ? "default" : "outline"}
                 aria-describedby={store.review ? `${id}-review` : undefined}
-                className="roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]"
+                className={cn(
+                  "roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]",
+                  !body && "text-muted-foreground",
+                )}
               >
                 <span>{store.review ? "Send it in" : "Ask everyone"}</span>
                 <span className="contents max-lg:hidden" aria-hidden>
