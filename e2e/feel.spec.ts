@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test"
-import { button, choose, countOf, press, pull, reach, rows, still, tally, test } from "./helpers.ts"
+import { button, choose, countOf, middle, press, pull, reach, rows, still, tally, test } from "./helpers.ts"
 
 // How it feels in a hand that is quick, careless or patient. Each test keeps to a topic of its own here as well.
 
@@ -145,10 +145,10 @@ test.describe("with a finger", () => {
   })
 })
 
-test("with less motion, the next question is simply there", async ({ page }) => {
+test("with less motion, the next question is simply there", async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/t/money-politics")
-  await rows(page).first().waitFor()
+  const thumb = await middle(button(rows(page).first(), "Agree"))
   for (let i = 0; i < 6; i++) {
     // What moves is collected at once, before any of it is over.
     const moving = await button(rows(page).nth(i), "Agree").evaluate((agree: HTMLElement) => {
@@ -167,6 +167,7 @@ test("with less motion, the next question is simply there", async ({ page }) => 
     for (const name of ["Agree", "Pass", "Disagree"] as const) {
       await expect(button(next, name)).toBeInViewport({ ratio: 0.99 })
     }
+    if (isMobile) expect(Math.abs((await middle(button(next, "Agree"))) - thumb)).toBeLessThan(2)
   }
 })
 

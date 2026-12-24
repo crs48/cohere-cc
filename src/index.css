@@ -459,11 +459,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Not even for an instant: while something is changing, it is measured as it was before. */
   *,
   ::before,
   ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
