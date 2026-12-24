@@ -1,10 +1,11 @@
-import { ArrowUp, ChevronDown, ChevronRight, Search, X } from "lucide-react"
-import { Fragment, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { ArrowUp, ChevronDown, Search, X } from "lucide-react"
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Header, Title } from "@/components/chrome"
+import { Header } from "@/components/chrome"
 import { QuestionList, SkeletonRows } from "@/components/question-list"
 import { Tabs } from "@/components/tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { TopicPicker, Where } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import {
   type Arranged,
@@ -15,7 +16,6 @@ import {
   type Show,
   SORTS,
   type Sort,
-  trail,
   type Wanted,
   withDescendants,
 } from "@/lib/arrange"
@@ -26,7 +26,7 @@ import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
 import { describe, Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
-import { store, useConnection, useSubject, useSubjectLater } from "@/sync/client"
+import { store, useConnection, useSubject } from "@/sync/client"
 import type { Topic } from "../../shared/protocol.ts"
 
 const SORT_NAMES: Record<Sort, string> = { popular: "Popular", trending: "Trending", new: "New", shuffle: "Shuffle" }
@@ -350,133 +350,12 @@ function Toolbar({ children }: { children: ReactNode }) {
     <div
       ref={bar}
       data-toolbar
+      data-stays="toolbar"
       data-stuck={stuck || undefined}
       className="toolbar sticky top-0 z-10 flex h-12 items-center justify-between gap-1 bg-background pr-2 pl-[0.8125rem] text-[0.8125rem] font-medium text-muted-foreground min-[24.375rem]:pr-2.5 min-[24.375rem]:pl-3 min-[24.375rem]:text-sm lg:top-14 lg:h-11 lg:px-2.5 lg:text-[0.8125rem]"
     >
       {children}
     </div>
-  )
-}
-
-/** On a wide screen: where you are, with a way up, and how far you have got. */
-function Where({
-  topicId,
-  address,
-}: {
-  topicId: string | null
-  address: (change: Record<string, string>, base: string) => string
-}) {
-  useSubject("catalogue")
-  const path = topicId === null ? [] : trail(store.topics, topicId)
-  if (path.length === 0) return <Title>Questions</Title>
-  return (
-    <>
-      <nav aria-label="Breadcrumb" className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-        {path.slice(0, -1).map(({ id, name }) => (
-          <Fragment key={id}>
-            <Link to={address({}, `/t/${id}`)} className="rounded hover:text-foreground">
-              {name}
-            </Link>
-            <ChevronRight className="size-3.5 opacity-60" aria-hidden />
-          </Fragment>
-        ))}
-      </nav>
-      <Title>{path.at(-1)!.name}</Title>
-      <span className="ml-1.5 shrink-0">
-        <Progress topicId={topicId!} />
-      </span>
-    </>
-  )
-}
-
-/** On a phone: breadcrumbs for where you are, and one tap to anywhere next to it or below it. */
-function TopicPicker({
-  topicId,
-  address,
-}: {
-  topicId: string | null
-  address: (change: Record<string, string>, base: string) => string
-}) {
-  useSubject("catalogue")
-  const path = topicId === null ? [] : trail(store.topics, topicId)
-  const topic = path.at(-1)
-  const below = childrenOf(store.topics, topicId)
-  const choices = below.length > 0 ? below : childrenOf(store.topics, topic?.parentId ?? null)
-
-  return (
-    <div className="pb-1 lg:hidden">
-      {topic ? (
-        <div className="px-5 pb-2.5">
-          <nav aria-label="Breadcrumb" className="text-[0.8125rem] text-muted-foreground">
-            {[{ id: null, name: "All topics" }, ...path.slice(0, -1)].map(({ id, name }) => (
-              <span key={id}>
-                <Link
-                  to={address({}, id ? `/t/${id}` : "/")}
-                  className="-mx-1 rounded px-1 py-1.5 hover:text-foreground hover:underline"
-                >
-                  {name}
-                </Link>
-                <span aria-hidden> › </span>
-              </span>
-            ))}
-          </nav>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h1
-              data-shared={`t/${topic.id}`}
-              className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]"
-            >
-              {topic.name}
-            </h1>
-            <Progress topicId={topic.id} />
-          </div>
-        </div>
-      ) : (
-        <h1 className="sr-only">Questions</h1>
-      )}
-      <Chips key={topic?.parentId ?? topicId}>
-        {choices.map(({ id, name }) => (
-          <Link
-            key={id}
-            to={address({}, id === topicId ? (topic?.parentId ? `/t/${topic.parentId}` : "/") : `/t/${id}`)}
-            aria-current={id === topicId ? "page" : undefined}
-            className="flex h-8 shrink-0 items-center rounded-full border px-3 text-[0.8125rem] font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring-soft aria-[current]:border-foreground aria-[current]:bg-foreground aria-[current]:text-background"
-          >
-            {name}
-          </Link>
-        ))}
-      </Chips>
-    </div>
-  )
-}
-
-function Chips({ children }: { children: ReactNode }) {
-  const row = useRef<HTMLElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the chips change
-  useEffect(() => {
-    const [chips, current] = [row.current, row.current?.querySelector<HTMLElement>("[aria-current]")]
-    if (chips && current) chips.scrollLeft = current.offsetLeft - (chips.clientWidth - current.clientWidth) / 2
-  }, [children])
-  return (
-    <nav
-      ref={row}
-      aria-label="Topics"
-      className="no-scrollbar relative flex min-h-8 gap-1.5 overflow-x-auto overscroll-x-contain px-5"
-    >
-      {children}
-    </nav>
-  )
-}
-
-function Progress({ topicId }: { topicId: string }) {
-  useSubjectLater("answers")
-  useSubject("catalogue")
-  const inTopic = withDescendants(store.topics, topicId)
-  const questions = [...store.questions.values()].filter((question) => inTopic.has(question.topicId))
-  const answered = questions.filter((question) => store.votes.has(question.id)).length
-  return (
-    <p className="shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums">
-      {`${answered} of ${questions.length} answered`}
-    </p>
   )
 }
 
