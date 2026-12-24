@@ -360,6 +360,12 @@ test.describe("with a keyboard", () => {
     await page.keyboard.press("Enter")
     await expect(page).not.toHaveURL("/t/working-life")
     await expect(current(page)).toBeInViewport()
+    // And whoever comes back to what is finished can go on from there in the same way.
+    const next = page.url()
+    await page.goBack()
+    await expect(page.getByRole("link", { name: /^Next: / })).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(next)
   })
 
   test("the letters on the buttons go while you type, for then they do not answer", async ({ page }) => {
