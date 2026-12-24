@@ -8,6 +8,7 @@ import {
   PROTOCOL,
   PROTOCOL_HEADER,
   type SyncResponse,
+  type VoteRow,
   WHO_COOKIE,
   WHO_HEADER,
   whoIs,
@@ -24,6 +25,7 @@ import {
   newKey,
   newQuestion,
   person,
+  said,
   signIn,
   startServer,
   type TestServer,
@@ -41,7 +43,7 @@ interface Asking {
   /** Whom the page says it belongs to. */
   who?: string | null
   cookie?: string | null
-  votes?: [string, Choice, number][]
+  votes?: VoteRow[]
   headers?: Record<string, string>
   app?: Hono
 }
@@ -97,7 +99,7 @@ describe("a page and whoever is signed in", () => {
       ["Ann's name in the cookie that pages can write", ann.who, `cohere_who=${ann.who}`, 401, "signed out", true],
       ["a page for nobody in particular", "ann", null, 401, "signed out", true],
     ] as const) {
-      const votes: [string, Choice, number][] = [[id, 1, Date.now()]]
+      const votes = [said(id, 1)]
       const visitor = status === 200 && who === null
       for (const [method, path, expected] of [
         ["GET", "/api/sync", status],
@@ -209,7 +211,7 @@ describe("one account", () => {
     await phone.push({ [id]: 1 })
     assert.equal(voteOn(await laptop.push({ [other]: -1 }), id), 1)
     assert.equal(voteOn(await phone.sync(), other), -1)
-    const changed = await laptop.push([[id, -1, Date.now() + 5]])
+    const changed = await laptop.push([said(id, -1, Date.now() + 5)])
     assert.deepEqual(changed.stats.find((row) => row[0] === id)?.slice(1, 4), [0, 0, 1], "they are still one person")
     assert.equal((await answersBy(phone.account!.did)).length, 2)
   })
@@ -221,7 +223,7 @@ describe("one account", () => {
     const bob = person(server.app)
     const question = newQuestion("Will this outlive its author?")
     await ann.push(
-      ids.map((id): [string, Choice, number] => [id, 1, Date.now()]),
+      ids.map((id) => said(id, 1)),
       [question],
     )
     await laptop.sync()
@@ -242,7 +244,7 @@ describe("one account", () => {
     assert.equal(left!.sessions, 0)
 
     const { who, cookie } = laptop.account!
-    const late = await request("POST", "/api/push", { who, cookie, votes: [[ids[1]!, 1, Date.now() + 9]] })
+    const late = await request("POST", "/api/push", { who, cookie, votes: [said(ids[1]!, 1, Date.now() + 9)] })
     assert.equal(late.status, 410, "the laptop hears of it as soon as it says something")
     assert.ok(isCleared(late))
     assert.equal(await countMismatches(server.sql), 0)
@@ -258,7 +260,7 @@ describe("one account", () => {
     await anew.push({ [id]: -1 })
     // A page that is still open from before, in the same browser.
     const { who } = old.account!
-    const votes: [string, Choice, number][] = [[id, 1, Date.now() + 5]]
+    const votes = [said(id, 1, Date.now() + 5)]
     assert.equal((await request("POST", "/api/push", { who, cookie: anew.account!.cookie, votes })).status, 410)
     assert.deepEqual(await answersBy(old.account!.did), [-1])
   })
@@ -459,7 +461,7 @@ describe("in one browser", () => {
       assert.equal(window.engine.answer(one, -1), false, who)
       assert.equal(window.engine.takeBack(one), false, who)
       assert.equal(window.engine.ask(newQuestion(`Who asks this in the end, if not ${who}?`)), false, who)
-      await assert.rejects(window.engine.takeOver([[two, 1, 1]]), /not theirs/, who)
+      await assert.rejects(window.engine.takeOver([said(two, 1, 1)]), /not theirs/, who)
       assert.equal(window.misplaced, before + 5, "each time, it makes room for a page of theirs")
       assert.deepEqual([window.store.pending, window.store.votes.size], [0, 1], who)
     }
@@ -638,7 +640,7 @@ describe("answers from before", () => {
     const response = await request("POST", "/api/push", {
       cookie: `cohere_key=${key}`,
       headers: { [OLD_KEY_HEADER]: key },
-      votes: [[id, -1, Date.now() + 5]],
+      votes: [said(id, -1, Date.now() + 5)],
     })
     assert.equal(response.status, 401)
     assert.deepEqual(await count({ cookie: `cohere_key=${key}` }), { answers: 1 })

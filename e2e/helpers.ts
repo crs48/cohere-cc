@@ -6,6 +6,7 @@ import { createInterface } from "node:readline"
 import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
 import {
+  type Care,
   type Choice,
   PROTOCOL,
   PROTOCOL_HEADER,
@@ -242,7 +243,7 @@ export async function fromBefore(page: Page, given: Record<string, Choice>) {
   const at = Date.UTC(2026, 5, 1)
   const answers = Object.entries(given)
     .sort()
-    .map(([id, choice]): VoteRow => [id, choice, at])
+    .map(([id, choice]): VoteRow => [id, choice, at, 0, false])
   const hash = createHash("sha256").update(key).digest("hex")
   const [user] = await database`insert into users (key_hash) values (${hash}) returning id`
   for (const [id, choice] of answers)
@@ -295,9 +296,9 @@ export function somebody() {
     return api("push", { method: "POST", headers: { [WHO_HEADER]: who, cookie }, body: JSON.stringify(body) })
   }
   return {
-    async answer(...answers: [questionId: string, choice: Choice][]): Promise<void> {
+    async answer(...answers: [questionId: string, choice: Choice, care?: Care][]): Promise<void> {
       await push(
-        answers.map(([id, choice]) => [id, choice, Date.now()]),
+        answers.map(([id, choice, care = 0]) => [id, choice, Date.now(), care, false]),
         [],
       )
     },

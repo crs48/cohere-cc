@@ -1,17 +1,18 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { cp, mkdtemp, rm } from "node:fs/promises"
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, test } from "node:test"
 import { connect, type Sql } from "../server/db.ts"
 import { migrate } from "../server/migrate.ts"
+import { recordVotes } from "../server/push.ts"
 import type { Choice } from "../shared/protocol.ts"
-import { addQuestions, countMismatches, newDatabase, newKey, root } from "./helpers.ts"
+import { addQuestions, countMismatches, newDatabase, newKey, root, said } from "./helpers.ts"
 
-/** What the migration has to do with a database from before, and with a server from before that still uses it. */
+/** What the migrations have to do with a database from before, and with a server from before that still uses it. */
 
-const LAST = "0007_people.sql"
+const [PEOPLE, CARE] = ["0007_people.sql", "0008_care.sql"]
 
 let sql: Sql
 let drop: () => Promise<void>
@@ -25,11 +26,12 @@ afterEach(async () => {
   await drop()
 })
 
-/** Everything but the last migration. */
-async function migrateBefore(): Promise<void> {
+/** Every migration there was before this one. */
+async function migrateBefore(first: string): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "cohere-before-"))
-  await cp(join(root, "migrations"), join(directory, "migrations"), { recursive: true })
-  await rm(join(directory, "migrations", LAST))
+  const migrations = join(directory, "migrations")
+  await cp(join(root, "migrations"), migrations, { recursive: true })
+  for (const file of await readdir(migrations)) if (file >= first) await rm(join(migrations, file))
   await migrate(sql, directory)
 }
 const addTopic = () => sql`insert into topics (id, name) values ('topic-a', 'Topic A')`
@@ -55,7 +57,7 @@ const old = {
       delete from users where id = ${user!.id}::bigint and key_hash in (select key_hash from forgotten) returning id`
     return late.length > 0 ? null : user!.id
   },
-  answer: (userId: string, id: string, choice: Choice, at = Date.now()) => sql`
+  answer: (userId: string, id: string, choice: Choice | null, at = Date.now()) => sql`
     insert into votes (user_id, question_id, choice, answered_at)
     select ${userId}::bigint, q.id, v.choice, least(to_timestamp(v.at / 1000), now() + interval '1 day')
     from unnest(${[id]}::text[], ${[choice]}::smallint[], ${[at]}::float8[]) as v (question_id, choice, at)
@@ -113,8 +115,26 @@ test("the server from before works on it for the seconds until the new one takes
   assert.equal(await countMismatches(sql), 0)
 })
 
+test("a server that has never heard of caring leaves it alone, and takes it along with an answer", async () => {
+  await migrate(sql, root)
+  await addTopic()
+  const [id] = (await addQuestions(sql, 1, "care")) as [string]
+  const [ann] = (await sql<{ id: string }[]>`insert into users (did) values ('did:plc:ann') returning id::text`)!
+  const now = Date.now()
+  const rowOf = async () =>
+    Object.values((await sql`select choice, care, revisit, agree_care, disagree_care from votes, question_stats`)[0]!)
+  await old.answer(ann!.id, id, 1, now)
+  assert.deepEqual(await rowOf(), [1, 0, false, 0, 0])
+  await recordVotes(sql, ann!.id, [said(id, 1, now + 1, 1, true)])
+  await old.answer(ann!.id, id, -1, now + 2)
+  assert.deepEqual(await rowOf(), [-1, 1, true, 0, 1], "she has only changed her mind")
+  await old.answer(ann!.id, id, null, now + 3)
+  assert.deepEqual(await rowOf(), [null, 0, false, 0, 0], "and now she has taken it back")
+  assert.equal(await countMismatches(sql), 0)
+})
+
 test("what browsers have answered before stays in the totals, and whoever begins from zero still does", async () => {
-  await migrateBefore()
+  await migrateBefore(PEOPLE)
   await addTopic()
   const ids = await addQuestions(sql, 10, "kept")
   const [id] = ids as [string]
@@ -124,7 +144,7 @@ test("what browsers have answered before stays in the totals, and whoever begins
   const tallies = async () => [...(await sql`select agree, heat from question_stats order by question_id`)]
   const before = await tallies()
 
-  assert.deepEqual((await migrate(sql, root)).applied, [LAST])
+  assert.deepEqual((await migrate(sql, root)).applied, [PEOPLE, CARE])
   assert.deepEqual(await tallies(), before)
   const revs = await sql<{ rev: number }[]>`select rev from question_stats where question_id <> ${id}`
   assert.ok(new Set(revs.map(({ rev }) => rev)).size > 1, "nobody can tell that these have never changed")
@@ -154,8 +174,8 @@ test("a backup from before can be brought up to date, and so can a mixture of ol
   await migrate(sql, root)
   const wanted = await parts()
   const again = async () => {
-    await sql`delete from schema_migrations where name = ${LAST}`
-    assert.deepEqual((await migrate(sql, root)).applied, [LAST])
+    await sql`delete from schema_migrations where name >= ${PEOPLE}`
+    assert.deepEqual((await migrate(sql, root)).applied, [PEOPLE, CARE])
     assert.deepEqual(await parts(), wanted)
   }
   // The tables are the new ones already, and only the list of what has been done is old.
@@ -165,5 +185,7 @@ test("a backup from before can be brought up to date, and so can a mixture of ol
   await sql`drop trigger touch_questions on users`
   await sql`alter table users drop column gone_at, drop constraint users_key_or_did`
   await sql`drop index votes_said`
+  await sql`alter table votes drop column care cascade`
+  await sql`alter table question_stats drop column agree_care`
   await again()
 })

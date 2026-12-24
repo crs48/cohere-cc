@@ -12,6 +12,7 @@ import {
   newEpoch,
   newKey,
   type SignedIn,
+  said,
   startServer,
   type TestServer,
   until,
@@ -88,12 +89,7 @@ describe("what a browser has answered without a name", () => {
     // It would send them for her in the end, and here she has to do that herself.
     next.close()
 
-    const rows = [
-      [one, 1, LONG_AGO],
-      [two, -1, LONG_AGO],
-      [three, 0, LONG_AGO],
-      [four, 1, LONG_AGO],
-    ]
+    const rows = [said(one, 1, LONG_AGO), said(two, -1, LONG_AGO), said(three, 0, LONG_AGO), said(four, 1, LONG_AGO)]
     assert.deepEqual(await before(), { key: old.key, answers: rows })
 
     // She has said something else since, and on another device something else even earlier.

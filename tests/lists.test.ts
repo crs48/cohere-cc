@@ -32,10 +32,10 @@ function fixture(): Store {
       question("q4", "food", "Should tips be part of the price?", 2),
     ],
     stats: [
-      ["q1", 1, 0, 0, 9, 1],
-      ["q2", 5, 5, 0, 1, 1],
-      ["q3", 3, 0, 0, null, 1],
-      ["q4", 0, 0, 0, null, 0],
+      ["q1", 1, 0, 0, 9, 1, null, null],
+      ["q2", 5, 5, 0, 1, 1, null, null],
+      ["q3", 3, 0, 0, null, 1, null, null],
+      ["q4", 0, 0, 0, null, 0, null, null],
     ] satisfies StatsRow[],
     votes: [vote("q3")],
     asked: [],
@@ -59,7 +59,7 @@ describe("lists", () => {
     const own = fixture()
     // Both numbers are answers: those from the last day or two, and all there ever were.
     const has = (id: string, lately: number, all: number) =>
-      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1])
+      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1, null, null])
     has("q1", 150, 1000)
     has("q2", 25, 30)
     has("q3", 1, 1)

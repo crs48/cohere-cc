@@ -1,5 +1,6 @@
 import type {
   AskProblem,
+  Care,
   Changes,
   Choice,
   LiveMessage,
@@ -12,8 +13,19 @@ import type {
 } from "../../shared/protocol.ts"
 import { Circle, type SavedCircle } from "./circle.ts"
 
-/** Your answer to one question. */
-export interface Vote {
+/** What can go along with an answer. Nobody else ever gets to see it. */
+export interface Marks {
+  /** How much you care: a little, as much as about anything else, or a lot. */
+  care: Care
+  /** You want to come back to this question. */
+  revisit: boolean
+}
+
+/**
+ * Your answer to one question, with what goes along with it. That is only there if there is something to say:
+ * most answers have neither, and those from before there was such a thing do not know of it.
+ */
+export interface Vote extends Partial<Marks> {
   questionId: string
   /** Null if you have taken it back. This stays all the same, or an older answer could come back from somewhere. */
   choice: Choice | null
@@ -87,12 +99,15 @@ export interface Saved extends Pick<Patch, "topics" | "questions" | "stats" | "v
 }
 
 /** What one question shows on screen. Replaced and never changed, so React can compare it by identity. */
-export interface View {
+export interface View extends Marks {
   choice: Choice | null
   agree: number
   pass: number
   disagree: number
   total: number
+  /** How many percent of those who agree care a lot, and of those who disagree, if that is known. */
+  agreeCare: number | null
+  disagreeCare: number | null
 }
 
 /**
@@ -200,7 +215,16 @@ export class Store {
     const agree = count(1, row?.[1])
     const pass = count(0, row?.[2])
     const disagree = count(-1, row?.[3])
-    return { choice: vote?.choice ?? null, agree, pass, disagree, total: agree + pass + disagree }
+    return {
+      choice: vote?.choice ?? null,
+      ...marksOf(vote),
+      agree,
+      pass,
+      disagree,
+      total: agree + pass + disagree,
+      agreeCare: row?.[6] ?? null,
+      disagreeCare: row?.[7] ?? null,
+    }
   }
 
   revision(subject: Subject): number {
@@ -232,10 +256,24 @@ export class Store {
 
   // ---------------------------------------------------------------- your own changes
 
-  /** Without a choice, you take back what you have said. */
+  /** Without a choice, you take back what you have said. If you only change your mind, what goes along with it stays. */
   answer(id: string, choice: Choice | null, now: number): Patch | null {
     const before = this.votes.get(id)
     if ((before?.choice ?? null) === choice) return null
+    return this.#say(id, choice, choice === null ? NOTHING : marksOf(before), now)
+  }
+
+  /** Something that goes along with your answer. As long as there is none, there is nothing it could go along with. */
+  mark(id: string, marks: Partial<Marks>, now: number): Patch | null {
+    const before = this.votes.get(id)
+    if (!before || before.choice === null) return null
+    const last = marksOf(before)
+    const next = { ...last, ...marks }
+    return isAlike(next, last) ? null : this.#say(id, before.choice, next, now)
+  }
+
+  #say(id: string, choice: Choice | null, marks: Marks, now: number): Patch {
+    const before = this.votes.get(id)
     const vote: Vote = {
       questionId: id,
       choice,
@@ -243,6 +281,7 @@ export class Store {
       at: Math.max(now, (before?.at ?? 0) + 1),
       counted: before?.counted ?? null,
       dirty: true,
+      ...worthSaying(marks),
     }
     this.votes.set(id, vote)
     this.#announce([id], ["answers"])
@@ -251,10 +290,11 @@ export class Store {
 
   /** Answers from another time, which you have only now said are yours. What you have said since stays. */
   takeOver(rows: VoteRow[]): Patch {
-    const votes = rows.flatMap(([questionId, choice, at]): Vote[] => {
+    const votes = rows.flatMap((row): Vote[] => {
+      const { questionId, at, ...theirs } = readRow(row)
       const mine = this.votes.get(questionId)
       if (mine && mine.at >= at) return []
-      return [{ questionId, choice, at, counted: mine?.counted ?? null, dirty: true }]
+      return [{ questionId, at, ...theirs, counted: mine?.counted ?? null, dirty: true }]
     })
     for (const vote of votes) this.votes.set(vote.questionId, vote)
     this.#announce(
@@ -570,6 +610,26 @@ export class Store {
   }
 }
 
+const NOTHING: Marks = { care: 0, revisit: false }
+const marksOf = (vote: Vote | undefined): Marks => ({ care: vote?.care ?? 0, revisit: vote?.revisit ?? false })
+/** Two answers are the same if everything in them is, so what goes without saying must never be in only one of them. */
+const worthSaying = ({ care, revisit }: Marks): Partial<Marks> => ({
+  ...(care !== 0 && { care }),
+  ...(revisit && { revisit }),
+})
+
+/** An answer the way it travels, and back. */
+export const rowOf = (vote: Vote): VoteRow => {
+  const { care, revisit } = marksOf(vote)
+  return [vote.questionId, vote.choice, vote.at, care, revisit]
+}
+const readRow = ([questionId, choice, at, care, revisit]: VoteRow) => ({
+  questionId,
+  choice,
+  at,
+  ...worthSaying({ care, revisit }),
+})
+
 const hasWaited = (mine: Asked): boolean => mine.status === "review" || mine.waited === true
 /** One that was waiting goes out once more, because this may be a database that has never heard of it. */
 export const askAgain = (mine: Asked): Asked => ({ ...mine, status: "sending", waited: true })
@@ -583,8 +643,8 @@ export const isOlder = (vote: Vote, known: Vote): boolean => vote.at < known.at 
  * copy counted in them.
  */
 function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefined, reset: boolean): Vote {
-  const [questionId, choice, at] = row
-  const theirs: Vote = { questionId, choice, at, counted: choice, dirty: false }
+  const { choice, at, ...rest } = readRow(row)
+  const theirs: Vote = { ...rest, choice, at, counted: choice, dirty: false }
   if (!mine || at >= mine.at) return theirs
   // The server has settled on this for the answer we sent, and has set the time back because our clock is far ahead.
   // With our time, it would win over whatever you say on another device in the next few days.
