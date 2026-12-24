@@ -120,7 +120,7 @@ function ByArea({ summary: { byTopic } }: { summary: Summary }) {
             >
               <span className="min-w-0 flex-1 truncate">{name}</span>
               <Meter part={share} delay={0.1 + i * 0.02} className="w-24 sm:w-40 lg:w-28" />
-              <span className="w-10 text-right font-medium tabular-nums">{`${Math.round(share * 100)}%`}</span>
+              <span className="min-w-11 text-right font-medium whitespace-nowrap tabular-nums">{`${Math.round(share * 100)}%`}</span>
             </Link>
           </li>
         ))}
