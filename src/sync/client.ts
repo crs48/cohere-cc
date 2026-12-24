@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
@@ -98,23 +98,48 @@ export const useCircle = (id: string): Around => useSyncExternalStore(store.circ
 /** How many people around you are here. */
 export const useCircleSize = (): CircleSize => useSyncExternalStore(store.circle.watch, () => store.circle.size)
 
+const RETRY_MS = 2_000
+const MAX_RETRY_MS = 60_000
+/**
+ * Whoever has no connection waits until it is back. But it can also be that a single request got lost, or that the
+ * server has to hear from Bluesky first and does not. Then the page asks again a little later, and after twice as long
+ * each time that follows.
+ */
+function useRetry(latest: { state: string }, ask: () => void): void {
+  const { online } = useConnection()
+  const tries = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time that it fails, this is another object
+  useEffect(() => {
+    if (latest.state !== "offline" || !online) {
+      tries.current = 0
+      return
+    }
+    const timer = setTimeout(ask, Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** tries.current++))
+    return () => clearTimeout(timer)
+  }, [latest, online])
+}
+
 /** Who around you is here, and how much you agree with each of them. */
 export function usePeople(freshMs = 0): Neighbors {
   const { online } = useConnection()
   const size = useCircleSize()
+  const around = useSignal(people.around)
   // biome-ignore lint/correctness/useExhaustiveDependencies: both are a reason to ask again
   useEffect(() => {
     if (who) void people.refresh(freshMs)
   }, [online, size])
-  return useSignal(people.around)
+  useRetry(around, () => void people.refresh(freshMs))
+  return around
 }
 
 /** Somebody's name, and what they have answered. */
 export function useProfile(did: string): Portrait {
   const { online } = useConnection()
+  const portrait = useSignal(people.portrait(did))
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the connection is back, it is worth another try
   useEffect(() => void people.look(did), [did, online])
-  return useSignal(people.portrait(did))
+  useRetry(portrait, () => void people.look(did))
+  return portrait
 }
 
 /** Draw this component again whenever something changes in the whole of a subject. */
