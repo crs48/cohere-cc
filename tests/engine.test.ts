@@ -483,7 +483,8 @@ describe("asking", () => {
     const { store, engine, state, rejected, visit } = browser(server.app, offline)
     const bodies = ["Was this already asked?", "Did somebody ask this one, too?"]
     const copies = bodies.map((body, i) => ({ ...newQuestion(body), createdAt: Date.now() + i }))
-    for (const { body } of copies) await person(server.app).push([], [newQuestion(body.toUpperCase())])
+    const originals = copies.map(({ body }) => newQuestion(body.toUpperCase()))
+    for (const original of originals) await person(server.app).push([], [original])
     for (const copy of copies) engine.ask(copy)
     engine.answer(copies[0]!.id, 1)
     state.network = online
@@ -493,7 +494,8 @@ describe("asking", () => {
     for (const { id } of copies) assert.equal(store.question(id), undefined, "it is not on any list")
 
     const next = await visit()
-    assert.deepEqual(next.store.rejected, { question: copies[0], status: "rejected", problem: "duplicate" })
+    const into = originals[0]!.id
+    assert.deepEqual(next.store.rejected, { question: copies[0], status: "rejected", problem: "duplicate", into })
     next.engine.dismiss(copies[0]!.id)
     assert.equal(next.store.rejected?.question.body, copies[1]!.body)
     next.engine.dismiss(copies[1]!.id)

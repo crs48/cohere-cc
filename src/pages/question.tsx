@@ -5,6 +5,7 @@ import { Header } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { Count, QuestionRow, Trail } from "@/components/question-row"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Waiting } from "@/components/waiting"
 import { arrange } from "@/lib/arrange"
 import { notify } from "@/lib/notice"
 import { formatCount, shares } from "@/lib/numbers"
@@ -33,9 +34,15 @@ export function QuestionPage({ id }: { id: string }) {
               {question.body}
             </h1>
             <Answers id={id} />
-            <Breakdown id={id} />
-            <ShareButton id={id} text={question.body} />
-            {store.contact && <Report id={id} text={question.body} to={store.contact} />}
+            {store.isWaiting(id) ? (
+              <Waiting id={id} />
+            ) : (
+              <>
+                <Breakdown id={id} />
+                <ShareButton id={id} text={question.body} />
+                {store.contact && <Report id={id} text={question.body} to={store.contact} />}
+              </>
+            )}
           </article>
           <More id={id} topicId={question.topicId} />
         </>

@@ -1,9 +1,9 @@
 import { type FormEvent, useDeferredValue, useEffect, useId, useMemo, useState } from "react"
 import { Header } from "@/components/chrome"
+import { leafTopic, TopicSelect } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { childrenOf, similar, simplify } from "@/lib/arrange"
+import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
 import { Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
@@ -26,9 +26,13 @@ export function Ask() {
   const body = tidyBody(text)
   const left = MAX_BODY - bodyLength(body)
   const typed = useDeferredValue(body)
-  const close = useMemo(() => similar(store.questions.values(), typed), [typed])
-  const taken = close.some((question) => simplify(question.body) === simplify(body))
-  const problem = checkBody(body) ?? (taken ? "duplicate" : null)
+  const close = useMemo(() => {
+    const waiting = [...store.asked.values()].filter(({ status }) => status !== "rejected")
+    return similar([...store.questions.values(), ...waiting.map(({ question }) => question)], typed)
+  }, [typed])
+  const same = close.find((question) => simplify(question.body) === simplify(body))
+  const problem = checkBody(body) ?? (same ? "duplicate" : null)
+  const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -67,7 +71,7 @@ export function Ask() {
         />
         <div className="mt-1.5 flex min-h-5 justify-between gap-4 text-[0.8125rem]">
           <p id={`${id}-problem`} role="alert" className="text-destructive">
-            {(tried || problem === "duplicate" || problem === "link") && problem && explain(problem)}
+            {(tried || problem === "duplicate" || problem === "link") && explained}
           </p>
           <p className={left < 0 ? "text-destructive" : "text-muted-foreground"}>
             <span className="tabular-nums">{left}</span> <span className="sr-only">characters </span>left
@@ -77,35 +81,32 @@ export function Ask() {
         <label htmlFor={`${id}-topic`} className="mt-3 mb-1.5 block text-sm font-medium">
           Topic
         </label>
-        <NativeSelect
+        <TopicSelect
           id={`${id}-topic`}
           value={topicId}
           onChange={(event) => setWanted(event.target.value)}
           aria-invalid={(tried && !topicId) || undefined}
           aria-describedby={`${id}-topic-problem`}
-          className="w-full [&_select]:h-11 [&_select]:text-base"
-        >
-          <NativeSelectOption value="" disabled>
-            Pick a topic
-          </NativeSelectOption>
-          {childrenOf(store.topics, null).map((area) => (
-            <NativeSelectOptGroup key={area.id} label={area.name}>
-              {childrenOf(store.topics, area.id).map((topic) => (
-                <NativeSelectOption key={topic.id} value={topic.id}>
-                  {topic.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelectOptGroup>
-          ))}
-        </NativeSelect>
+        />
         {tried && !topicId && (
           <p id={`${id}-topic-problem`} role="alert" className="mt-1.5 text-[0.8125rem] text-destructive">
             Pick a topic for it.
           </p>
         )}
 
-        <Button type="submit" size="lg" className="mt-5 h-12 w-full text-base">
-          Ask everyone
+        {store.review && (
+          <p id={`${id}-review`} className="mt-5 text-sm text-pretty text-muted-foreground">
+            We read every question before others get to see it. We may change its words or join it with one like it, and
+            we can’t promise to use it.
+          </p>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          aria-describedby={store.review ? `${id}-review` : undefined}
+          className="mt-5 h-12 w-full text-base"
+        >
+          {store.review ? "Send it in" : "Ask everyone"}
         </Button>
       </form>
       {close.length > 0 && (
@@ -124,9 +125,4 @@ export function Ask() {
       )}
     </>
   )
-}
-
-/** Questions belong to the topics at the bottom of the tree. */
-function leafTopic(id: string): string {
-  return store.topics.has(id) && childrenOf(store.topics, id).length === 0 ? id : ""
 }

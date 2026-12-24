@@ -12,7 +12,7 @@ import {
   type SyncResponse,
 } from "../../shared/protocol.ts"
 import { type Local, randomKey } from "./local.ts"
-import type { Asked, Patch, Store, Vote } from "./store.ts"
+import type { Accepted, Asked, Patch, Store, Vote } from "./store.ts"
 
 export interface EngineOptions {
   store: Store
@@ -27,6 +27,7 @@ export interface EngineOptions {
   /** For telling this browser's other tabs. */
   channel?: BroadcastChannel
   onRejected?: (rejected: Asked[]) => void
+  onAccepted?: (accepted: Accepted[]) => void
   /** The server has moved on and cannot talk to this version of the page. */
   onOutdated?: () => void
   /** Another tab has deleted all your answers. */
@@ -222,10 +223,11 @@ export class Engine {
     }
     const reply = (await response.json()) as SyncResponse
     if (this.#stopped) return
-    const { patch, rejected } = this.store.applyResponse(reply, votes)
+    const { patch, rejected, accepted } = this.store.applyResponse(reply, votes)
     void this.#local.save(patch)
     this.#share(patch)
     if (rejected.length > 0) this.#options.onRejected?.(rejected)
+    if (accepted.length > 0) this.#options.onAccepted?.(accepted)
   }
 
   #push(votes: Vote[], questions: Question[]): RequestInit {
@@ -288,8 +290,9 @@ export class Engine {
 
   receive(message: LiveMessage): void {
     if (this.#stopped) return
-    const { patch, complete } = this.store.applyLive(message)
+    const { patch, complete, accepted } = this.store.applyLive(message)
     if (patch) void this.#local.save(patch)
+    if (accepted.length > 0) this.#options.onAccepted?.(accepted)
     if (complete) return
     this.#missed = { epoch: message.epoch, cursor: message.cursor }
     // If a request is under way, its reply most likely has this too. So does the one to an
@@ -404,7 +407,7 @@ function atMost<T>(ms: number, work: Promise<T>): Promise<T | null> {
 }
 
 /** AbortSignal.timeout, for Safari 15 as well. */
-function after(ms: number): AbortSignal {
+export function after(ms: number): AbortSignal {
   if ("timeout" in AbortSignal) return AbortSignal.timeout(ms)
   const controller = new AbortController()
   setTimeout(() => controller.abort(), ms)

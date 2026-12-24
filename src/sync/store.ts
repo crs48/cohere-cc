@@ -27,6 +27,18 @@ export interface Asked {
   /** One that was rejected stays until you have dealt with it, so that your words are not lost. */
   status: "sending" | "review" | "rejected"
   problem?: AskProblem | undefined
+  /** For a duplicate: the question that says the same already. */
+  into?: string
+  /** It has been waiting for approval, even if it has to be sent once more. */
+  waited?: true
+}
+
+/** A question of yours that had to wait for approval, and has got it. */
+export interface Accepted {
+  /** The way you asked it. */
+  mine: Question
+  /** What everybody sees: the same one, perhaps reworded, or another one that yours was joined with. */
+  now: Question
 }
 
 export interface Meta {
@@ -35,6 +47,8 @@ export interface Meta {
   votesCursor: number
   /** The owner's email address, for anybody who finds something wrong with a question. */
   contact?: string | null
+  /** Whether somebody reads new questions before everybody gets to see them. */
+  review?: boolean | undefined
 }
 
 /** What changed, for writing to IndexedDB. */
@@ -109,6 +123,16 @@ export class Store {
 
   get contact(): string | null {
     return this.meta.contact ?? null
+  }
+
+  get review(): boolean {
+    return this.meta.review ?? true
+  }
+
+  /** Whether nobody but you can see this question yet, and somebody has to approve it first. */
+  isWaiting(id: string): boolean {
+    const status = this.asked.get(id)?.status
+    return status === "review" || (status === "sending" && this.review)
   }
 
   question(id: string): Question | undefined {
@@ -269,18 +293,36 @@ export class Store {
   }
 
   /** The answer to a request. `sent` is what went out with it. */
-  applyResponse(response: SyncResponse, sent: Vote[] = []): { patch: Patch; rejected: Asked[] } {
+  applyResponse(response: SyncResponse, sent: Vote[] = []): { patch: Patch; rejected: Asked[]; accepted: Accepted[] } {
     const changed = new Set<string>()
     const votes = new Map<string, Vote>()
     const removedVotes: string[] = []
     const before = this.meta
     const changes = response.reset ? this.#replace(response) : this.#merge(response, changed)
+    const { asked, removedAsked, rejected, accepted } = this.#settle(response, changed)
+
+    // When a question of yours is joined with another one, the server takes your answer along. If
+    // you have changed your mind just now, it does not know that yet, and has to hear it from here.
+    const late = new Map<string, Vote>()
+    for (const { mine, now } of accepted) {
+      const vote = this.votes.get(mine.id)
+      if (!vote || mine.id === now.id) continue
+      this.votes.delete(mine.id)
+      removedVotes.push(mine.id)
+      changed.add(mine.id)
+      if (vote.dirty && !this.votes.has(now.id)) late.set(now.id, vote)
+    }
 
     // Your answers, as the server has them. They are from the same instant as the tallies above.
     const theirs = new Set(response.votes.map((row) => row[0]))
     const sentAt = new Map(sent.map((vote) => [vote.questionId, vote.at]))
     for (const row of response.votes) {
       votes.set(row[0], reconcile(this.votes.get(row[0]), row, sentAt.get(row[0]), response.reset))
+    }
+    for (const [id, { choice, at }] of late) {
+      const theirs = votes.get(id)
+      if (theirs && (theirs.at >= at || theirs.choice === choice)) continue
+      votes.set(id, { questionId: id, choice, at, counted: theirs?.counted ?? null, dirty: true })
     }
     for (const [id, at] of sentAt) {
       if (theirs.has(id)) continue
@@ -311,13 +353,12 @@ export class Store {
       changed.add(id)
     }
 
-    const { asked, removedAsked, rejected } = this.#settle(response, changed)
-
     this.meta = {
       epoch: response.epoch,
       cursor: response.reset ? response.cursor : Math.max(before.cursor, response.cursor),
       votesCursor: response.reset ? response.votesCursor : Math.max(before.votesCursor, response.votesCursor),
       contact: response.contact ?? null,
+      review: response.review,
     }
     if (response.key) this.key = response.key
 
@@ -332,18 +373,19 @@ export class Store {
     if (response.reset) this.#announceAll()
     else {
       const subjects = this.#subjects(patch, changed)
-      if (this.contact !== (before.contact ?? null)) subjects.push("catalogue")
+      if (this.contact !== (before.contact ?? null) || this.meta.review !== before.review) subjects.push("catalogue")
       this.#announce(changed, subjects)
     }
-    return { patch, rejected }
+    return { patch, rejected, accepted }
   }
 
   /**
    * A message from the live stream. `complete` is false if some of it could not be used,
    * or if it does not follow on from what we have, in which case it is time to sync.
    */
-  applyLive(message: LiveMessage): { patch: Patch | null; complete: boolean } {
-    if (message.epoch !== this.meta.epoch || message.from > this.meta.cursor) return { patch: null, complete: false }
+  applyLive(message: LiveMessage): { patch: Patch | null; complete: boolean; accepted: Accepted[] } {
+    if (message.epoch !== this.meta.epoch || message.from > this.meta.cursor)
+      return { patch: null, complete: false, accepted: [] }
     const changed = new Set<string>()
     // The stream has everybody's tallies but not your own answers, so while one of yours is
     // on its way there is no telling whether a tally already includes it. Leave that tally
@@ -353,12 +395,12 @@ export class Store {
     const declined = message.removedQuestions.some((id) => this.asked.has(id))
     const complete = stats.length === message.stats.length && !declined
     const changes = this.#merge({ ...message, stats }, changed)
-    const removedAsked = this.#published()
+    const { removedAsked, accepted } = this.#published()
     const from = this.meta.cursor
     if (complete) this.meta = { ...this.meta, cursor: Math.max(from, message.cursor) }
     const patch = this.#patch({ ...changes, from, removedAsked })
     this.#announce(changed, this.#subjects(patch, changed))
-    return { patch, complete }
+    return { patch, complete, accepted }
   }
 
   #replace(response: SyncResponse): Partial<Patch> {
@@ -409,38 +451,46 @@ export class Store {
   /** What became of the questions you asked. */
   #settle(response: SyncResponse, changed: Set<string>) {
     const asked: Asked[] = []
-    const removedAsked: string[] = []
+    const { removedAsked, accepted } = this.#published()
     if (response.reset) {
       // Ask again about any we were waiting to hear about. The server knows them by id.
       for (const [id, mine] of this.asked) {
         if (mine.status !== "review") continue
-        const again: Asked = { ...mine, status: "sending" }
+        const again: Asked = { ...mine, status: "sending", waited: true }
         this.asked.set(id, again)
         asked.push(again)
       }
     }
-    for (const { id, status, problem } of response.asked) {
+    for (const { id, status, problem, into } of response.asked) {
       const mine = this.asked.get(id)
       if (!mine || mine.status === "rejected") continue
-      if (status === "live") {
+      const other = into && hasWaited(mine) ? this.questions.get(into) : undefined
+      if (other) accepted.push({ mine: mine.question, now: other })
+      if (other || status === "live") {
         this.asked.delete(id)
         removedAsked.push(id)
       } else {
-        const now: Asked = { question: mine.question, status, problem }
+        const now: Asked = { question: mine.question, status, problem, ...(into && { into }) }
         this.asked.set(id, now)
         asked.push(now)
       }
       changed.add(id)
     }
-    const rejected = asked.filter(({ status }) => status === "rejected")
-    return { asked, removedAsked: [...removedAsked, ...this.#published()], rejected }
+    return { asked, removedAsked, accepted, rejected: asked.filter(({ status }) => status === "rejected") }
   }
 
   /** Questions of yours that everybody can see now need no special treatment any more. */
-  #published(): string[] {
-    const ids = [...this.asked.keys()].filter((id) => this.questions.has(id))
-    for (const id of ids) this.asked.delete(id)
-    return ids
+  #published(): { removedAsked: string[]; accepted: Accepted[] } {
+    const removedAsked: string[] = []
+    const accepted: Accepted[] = []
+    for (const [id, mine] of this.asked) {
+      const now = this.questions.get(id)
+      if (!now) continue
+      this.asked.delete(id)
+      removedAsked.push(id)
+      if (hasWaited(mine)) accepted.push({ mine: mine.question, now })
+    }
+    return { removedAsked, accepted }
   }
 
   #subjects(patch: Patch, changed: Set<string>): Subject[] {
@@ -480,6 +530,8 @@ export class Store {
     }
   }
 }
+
+const hasWaited = (mine: Asked): boolean => mine.status === "review" || mine.waited === true
 
 /**
  * Combine your answer with the server's copy of it. `sentAt` says which answer was just

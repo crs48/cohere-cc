@@ -1,5 +1,6 @@
-import { MAX_BODY } from "../../shared/ask.ts"
+import { ASKED, MAX_BODY } from "../../shared/ask.ts"
 import type { AskProblem } from "../../shared/protocol.ts"
+import type { Accepted } from "../sync/store.ts"
 
 export function explain(problem: AskProblem | undefined): string {
   switch (problem) {
@@ -20,6 +21,21 @@ export function explain(problem: AskProblem | undefined): string {
     default:
       return "This question has been taken down."
   }
+}
+
+/** For somebody whose questions had to wait, and are there for everybody now. `answered` is about the first of them. */
+export function welcome(accepted: Accepted[], answered: boolean): string {
+  const joined = accepted.filter(({ mine, now }) => mine.id !== now.id).length
+  if (accepted.length > 1) {
+    const live = `${accepted.length} of your questions are live now`
+    return joined > 0 ? `${live}, ${joined} of them joined with one that was already here.` : `${live}.`
+  }
+  if (joined) {
+    const text = "We had a question like yours already, so we joined the two."
+    return answered ? `${text} Your answer counts there.` : text
+  }
+  const isReworded = accepted.some(({ mine, now }) => mine.body !== now.body)
+  return isReworded ? "Your question is live now. We changed the words a little." : "Your question is live now."
 }
 
 /** Where the "ask" page starts out with something already filled in. */
@@ -59,5 +75,5 @@ export function savedDraft(place: string): Draft | null {
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 export function newQuestionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(20))
-  return `u_${Array.from(bytes, (byte) => LETTERS[byte % LETTERS.length]).join("")}`
+  return `${ASKED}${Array.from(bytes, (byte) => LETTERS[byte % LETTERS.length]).join("")}`
 }

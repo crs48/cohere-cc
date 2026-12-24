@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react"
-import { askPath, explain } from "@/lib/asking"
+import { askPath, explain, welcome } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
 import { updateNow } from "@/lib/updates"
@@ -21,11 +21,23 @@ export const engine = new Engine({
     const open = rejected.find(({ question }) => location.pathname === `/q/${question.id}`)
     if (!open) return
     reword(open, { replace: true })
-    notify(explain(open.problem))
+    const { problem, into } = open
+    notify(explain(problem), into && store.question(into) ? link("See it", `/q/${into}`) : undefined)
+  },
+  onAccepted: (accepted) => {
+    // Whoever is looking at one that has been joined with another goes along to that one.
+    const moved = accepted.find(({ mine, now }) => mine.id !== now.id && location.pathname === `/q/${mine.id}`)
+    if (moved) navigate(`/q/${moved.now.id}`, { replace: true })
+    const { now } = accepted[0]!
+    const text = welcome(accepted, store.votes.has(now.id))
+    if (accepted.length > 1) notify(text, link("See them", "/?sort=new&show=all&from=visitors"))
+    else notify(text, location.pathname === `/q/${now.id}` ? undefined : link("See it", `/q/${now.id}`))
   },
   onOutdated: () => void updateNow(),
   onForgotten: () => location.reload(),
 })
+
+const link = (label: string, to: string) => ({ label, run: () => void navigate(to) })
 
 /** Go back to the form with the words of a question that was rejected. */
 export function reword({ question }: Asked, options?: { replace: boolean }): void {

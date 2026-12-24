@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { Hono } from "hono"
 import { Engine, type TabMessage } from "../src/sync/engine.ts"
 import { Local } from "../src/sync/local.ts"
-import { Store } from "../src/sync/store.ts"
+import { type Accepted, Store } from "../src/sync/store.ts"
 
 export type Network = (path: string, init: RequestInit, go: () => Promise<Response>) => Promise<Response>
 export const online: Network = (_path, _init, go) => go()
@@ -13,6 +13,8 @@ export interface Tab {
   store: Store
   engine: Engine
   rejected: string[]
+  /** What this tab has told its reader about questions that had to wait. */
+  accepted: Accepted[]
   /** Everything has been deleted, and in a real browser the page would now load again. */
   forgotten: boolean
   /** Whatever it was doing stops there and then, as when a phone kills the page. */
@@ -31,6 +33,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
   const newTab = (): Tab => {
     const store = new Store()
     const rejected: string[] = []
+    const accepted: Accepted[] = []
     const channel = new BroadcastChannel(name)
     const engine = new Engine({
       store,
@@ -40,6 +43,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       retryMs: 5,
       storageMs,
       onRejected: (list) => rejected.push(...list.map((r) => r.problem ?? "gone")),
+      onAccepted: (list) => accepted.push(...list),
       onOutdated: () => state.onOutdated(),
       onForgotten: () => {
         tab.forgotten = true
@@ -56,6 +60,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       store,
       engine,
       rejected,
+      accepted,
       forgotten: false,
       close() {
         engine.stop()
