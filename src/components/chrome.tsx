@@ -35,17 +35,23 @@ import type { Topic } from "../../shared/protocol.ts"
 export function Header({
   title,
   back: hasBack = false,
+  stays = false,
   children,
 }: {
   title?: ReactNode
   /** For a page you open from another one. */
   back?: boolean
+  /** On a wide screen it is always there. On a phone it goes with the page, unless it says what the page is about. */
+  stays?: boolean
   children?: ReactNode
 }) {
   return (
     <header
       data-moves
-      className="flex h-14 items-center gap-1 bg-background px-5 lg:sticky lg:top-2 lg:z-20 lg:h-12 lg:border-b lg:pr-3"
+      className={cn(
+        "relative z-20 flex h-14 items-center gap-1 bg-background px-5 lg:sticky lg:top-2 lg:h-12 lg:border-b lg:pr-3",
+        stays && "sticky top-0",
+      )}
     >
       {hasBack && canGoBack() && (
         <Button

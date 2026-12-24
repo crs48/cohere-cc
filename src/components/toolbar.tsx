@@ -2,6 +2,7 @@ import { ArrowUp, ChevronDown } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Tabs } from "@/components/tabs"
 import { SHOWS, type Show, SORTS, type Sort } from "@/lib/arrange"
+import { isWide } from "@/lib/cursor"
 import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
 import { navigate } from "@/lib/router"
@@ -16,6 +17,7 @@ export function Toolbar({
   address,
   fresh,
   onFresh,
+  searching,
 }: {
   sort: Sort
   show: Show
@@ -23,9 +25,10 @@ export function Toolbar({
   address: (change: Record<string, string>) => string
   fresh: number
   onFresh: () => void
+  searching: boolean
 }) {
   return (
-    <Bar>
+    <Bar searching={searching}>
       <Tabs
         label="Sort"
         current={sort}
@@ -44,21 +47,32 @@ export function Toolbar({
   )
 }
 
-/** Stays at the top while the list goes by below it, and is only set apart from it once there is something below it. */
-function Bar({ children }: { children: ReactNode }) {
+/**
+ * Stays at the top while the list goes by below it, and is only set apart from it once there is something below it.
+ * In a search on a phone it is the field that stays, and the toolbar goes under it: there is no room for both.
+ */
+function Bar({ searching, children }: { searching: boolean; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
     // The list begins at a mark one pixel high. As soon as less than all of it is in view, there is something below.
-    const top = Number.parseFloat(getComputedStyle(bar.current!).top)
+    const own = Number.parseFloat(getComputedStyle(bar.current!).top)
+    const top = searching && !isWide() ? own + bar.current!.offsetHeight : own
     const see = ([entry]: IntersectionObserverEntry[]) =>
       setStuck(entry!.intersectionRatio < 1 && entry!.boundingClientRect.top < top)
     const observer = new IntersectionObserver(see, { rootMargin: `${-top}px 0px 0px`, threshold: 1 })
     observer.observe(document.querySelector("[data-list]")!)
     return () => observer.disconnect()
-  }, [])
+  }, [searching])
   return (
-    <div ref={bar} data-toolbar data-stays="toolbar" data-stuck={stuck || undefined} className="toolbar">
+    <div
+      ref={bar}
+      data-toolbar
+      data-stays="toolbar"
+      data-searching={searching || undefined}
+      data-stuck={stuck || undefined}
+      className="toolbar"
+    >
       {children}
     </div>
   )

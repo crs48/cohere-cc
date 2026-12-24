@@ -2,7 +2,7 @@ import { type RefObject, useDeferredValue, useEffect, useLayoutEffect, useRef, u
 import { flushSync } from "react-dom"
 import { focusOn, placeOf } from "./answering"
 import { cursor, lastInput } from "./cursor"
-import { moveList, stop as stopGlide, toolbarTop } from "./glide"
+import { headerTop, moveList, stop as stopGlide, toolbarTop } from "./glide"
 import { search as searchKeys } from "./keys"
 
 interface SearchState {
@@ -36,20 +36,21 @@ export function useSearch(entry: string, asked: string): Search {
   const term = (late.entry === entry && search.text ? late : search).text.trim()
 
   // What a search finds begins at the top. Afterwards everything is as it was before.
-  const before = useRef({ entry, term, scroll: 0, top: 0 })
+  const before = useRef({ entry, term, scroll: 0, top: 0, head: 0 })
   useLayoutEffect(() => {
-    const { entry: lastEntry, term: was, scroll, top } = before.current
+    const { entry: lastEntry, term: was, scroll, top, head } = before.current
     before.current.entry = entry
     if (term === was) return
     before.current.term = term
     stopGlide()
     scrollTo(0, term ? 0 : scroll)
     // Between two letters the list just changes. But when a search begins or ends, what is above it goes or comes back.
-    if (lastEntry === entry && !(term && was)) moveList(top)
+    if (lastEntry === entry && !(term && was)) moveList(top, head)
   }, [term, entry])
   const change = (part: Partial<SearchState>) => {
     if (!term) before.current.scroll = scrollY
     before.current.top = toolbarTop()
+    before.current.head = headerTop()
     setLast((search) => ({ ...search, ...part }))
   }
 

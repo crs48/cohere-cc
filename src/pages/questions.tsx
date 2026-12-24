@@ -56,7 +56,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
   if (isMissing) return <Nowhere title="This topic isn’t here" />
   return (
     <>
-      <Header title={<Where topicId={topic?.id ?? null} address={address} />}>
+      <Header title={<Where topicId={topic?.id ?? null} address={address} />} stays={term !== ""}>
         <SearchField search={search} />
       </Header>
       <div data-moves data-rise>
@@ -80,7 +80,14 @@ export function Questions({ topicId }: { topicId: string | null }) {
         </Fold>
         <div data-list className="-mb-px h-px" />
       </div>
-      <Toolbar sort={sort} show={show} address={address} fresh={fresh.length} onFresh={() => refresh(address({}))} />
+      <Toolbar
+        sort={sort}
+        show={show}
+        address={address}
+        fresh={fresh.length}
+        onFresh={() => refresh(address({}))}
+        searching={term !== ""}
+      />
 
       <h2 className="sr-only">Questions</h2>
       <p role="status" className="sr-only">

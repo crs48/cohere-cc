@@ -119,6 +119,27 @@ test.describe("with a finger", () => {
     await expect.poll(() => place(page)).toBe(0)
   })
 
+  test("in a search, what you search for stays in sight, and so does the way out", async ({ page }) => {
+    await page.goto("/")
+    const first = await rows(page).first().getAttribute("data-question")
+    await page.getByRole("button", { name: "Search", exact: true }).tap()
+    const field = page.getByRole("searchbox", { name: "Search questions and topics" })
+    await field.fill("country")
+    await expect(page.getByRole("status").filter({ hasText: "found" })).toHaveCount(1)
+    await page.evaluate(() => scrollBy(0, 1500))
+    await still(page)
+    await expect(field).toBeInViewport({ ratio: 1 })
+    // The words about the order of the list are under it, and do not look out.
+    const [bar, header] = [page.locator("[data-toolbar]"), page.locator("main header")]
+    const lower = (what: typeof bar) => what.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
+    await expect.poll(async () => (await lower(bar)) - (await lower(header))).toBe(0)
+    await page.getByRole("button", { name: "Close search" }).tap()
+    await expect(field).toHaveCount(0)
+    await expect(page).toHaveURL("/")
+    await expect.poll(() => place(page)).toBe(0)
+    await expect(rows(page).first()).toHaveAttribute("data-question", first!)
+  })
+
   test("turning the phone keeps the question you are on in front of you", async ({ page }) => {
     await page.goto("/")
     await rows(page).first().waitFor()

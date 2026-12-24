@@ -266,8 +266,25 @@
     opacity: 0;
     transition: opacity 150ms;
   }
-  .toolbar[data-stuck]::after {
+  .toolbar[data-stuck]::after,
+  header:has(~ .toolbar[data-searching][data-stuck])::after {
     opacity: 1;
+  }
+  @media (max-width: 63.9375rem) {
+    /* In a search it goes under the field, just as far as nothing is left of it. */
+    .toolbar[data-searching] {
+      top: 0.5rem;
+    }
+    header:has(~ .toolbar[data-searching])::after {
+      content: "";
+      position: absolute;
+      z-index: 20;
+      inset: auto 0 0;
+      height: 1px;
+      background: var(--border);
+      opacity: 0;
+      transition: opacity 150ms;
+    }
   }
   @media (min-width: 24.375rem) {
     .toolbar {

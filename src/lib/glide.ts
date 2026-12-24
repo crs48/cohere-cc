@@ -197,13 +197,19 @@ export function moveToolbar(by: number, feel: Feel, options: { delay?: number; s
 /** Where the toolbar can be seen on the screen. The list comes out from below it. */
 export const toolbarTop = (): number => document.querySelector("[data-toolbar]")?.getBoundingClientRect().top ?? 0
 
+const header = () => document.querySelector<HTMLElement>("main header")
+/** Where the bar across the top is on the screen. On a phone it may have gone up with the page. */
+export const headerTop = (): number => header()?.getBoundingClientRect().top ?? 0
+
 /**
  * What is above the list has gone, or is back again. The list may have other questions in it now,
- * but it goes along as one, from where it was on the screen. `top` is where the toolbar was.
+ * but it goes along as one, from where it was on the screen. `top` is where the toolbar was, and `head` the header.
  */
-export function moveList(top: number): void {
+export function moveList(top: number, head: number): void {
   const bar = document.querySelector("[data-toolbar]")
   if (!bar) return
+  const down = head - headerTop()
+  if (Math.abs(down) > 0.4) run(header()!, { transform: (left) => `translateY(${left}px)` }, "glide", { from: down })
   const by = top - toolbarTop()
   const isBelow = (element: HTMLElement) => {
     if (!(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
