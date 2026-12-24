@@ -42,7 +42,8 @@ export function QuestionList({
           <QuestionRow key={id} id={id} within={within} />
         ))}
       </ol>
-      {shown < ids.length && <div ref={setEnd} className="h-40" />}
+      {/* If the browser held on to this one, it would run after it as the list grows above it, all the way to the end. */}
+      {shown < ids.length && <div ref={setEnd} className="h-40 [overflow-anchor:none]" />}
     </>
   )
 }
