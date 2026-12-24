@@ -3,11 +3,12 @@ import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { z } from "zod"
 import { checkBody, tidyBody } from "../shared/ask.ts"
-import type { Question } from "../shared/protocol.ts"
+import type { Person, Question } from "../shared/protocol.ts"
 import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 import type { Sql, Transaction } from "./db.ts"
 import { type AskedRecord, mergedInto } from "./push.ts"
 import { rateLimit } from "./ratelimit.ts"
+import { askedBy } from "./sync.ts"
 
 /** Plenty for one sitting. The rest moves up as these are dealt with. */
 const AT_ONCE = 200
@@ -69,11 +70,14 @@ function decode(header = ""): string {
 }
 
 async function readQueue(sql: Sql): Promise<Queue> {
-  const rows = await sql<(Question & { total: number })[]>`
+  const rows = await sql<(Omit<Question, "by"> & { by: Person | null; total: number })[]>`
     select id, topic_id as "topicId", body, floor(extract(epoch from created_at) * 1000)::float8 as "createdAt",
-           count(*) over ()::int as total
-    from questions where status = 'review' order by created_at, id limit ${AT_ONCE}`
-  return { waiting: rows.map(({ total: _, ...question }) => question), total: rows[0]?.total ?? 0 }
+           ${askedBy(sql)} as by, count(*) over ()::int as total
+    from questions q where status = 'review' order by created_at, id limit ${AT_ONCE}`
+  return {
+    waiting: rows.map(({ total: _, by, ...question }) => ({ ...question, ...(by && { by }) })),
+    total: rows[0]?.total ?? 0,
+  }
 }
 
 /**

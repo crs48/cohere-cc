@@ -68,6 +68,15 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
     return work
   }
 
+  /** Does so if somebody's list has never been complete, or not for ten minutes. True if a new one is on its way. */
+  async function refreshIfOld(person: Somebody): Promise<boolean> {
+    const [old] = await sql`
+      select from users where id = ${person.id}::bigint
+        and (follows_at is null or follows_at < now() - interval '10 minutes')`
+    if (old) void refresh(person)
+    return underWay.has(person.id)
+  }
+
   /** Looks at the next people whom nobody has looked at for an hour. False if there are none. */
   async function lookAfterSome(): Promise<boolean> {
     const people = await sql<(Somebody & { follows: number | null; old: boolean })[]>`
@@ -131,6 +140,7 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
   let rounds: Promise<void> | undefined
   return {
     refresh,
+    refreshIfOld,
     round,
     /** People come at all times, and each has an hour of their own, so there is something to do every minute. */
     start(): void {

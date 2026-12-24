@@ -1,4 +1,4 @@
-import type { Changes, Choice, LiveMessage, SyncResponse, Topic } from "../shared/protocol.ts"
+import type { Changes, Choice, LiveMessage, Person, SyncResponse, Topic } from "../shared/protocol.ts"
 import type { Sql, Transaction } from "./db.ts"
 import { type AskedRecord, mergedInto, whatBecameOf } from "./push.ts"
 
@@ -11,6 +11,7 @@ interface QuestionRecord {
   body: string
   createdAt: number
   live: boolean
+  by: Person | null
 }
 interface StatsRecord {
   id: string
@@ -98,11 +99,19 @@ export async function pullShared(sql: Sql, since: number): Promise<LiveMessage> 
 }
 
 /** Every transaction older than the horizon has finished, and this snapshot can see its work. */
-async function position(tx: Transaction): Promise<{ epoch: string; horizon: number }> {
+export async function position(tx: Transaction): Promise<{ epoch: string; horizon: number }> {
   const [row] = await tx<{ epoch: string; horizon: string }[]>`
     select epoch, pg_snapshot_xmin(pg_current_snapshot())::text as horizon from sync_meta`
   return { epoch: row!.epoch, horizon: Number(row!.horizon) }
 }
+
+/**
+ * Who asked a question `q`, as everybody may know it, or null. Not if they have asked Bluesky to show them
+ * only to people who are signed in, because these rows go to everybody, and not if they are gone.
+ */
+export const askedBy = (sql: Sql | Transaction) => sql`(
+  select json_build_object('did', did, 'handle', coalesce(handle, did), 'name', name, 'avatar', avatar)
+  from users where id = q.author_id and did is not null and gone_at is null and not private)`
 
 async function readChanges(
   tx: Transaction,
@@ -120,8 +129,8 @@ async function readChanges(
       from topics where changed_xid >= ${from}::xid8 order by position, id`,
     tx<QuestionRecord[]>`
       select id, topic_id as "topicId", body, status = 'live' as live,
-             floor(extract(epoch from created_at) * 1000)::float8 as "createdAt"
-      from questions where changed_xid >= ${from}::xid8 order by id`,
+             floor(extract(epoch from created_at) * 1000)::float8 as "createdAt", ${askedBy(tx)} as by
+      from questions q where changed_xid >= ${from}::xid8 order by id`,
     // A question that has just become visible needs its tallies too, however old they are.
     // One that is waiting for approval is only there for whoever asked it.
     tx<StatsRecord[]>`
@@ -137,7 +146,9 @@ async function readChanges(
     from: since,
     cursor: horizon,
     topics: topics.filter((t) => !t.hidden).map(({ hidden: _, ...topic }) => topic),
-    questions: questions.filter((q) => q.live).map(({ live: _, ...question }) => question),
+    questions: questions
+      .filter((q) => q.live)
+      .map(({ live: _, by, ...question }) => ({ ...question, ...(by && { by }) })),
     stats: stats.map((s) => [
       s.id,
       s.agree,

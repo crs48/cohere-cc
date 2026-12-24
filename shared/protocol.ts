@@ -10,7 +10,8 @@
  *   GET    /api/before   how much this browser answered when nobody had to sign in
  *   DELETE /api/before   forget that
  *
- * What the owners say to it about new questions is in review.ts.
+ * What it says about the people around you is in people.ts, and what the owners say to it about new
+ * questions is in review.ts.
  */
 
 /** Raise this when an old browser tab could misread a new response. It will reload itself. */

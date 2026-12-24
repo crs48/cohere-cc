@@ -7,13 +7,16 @@ import { bodyLimit } from "hono/body-limit"
 import { compress } from "hono/compress"
 import { HTTPException } from "hono/http-exception"
 import { secureHeaders } from "hono/secure-headers"
-import { PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
+import type { CircleResponse, PeopleResponse, Profile } from "../shared/people.ts"
+import { type Me, PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
 import { countBefore, forgetBefore } from "./before.ts"
 import type { Bluesky } from "./bluesky.ts"
+import { readCircle, readPeople } from "./circle.ts"
 import type { Sql } from "./db.ts"
 import { forget } from "./forget.ts"
 import type { Live } from "./live.ts"
 import { createPages, type Reader } from "./pages.ts"
+import { createBlocks, readProfile } from "./profiles.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
 import { network, rateLimit } from "./ratelimit.ts"
 import type { Refresher } from "./refresh.ts"
@@ -65,6 +68,8 @@ export function createApp(options: AppOptions) {
   const newPeople = rateLimit({ burst: 500, perSecond: 500 / 3600 })
   const signIns = rateLimit({ burst: 30, perSecond: 30 / 600 })
   const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
+  // For each person, not for each address. Enough to look at everybody you know, but not at everybody there is.
+  const profiles = rateLimit({ burst: 100, perSecond: 12 / 3600 })
 
   const caller = (c: Context): string => {
     const forwarded = behindProxy ? c.req.header("x-real-ip") : undefined
@@ -74,13 +79,14 @@ export function createApp(options: AppOptions) {
   const isSecure = (c: Context): boolean =>
     (behindProxy ? c.req.header("x-forwarded-proto") : undefined)?.startsWith("https") ??
     new URL(c.req.url).protocol === "https:"
-  const slowDown = (c: Context) => {
-    c.header("Retry-After", "10")
+  const slowDown = (c: Context, seconds = 10) => {
+    c.header("Retry-After", String(seconds))
     return c.json({ error: "slow down" }, 429)
   }
   const sessions = createSessions(sql, isSecure)
   const allowNew = (c: Context) => newPeople.take(caller(c))
   const signIn = createSignIn({ sql, bluesky, refresher, sessions, origin, isSecure, allowNew })
+  const isBlocked = createBlocks(bluesky)
 
   app.use(
     secureHeaders({
@@ -174,16 +180,59 @@ export function createApp(options: AppOptions) {
     return c.json({ ok: true })
   })
 
-  api.delete("/me", async (c) => {
+  /** What only somebody who is signed in can ask for. */
+  const forMe = (reply: (c: Context, me: Me) => Promise<Response>) => async (c: Context) => {
     const me = await sessions.check(c)
     if (me instanceof Response) return me
-    if (!me) return signedOut(c)
-    // This leaves a line in the database, the same as somebody new.
-    if (!allowNew(c)) return slowDown(c)
-    await forget(sql, [me.id])
-    await sessions.end(c)
-    return c.json({ ok: true })
-  })
+    return me ? reply(c, me) : signedOut(c)
+  }
+
+  api.delete(
+    "/me",
+    forMe(async (c, me) => {
+      // This leaves a line in the database, the same as somebody new.
+      if (!allowNew(c)) return slowDown(c)
+      await forget(sql, [me.id])
+      await sessions.end(c)
+      return c.json({ ok: true })
+    }),
+  )
+
+  api.get(
+    "/circle",
+    forMe(async (c, me) => {
+      const since = toCursor(c.req.query("since"))
+      // Somebody opens the app. If a new list is on its way, they have to ask for everything once more.
+      const refreshing = since === 0 && (await refresher.refreshIfOld(me))
+      const circle = await readCircle(sql, me, { epoch: c.req.query("epoch") ?? null, since })
+      if (circle.reset) work.charge(caller(c), EVERYTHING - 1)
+      const cursor = refreshing || !circle.ready ? 0 : circle.cursor
+      return c.json({ ...circle, cursor } satisfies CircleResponse)
+    }),
+  )
+  api.get(
+    "/people",
+    forMe(async (c, me) => {
+      work.charge(caller(c), EVERYTHING - 1)
+      return c.json((await readPeople(sql, me)) satisfies PeopleResponse)
+    }),
+  )
+  api.get(
+    "/people/:did",
+    forMe(async (c, me) => {
+      const did = c.req.param("did") ?? ""
+      const mine = did === me.did
+      if (!mine && !profiles.take(me.did)) return slowDown(c, 300)
+      const profile = await readProfile(sql, me, did)
+      // Whoever is blocked hears the same as if the other one were not here.
+      const blocked = profile && !mine && (await isBlocked(me.did, did).catch(() => "unknown"))
+      if (blocked === "unknown") {
+        profiles.charge(me.did, -1)
+        return c.json({ error: "unavailable" }, 503)
+      }
+      return profile && !blocked ? c.json(profile satisfies Profile) : c.json({ error: "not found" }, 404)
+    }),
+  )
 
   // What this browser said when nobody had to sign in.
   api.get("/before", async (c) => c.json({ answers: await countBefore(c, sql) }))

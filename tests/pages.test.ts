@@ -87,14 +87,16 @@ test("somebody we know gets their own answers, and nobody else does", async () =
 test("what people write cannot break out of the page", async () => {
   const nasty = `</script><script>alert("$& $1 'hi'")</script><!--snapshot-->`
   const question = newQuestion(nasty)
-  await person(server.app).push([], [question])
+  const author = person(server.app)
+  await author.push([], [question])
+  await server.sql`update users set name = ${nasty} where did = ${author.account!.did}`
   const fresh = server.another({ site: directory })
   const html = await (await fresh.request(`/q/${question.id}`)).text()
   assert.equal(html.match(/<script/g)?.length, 1)
   assert.equal(html.match(/<\/script/g)?.length, 1)
   assert.ok(!html.includes("<script>alert"))
   assert.match(html, /<meta property="og:title" content="&#60;\/script&#62;/)
-  assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty))
+  assert.ok(snapshotIn(html)!.questions.some((q) => q.body === nasty && q.by?.name === nasty))
 })
 
 test("link previews name the question or the topic", async () => {

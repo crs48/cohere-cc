@@ -8,6 +8,7 @@ import type { Choice, SyncResponse } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
+  handleOf,
   newQuestion,
   owner as openReview,
   person,
@@ -115,8 +116,13 @@ describe("the key", () => {
     const write = (...args: unknown[]) => written.push(...args.map((arg) => (arg instanceof Error ? arg.stack : arg)))
     Object.assign(console, { log: write, warn: write, error: write })
     try {
-      const broken = { begin: () => Promise.reject(new Error("The database is away")) }
-      const app = server.another({ sql: Object.assign(() => broken.begin(), broken) as unknown as TestServer["sql"] })
+      const begin = () => {
+        const failure = Promise.reject(new Error("The database is away"))
+        // Some of these are only parts of a query, and nobody waits for those.
+        failure.catch(() => {})
+        return failure
+      }
+      const app = server.another({ sql: Object.assign(() => begin(), { begin }) as unknown as TestServer["sql"] })
       const failed = [await owner(app).request(), await owner(app).request("some-question", { action: "decline" })]
       for (const response of failed) assert.equal(response.status, 503)
       await owner(server.app, "wrong").request()
@@ -134,7 +140,7 @@ describe("the key", () => {
 })
 
 describe("what waits", () => {
-  test("comes with its words and its topic, the oldest first, and with nothing about its author", async () => {
+  test("comes with its words, its topic and the name that everybody is going to see, the oldest first", async () => {
     const first = await ask("Which of these was here first?")
     await server.sql`update questions set created_at = now() - interval '1 hour' where id = ${first.id}`
     const second = await ask("And which of these came later on?", -1)
@@ -144,14 +150,12 @@ describe("what waits", () => {
     assert.ok(!waiting.some(({ id }) => id === "not-waiting"))
     const [a, b] = [first, second].map(({ id }) => waiting.findIndex((each) => each.id === id)) as [number, number]
     assert.ok(a >= 0 && a < b)
-    assert.deepEqual(Object.keys(waiting[a]!).sort(), ["body", "createdAt", "id", "topicId"])
+    // Not what they have answered, nor anything else about them.
+    for (const each of waiting) assert.deepEqual(Object.keys(each).sort(), ["body", "by", "createdAt", "id", "topicId"])
     assert.deepEqual([waiting[a]!.body, waiting[a]!.topicId], ["Which of these was here first?", "topic-a"])
+    const { did } = first.author.account!
+    assert.deepEqual(waiting[a]!.by, { did, handle: handleOf(did), name: null, avatar: null })
     assert.ok(Math.abs(waiting[a]!.createdAt - (Date.now() - 3_600_000)) < 10_000)
-
-    const [author] = await server.sql`select author_id from questions where id = ${first.id}`
-    assert.ok(author!.author_id, "the database knows")
-    const text = JSON.stringify(await (await owner().request()).json())
-    assert.ok(!text.includes(first.author.account!.did) && !/author|user|vote|agree/i.test(text))
   })
 
   test("nothing that makes no sense changes anything", async () => {
