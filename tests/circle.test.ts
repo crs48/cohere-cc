@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { after, afterEach, before, beforeEach, describe, test } from "node:test"
+import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test"
 import { createBluesky } from "../server/bluesky.ts"
 import { pullShared } from "../server/sync.ts"
 import type { Choice } from "../shared/protocol.ts"
@@ -320,10 +320,15 @@ describe("the people around you", () => {
     const people = new People(ann.engine)
     assert.deepEqual(people.around.get(), { state: "loading", people: [] })
 
+    // The server does not know yet whom she follows, and it takes a while to find out.
+    fake.trouble = () => 503
+    const log = mock.method(console, "error", () => {})
     await setReady(null)
     await people.refresh()
     const [state, names] = [() => people.around.get().state, () => people.around.get().people.map(({ did }) => did)]
     assert.deepEqual([state(), names()], ["loading", [friend.did]], "there may be more")
+    await until(() => log.mock.callCount() > 0, "it has given up for now")
+    log.mock.restore()
     await setReady(new Date())
     await people.refresh()
     assert.deepEqual([state(), names()], ["ready", [friend.did]])

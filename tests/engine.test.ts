@@ -465,6 +465,7 @@ describe("hearing from others", () => {
     const { cursor } = store.meta
     state.requests = 0
     await person(server.app, signIn(server.sql, account)).push({ [one]: -1, [two]: 1 })
+    await untilSettled(async () => (await live(cursor)).cursor > cursor, "the stream has gone on")
     engine.receive(await live(cursor))
     assert.equal(state.requests, 0, "not for every answer that anybody gives")
     await until(() => store.isAnswered(two), "it has asked")
