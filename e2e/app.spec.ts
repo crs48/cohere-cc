@@ -1,6 +1,7 @@
 import { expect, type Locator, type Route } from "@playwright/test"
 import {
   button,
+  countOf,
   growOld,
   idsOf,
   installed,
@@ -135,7 +136,7 @@ test("your answers are still there after a reload, and the list moves on without
   await expect(rows(page)).toHaveCount(1)
   await expect(row(page, text)).toContainText("100% Agree")
   await page.getByLabel("Show").selectOption("All")
-  await expect(rows(page)).toHaveCount(14)
+  await expect(rows(page)).toHaveCount(countOf("climate-action"))
 })
 
 test("other people's answers arrive while you watch", async ({ page }) => {
@@ -161,14 +162,14 @@ test("without a connection you can open it, answer, and have it sent later", asy
   await installed(page)
   await context.setOffline(true)
   await page.goto("/t/food-farming")
-  await expect(rows(page)).toHaveCount(14)
+  await expect(rows(page)).toHaveCount(countOf("food-farming"))
   const first = rows(page).first()
   const id = (await first.getByRole("link").last().getAttribute("href"))!.split("/").pop()!
   await button(first, "Disagree").click()
   await expect(first).toContainText("100% Disagree")
   await expect(page.getByText("Offline.")).toBeVisible()
   await page.reload()
-  await expect(rows(page)).toHaveCount(13)
+  await expect(rows(page)).toHaveCount(countOf("food-farming") - 1)
 
   await context.setOffline(false)
   await expect.poll(() => tally(id), { timeout: 15_000 }).toEqual([0, 0, 1])
@@ -204,14 +205,17 @@ test("sorting", async ({ page }) => {
 
 test("at the end of a topic there is a next one", async ({ page }) => {
   await page.goto("/t/space")
-  for (let i = 0; i < 8; i++) {
+  const count = countOf("space")
+  for (let i = 0; i < count; i++) {
     await button(rows(page).nth(i), "Pass").click()
     await expect(page.locator("html[data-gliding]")).toHaveCount(0)
   }
-  await expect(page.getByText("8 of 8 answered")).toBeAttached()
+  await expect(page.getByText(`${count} of ${count} answered`)).toBeAttached()
   await expect(page.getByText("That’s all of Space")).toBeInViewport()
-  await page.getByRole("link", { name: /^Next: / }).click()
-  await expect(rows(page)).toHaveCount(8)
+  const next = page.getByRole("link", { name: /^Next: / })
+  const id = (await next.getAttribute("href"))!.split("/").pop()!
+  await next.click()
+  await expect(rows(page)).toHaveCount(countOf(id))
   await expect(page.locator(".answers[data-answered]")).toHaveCount(0)
 })
 
@@ -223,7 +227,7 @@ test("topics lead to subtopics, breadcrumbs lead back", async ({ page }) => {
   await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "AI governance" }).click()
   await expect(page).toHaveURL("/t/ai-governance")
   await expect(page).toHaveTitle("AI governance · Cohere")
-  await expect(rows(page)).toHaveCount(9)
+  await expect(rows(page)).toHaveCount(countOf("ai-governance"))
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "All topics" }).click()
   await expect(page).toHaveURL("/")
 })

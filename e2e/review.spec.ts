@@ -29,7 +29,7 @@ test("a question waits until an owner has read it, and may get better words", as
   const { name } = testInfo.project
   const text = `a phone (${name}) has to last for ten years!!`
   const better = `A ${name} phone should last ten years.`
-  const id = await ask(page, text, "fragile-systems")
+  const id = await ask(page, text, "home-habits")
   await expect(page.getByText("Only you can see this question for now.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Share this question" })).toHaveCount(0)
   const mine = page.getByRole("article")
@@ -48,7 +48,7 @@ test("a question waits until an owner has read it, and may get better words", as
   await card(owner, text).getByRole("button", { name: "Publish" }).click()
   await expect(card(owner, text).getByRole("alert")).toHaveText("A question can have at most 140 characters.")
   await field.fill(better)
-  await card(owner, text).getByLabel("Topic").selectOption({ label: "Attention" })
+  await card(owner, text).getByLabel("Topic").selectOption({ label: "Hot takes" })
   // Two taps are no more than one.
   await card(owner, text).getByRole("button", { name: "Publish" }).dblclick()
   await expect(message(owner, "It’s live.")).toBeVisible()
@@ -59,7 +59,7 @@ test("a question waits until an owner has read it, and may get better words", as
   await expect(page.getByRole("button", { name: "Share this question" })).toBeVisible()
   await expect(button(mine, "Agree")).toHaveAttribute("aria-pressed", "true")
   await expect(title(other)).toHaveText(better)
-  await expect(other.getByRole("article")).toContainText("Attention")
+  await expect(other.getByRole("article")).toContainText("Hot takes")
   await expect(other.getByRole("article")).toContainText("1 answer")
 
   await message(owner, "It’s live.").getByRole("button", { name: "See it" }).click()
@@ -114,7 +114,7 @@ test("the owners' page is only for those who have the key", async ({ page }, tes
   await expect(link).toHaveCount(0)
 
   const text = `Banks near ${testInfo.project.name} should open on Sundays`
-  const id = await somebody().suggest(text, "tax-havens")
+  const id = await somebody().suggest(text, "business")
   await page.goto("/review")
   await page.getByLabel("Key").fill("something else that is long enough")
   await page.keyboard.press("Enter")
@@ -206,7 +206,7 @@ for (const [what, width, size] of [
 
 test("what visitors have asked is a list of its own", async ({ page }, testInfo) => {
   const text = `Every ${testInfo.project.name} should come with instructions that people can read`
-  const id = await somebody().ask(text, "engineered-viruses")
+  const id = await somebody().ask(text, "travel")
   await page.goto("/topics")
   await page.getByRole("link", { name: /^Asked by visitors/ }).click()
   await expect(page).toHaveURL("/?from=visitors")
@@ -223,7 +223,7 @@ test("what visitors have asked is a list of its own", async ({ page }, testInfo)
 test("the keyboard is enough to go through them", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones have none")
   const texts = ["one", "two", "three"].map((each) => `Nobody needs more than ${each} of these`)
-  for (const text of texts) await somebody().suggest(text, "disconnection")
+  for (const text of texts) await somebody().suggest(text, "manners")
   await open(page)
   const [first, second, third] = texts.map((text) => card(page, text)) as [Locator, Locator, Locator]
   await expect(third).toBeVisible()

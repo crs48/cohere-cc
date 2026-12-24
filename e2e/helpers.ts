@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { once } from "node:events"
+import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
@@ -73,6 +74,13 @@ export const test = base.extend<{ expected: RegExp; noErrors: undefined }, { sit
     { auto: true },
   ],
 })
+
+const areas = JSON.parse(readFileSync(new URL("../seed/questions.json", import.meta.url), "utf8")) as {
+  topics: { id: string; questions: unknown[] }[]
+}[]
+/** How many starter questions a topic has. Anybody may add some, and no test should mind. */
+export const countOf = (topicId: string): number =>
+  areas.flatMap(({ topics }) => topics).find(({ id }) => id === topicId)!.questions.length
 
 export const rows = (page: Page): Locator => page.locator(".question-row")
 export const row = (page: Page, text: string | RegExp): Locator => rows(page).filter({ hasText: text })
