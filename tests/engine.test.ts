@@ -11,6 +11,7 @@ import {
   newQuestion,
   person,
   type SignedIn,
+  signIn,
   startServer,
   type TestServer,
   until,
@@ -188,7 +189,7 @@ describe("the saved copy", () => {
   /** While `work` is going on, this browser cannot save anything. */
   const withoutStorage = async (work: () => Promise<void>) => {
     const { save, saveOwn } = Local.prototype
-    Object.assign(Local.prototype, { save: async () => {}, saveOwn: async () => {} })
+    Object.assign(Local.prototype, { save: async () => false, saveOwn: async () => false })
     await work().finally(() => Object.assign(Local.prototype, { save, saveOwn }))
   }
 
@@ -304,6 +305,82 @@ describe("the saved copy", () => {
     assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
   })
 
+  test("what it could not read in time is sent again as well, if the database was restored from before that", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "unread")) as [string, string]
+    const phone = browser(server.another({ reviewQuestions: true }))
+    phone.engine.answer(two, -1)
+    await phone.engine.flush()
+    const [backup] = await server.sql`
+      select user_id, question_id, choice, answered_at from votes where question_id = ${two}`
+    const question = newQuestion("Does this one get lost with the database?")
+    phone.engine.ask(question)
+    for (const id of [one, two]) phone.engine.answer(id, 1)
+    await phone.engine.flush()
+    phone.close()
+    await server.sql`delete from votes where question_id in ${server.sql([one, two])}`
+    await server.sql`delete from questions where id = ${question.id}`
+    await server.sql`delete from removed where id = ${question.id}`
+    await server.sql`insert into votes ${server.sql(backup!)}`
+    await newEpoch(server.sql)
+
+    const { load } = Local.prototype
+    Local.prototype.load = async () => null
+    const slow = await phone.visit().finally(() => {
+      Local.prototype.load = load
+    })
+    await slow.engine.flush()
+    const known = [slow.store.view(one).choice, slow.store.view(two).choice, slow.store.asked.size]
+    assert.deepEqual(known, [null, -1, 0], "this page knows no more than the backup")
+    slow.close()
+    const next = await phone.visit()
+    await next.engine.flush()
+    for (const id of [one, two])
+      assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 }, id)
+    assert.deepEqual([next.store.pending, next.store.asked.get(question.id)?.status], [0, "review"])
+    const answers = await server.sql`select from votes where question_id in ${server.sql([one, two])} and choice = 1`
+    assert.equal(answers.length, 2)
+    assert.equal((await server.sql`select from questions where id = ${question.id}`).length, 1)
+  })
+
+  test("an answer from another device that could not be saved is asked for again", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "unheard")) as [string, string]
+    const laptop = browser()
+    await laptop.engine.flush()
+    const other = await laptop.visit()
+    await other.engine.flush()
+    await person(server.app, signIn(server.sql, laptop.account)).push({ [one]: 1 })
+    const [vote] = await server.sql`select changed_xid::text as xid from votes where question_id = ${one}`
+    const hasMovedOn = async () => {
+      await laptop.engine.flush()
+      return laptop.store.meta.votesCursor > Number(vote!.xid)
+    }
+    await withoutStorage(() => untilSettled(hasMovedOn, "the server does not send it to this tab any more"))
+    assert.equal(laptop.store.view(one).choice, 1)
+    // Then both tabs hear the same from the stream, which says nothing about that.
+    const { cursor } = other.store.meta
+    await person(server.app).push({ [two]: -1 })
+    const message = await live(cursor)
+    for (const { engine } of [other, laptop]) engine.receive(message)
+    const next = await laptop.visit()
+    await next.engine.flush()
+    assert.deepEqual(tally(next.store, one), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
+  test("what you say after the browser has thrown it away is there on the next visit", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "thrown")) as [string]
+    const phone = browser()
+    await phone.engine.flush()
+    await phone.evict(phone.store.who)
+    phone.state.network = offline
+    phone.engine.answer(id, 1)
+    phone.close()
+    const next = await phone.visit()
+    assert.deepEqual([next.store.view(id).choice, next.store.pending], [1, 1])
+    phone.state.network = online
+    await next.engine.flush()
+    assert.deepEqual(tally(next.store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+  })
+
   test("a question that has been deleted is gone from it, too", async () => {
     const [id] = (await addQuestions(server.sql, 1, "wiped")) as [string]
     const phone = browser()
@@ -377,6 +454,23 @@ describe("hearing from others", () => {
     engine.receive(await live(cursor))
     assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 1 })
     assert.equal(state.requests, 0)
+  })
+
+  test("what you say on another device shows as well, a little later", async () => {
+    const [one, two] = (await addQuestions(server.sql, 2, "elsewhere")) as [string, string]
+    const { store, engine, state, account } = browser()
+    state.quietMs = 50
+    engine.answer(one, 1)
+    await engine.flush()
+    const { cursor } = store.meta
+    state.requests = 0
+    await person(server.app, signIn(server.sql, account)).push({ [one]: -1, [two]: 1 })
+    engine.receive(await live(cursor))
+    assert.equal(state.requests, 0, "not for every answer that anybody gives")
+    await until(() => store.isAnswered(two), "it has asked")
+    assert.deepEqual(tally(store, one), { choice: -1, agree: 0, pass: 0, disagree: 1 })
+    assert.deepEqual(tally(store, two), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+    assert.equal(state.requests, 1)
   })
 
   test("the stream can overtake the reply to your own answer", async () => {

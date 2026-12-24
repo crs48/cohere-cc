@@ -7,6 +7,7 @@ import { welcome } from "../src/lib/asking.ts"
 import { closeAll, type Network, offline, online, browser as openBrowser, type Tab, tally } from "./browser.ts"
 import {
   addQuestions,
+  atAnotherTime,
   countMismatches,
   newEpoch,
   newQuestion,
@@ -77,9 +78,8 @@ describe("whoever asked a question hears what became of it", () => {
   test("what they said about it without a connection, and before it got other words, does not count", async () => {
     const { page, id } = await ask("Did I say this about the other words?", null)
     page.state.network = offline
-    page.engine.answer(id, 1)
+    atAnotherTime(-60_000, () => page.engine.answer(id, 1))
     await page.engine.flush()
-    await until(() => Date.now() > page.store.votes.get(id)!.at, "it is later")
     await publish(id, "Did they say this about these words?")
     page.state.network = online
     await page.engine.flush()

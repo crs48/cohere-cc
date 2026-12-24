@@ -243,7 +243,7 @@ describe("sync", () => {
     const ann = person(server.app)
     const first = await ann.push([[id, 1, Date.now() + 3 * 365 * 86_400_000]])
     const at = voteFor(first, id)![2]
-    assert.ok(at <= Date.now() + 86_400_000, "no more than a day ahead")
+    assert.ok(at <= Date.now() + 86_400_000 + 60_000, "no more than a day ahead, by the clock of the database")
     const second = await ann.push([[id, -1, Math.max(Date.now(), at + 1)]])
     assert.equal(voteFor(second, id)?.[1], -1)
   })

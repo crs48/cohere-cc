@@ -103,10 +103,13 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
     if (people.length === 0) return false
 
     const dids = people.map(({ did }) => did)
-    const accounts = await bluesky.profiles(dids, asking).catch((error) => {
+    const accounts = await bluesky.profiles(dids, asking).catch(async (error) => {
       // There is something about one of them that Bluesky does not like. The others are fine on their own.
       if (error instanceof Refused) return []
-      throw error
+      // Is it only one of them, or all of Bluesky? One must not keep the others from ever getting their turn.
+      const alone = await Promise.allSettled(dids.map((did) => bluesky.profiles([did], { ...asking, tries: 2 })))
+      if (alone.every(({ status }) => status === "rejected")) throw error
+      return alone.flatMap((each) => (each.status === "fulfilled" ? each.value : []))
     })
     const outdated: Promise<void>[] = []
     for (const person of people) {
@@ -127,11 +130,15 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
     return true
   }
 
-  /** Bluesky shows them to nobody, so we do the same. After a month, everything they said here goes as well. */
+  /**
+   * Bluesky shows them to nobody, so we do the same. After a month, everything they said here goes as well, but
+   * not while they still come here themselves.
+   */
   async function letGo({ id }: Somebody): Promise<void> {
     const [row] = await sql<{ late: boolean }[]>`
       update users set gone_at = coalesce(gone_at, now()), profile_at = now() where id = ${id}::bigint
-      returning gone_at < now() - interval '30 days' as late`
+      returning greatest(gone_at, (select max(seen_at) from sessions where user_id = users.id))
+        < now() - interval '30 days' as late`
     if (row?.late) await forget(sql, [id])
   }
 
@@ -187,8 +194,8 @@ export async function part(sql: Sql, did: string, others: string[]): Promise<voi
 export async function saveAccount(sql: Sql | Transaction, account: Account): Promise<void> {
   await sql`
     update users set
-      -- Without a valid handle the last one is better than none.
-      handle = coalesce(${account.handle}, handle),
+      -- Without a valid one, the DID says who they are. The last one may belong to somebody else by now.
+      handle = ${account.handle},
       name = ${account.name},
       avatar = ${account.avatar},
       private = ${account.private},

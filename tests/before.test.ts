@@ -4,6 +4,7 @@ import { after, afterEach, before, describe, test } from "node:test"
 import { openDB } from "idb"
 import type { Choice } from "../shared/protocol.ts"
 import { createBefore } from "../src/sync/before.ts"
+import { Local } from "../src/sync/local.ts"
 import { closeAll, offline, online, browser as openBrowser, type Tab } from "./browser.ts"
 import {
   addQuestions,
@@ -183,21 +184,43 @@ describe("what a browser has answered without a name", () => {
     assert.equal(await countMismatches(server.sql), 0)
   })
 
+  test("never replaces something newer, even if this page could not read that in time", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "newer")) as [string]
+    const old = await fromBefore({ [id]: { choice: 1 } })
+    const ann = openBrowser(server.app, offline)
+    ann.engine.answer(id, -1)
+    ann.close()
+    ann.state.network = online
+    const { load } = Local.prototype
+    Local.prototype.load = async () => null
+    const page = await ann.visit().finally(() => {
+      Local.prototype.load = load
+    })
+    await createBefore(page.engine, old.name).adopt()
+    await page.engine.flush()
+    page.close()
+    const next = await ann.visit()
+    await next.engine.flush()
+    assert.equal(next.store.view(id).choice, -1)
+    assert.equal((await answersOf(ann.account))[id]![0], -1)
+  })
+
   test("stays where it is if this browser saves nothing", async () => {
     const [id] = (await addQuestions(server.sql, 1, "unsaved")) as [string]
     const old = await fromBefore({ [id]: { choice: 1 } })
     const ann = openBrowser(server.app)
     await ann.engine.flush()
-    const real = IDBObjectStore.prototype.put
+    const real = IDBDatabase.prototype.transaction
     const warn = console.warn
     console.warn = () => {}
-    IDBObjectStore.prototype.put = () => {
-      throw new DOMException("There is no room left", "QuotaExceededError")
+    IDBDatabase.prototype.transaction = function (stores, mode) {
+      if (mode === "readwrite") throw new DOMException("There is no room left", "QuotaExceededError")
+      return real.call(this, stores, mode)
     }
     try {
       await assert.rejects(createBefore(ann.engine, old.name).adopt())
     } finally {
-      IDBObjectStore.prototype.put = real
+      IDBDatabase.prototype.transaction = real
       console.warn = warn
     }
     assert.equal(await isThere(old.name), true)

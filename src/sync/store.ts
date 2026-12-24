@@ -22,6 +22,8 @@ export interface Vote {
   counted: Choice | null
   /** Still to be confirmed by the server. */
   dirty: boolean
+  /** The time it was sent with, if the server has set that back because the clock here is far ahead. */
+  sentAt?: number
 }
 
 /** A question you asked that is not public yet, and perhaps never will be. */
@@ -62,6 +64,8 @@ export interface Patch {
   replace: boolean
   /** Otherwise, the cursor these changes follow on from. */
   from: number
+  /** The same for your own answers. The stream says nothing about those, so it does not move that one on. */
+  fromVotes: number
   topics: Topic[]
   questions: Question[]
   stats: StatsRow[]
@@ -282,7 +286,7 @@ export class Store {
     if (isSameDatabase) for (const row of stats) if (this.#keepNewer(row)) changed.add(row[0])
     for (const vote of votes) {
       const mine = this.votes.get(vote.questionId)
-      if (mine && (vote.at < mine.at || (vote.at === mine.at && (vote.dirty || !mine.dirty)))) continue
+      if (mine && (isOlder(vote, mine) || (vote.at === mine.at && (vote.dirty || !mine.dirty)))) continue
       if (isSameDatabase) this.votes.set(vote.questionId, vote)
       else if (vote.dirty) this.votes.set(vote.questionId, { ...vote, counted: mine?.counted ?? null })
       else continue
@@ -398,6 +402,7 @@ export class Store {
     const patch = this.#patch({
       ...changes,
       from: before.cursor,
+      fromVotes: before.votesCursor,
       votes: [...votes.values()],
       asked,
       removedVotes,
@@ -489,7 +494,7 @@ export class Store {
       // Ask again about any we were waiting to hear about. The server knows them by id.
       for (const [id, mine] of this.asked) {
         if (mine.status !== "review") continue
-        const again: Asked = { ...mine, status: "sending", waited: true }
+        const again = askAgain(mine)
         this.asked.set(id, again)
         asked.push(again)
       }
@@ -548,6 +553,7 @@ export class Store {
     return {
       replace: false,
       from: this.meta.cursor,
+      fromVotes: this.meta.votesCursor,
       topics: [],
       questions: [],
       stats: [],
@@ -565,6 +571,11 @@ export class Store {
 }
 
 const hasWaited = (mine: Asked): boolean => mine.status === "review" || mine.waited === true
+/** One that was waiting goes out once more, because this may be a database that has never heard of it. */
+export const askAgain = (mine: Asked): Asked => ({ ...mine, status: "sending", waited: true })
+
+/** Whether something newer is there already. The same answer with the time that the server has given it is no older. */
+export const isOlder = (vote: Vote, known: Vote): boolean => vote.at < known.at && vote.sentAt !== known.at
 
 /**
  * Combine your answer with the server's copy of it. `sentAt` says which answer was just
@@ -575,12 +586,14 @@ function reconcile(mine: Vote | undefined, row: VoteRow, sentAt: number | undefi
   const [questionId, choice, at] = row
   const theirs: Vote = { questionId, choice, at, counted: choice, dirty: false }
   if (!mine || at >= mine.at) return theirs
-  // The server has settled on this for the answer we sent. It may have set the time back, if our clock is fast.
-  if (mine.at === sentAt) return { ...theirs, at: mine.at }
+  // The server has settled on this for the answer we sent, and has set the time back because our clock is far ahead.
+  // With our time, it would win over whatever you say on another device in the next few days.
+  if (mine.at === sentAt) return { ...theirs, sentAt }
   // You changed your mind while the last one was on its way.
   if (mine.dirty) return { ...mine, counted: choice }
-  // Yours was confirmed, but the database has since gone back to an earlier copy. Send it again.
-  if (reset && choice !== mine.choice) return { ...mine, counted: choice, dirty: true }
+  // Yours was confirmed, but the database has since gone back to an earlier copy. Send it again, even if that says
+  // the same: another device may still have something from in between, and send that.
+  if (reset) return { ...mine, counted: choice, dirty: true }
   // An old reply that comes after another tab has already heard better.
   return mine
 }

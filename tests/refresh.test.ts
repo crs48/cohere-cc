@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
-import { getEventListeners } from "node:events"
+import { getEventListeners, once } from "node:events"
+import { createServer, type ServerResponse } from "node:http"
+import type { AddressInfo } from "node:net"
 import { after, before, beforeEach, describe, test } from "node:test"
 import { createBluesky } from "../server/bluesky.ts"
 import { createRefresher } from "../server/refresh.ts"
@@ -53,8 +55,20 @@ const listOf = async ({ id }: Here): Promise<string[]> => {
 const dids = (count: number) => Array.from({ length: count }, newDid)
 /** Time goes by, as far as people are concerned. */
 const wait = (time: string) => server.sql`
+  with visits as (update sessions set seen_at = seen_at - ${time}::interval)
   update users set profile_at = profile_at - ${time}::interval, follows_at = follows_at - ${time}::interval,
                    gone_at = gone_at - ${time}::interval`
+/** A Bluesky that has only one thing to say. */
+async function pretend(answer: (res: ServerResponse) => void) {
+  const there = createServer((_req, res) => answer(res)).listen(0, "localhost")
+  await once(there, "listening")
+  const url = `http://localhost:${(there.address() as AddressInfo).port}`
+  const close = () => {
+    there.closeAllConnections()
+    there.close()
+  }
+  return { url, close }
+}
 const lists = () => fake.log.filter((line) => line.startsWith("getFollows"))
 
 describe("whom somebody follows", () => {
@@ -150,6 +164,16 @@ describe("whom somebody follows", () => {
     assert.deepEqual(await listOf(ann), [one, ...all.slice(0, 9_999)].sort())
   })
 
+  test("ends after 200 pages, even if there is always one more", async () => {
+    let pages = 0
+    const endless = await pretend((res) =>
+      res.end(JSON.stringify({ follows: pages % 2 ? [{ did: newDid() }] : [], cursor: String(++pages) })),
+    )
+    assert.equal((await createBluesky(endless.url).follows(newDid())).length, 100)
+    assert.equal(pages, 200)
+    endless.close()
+  })
+
   test("is of no use if they have deleted everything meanwhile", async () => {
     const ann = await somebody({ follows: dids(150) })
     fake.trouble = async (what) => {
@@ -201,6 +225,35 @@ test("Bluesky never gets more than four requests at a time, and nobody waits in 
   assert.equal((await Promise.all(busy)).length, 4)
 })
 
+test("whoever is waiting for an answer has their turn before all the lists", async () => {
+  const people = await Promise.all(Array.from({ length: 12 }, () => somebody()))
+  const { promise: held, resolve: letGo } = Promise.withResolvers<undefined>()
+  fake.trouble = () => held
+  const bluesky = createBluesky(fake.url)
+  const lists = people.map(({ did }) => bluesky.follows(did))
+  while (fake.log.length < 4) await new Promise(setImmediate)
+  const [ann, bob] = people as [Here, Here]
+  const profile = bluesky.blocks(ann.did, [bob.did], { tries: 1 })
+  letGo(undefined)
+  await Promise.all([...lists, profile])
+  const place = fake.log.findIndex((line) => line.startsWith("getRelationships"))
+  assert.ok(place < 8, `one of the next four, and not number ${place + 1}`)
+})
+
+test("Bluesky may ask for some patience, but not for an hour of it", async () => {
+  let requests = 0
+  const busy = await pretend((res) => {
+    if (++requests === 1) res.writeHead(429, { "Retry-After": "3600" })
+    res.end(JSON.stringify({ profiles: [] }))
+  })
+  const bluesky = createBluesky(busy.url, { retryMs: 1, longestMs: 100 })
+  const begun = Date.now()
+  assert.deepEqual(await bluesky.profiles([newDid()], { signal: AbortSignal.timeout(5_000) }), [])
+  assert.ok(Date.now() - begun >= 95, "it does get some")
+  assert.equal(requests, 2)
+  busy.close()
+})
+
 test("nothing stays in memory of what Bluesky has said", async () => {
   const ann = await somebody({ follows: dids(250) })
   const { signal } = new AbortController()
@@ -244,7 +297,7 @@ describe("once an hour", () => {
     ann.there.avatar = "https://elsewhere.example/picture.png"
     await wait("61 minutes")
     await server.refresher.round()
-    assert.deepEqual(await seen(ann), { ...is, avatar: null }, "the last handle is better than none")
+    assert.deepEqual(await seen(ann), { ...is, handle: null, avatar: null }, "somebody else may have it by now")
   })
 
   test("lists are fetched again if the number has changed, and once a day in any case", async () => {
@@ -337,6 +390,21 @@ describe("once an hour", () => {
     await assert.rejects(person(server.app, ann).sync(), /410/, "a page that is still open somewhere hears of it")
   })
 
+  test("nobody loses what they have said as long as they come here, whatever Bluesky thinks of them", async () => {
+    const ann = await somebody()
+    const page = person(server.app, ann)
+    ann.there.gone = "AccountDeactivated"
+    for (let day = 0; day < 40; day += 10) {
+      await wait("10 days")
+      await page.sync()
+      await server.refresher.round()
+    }
+    assert.ok((await row(ann)).gone_at, "nobody else gets to see her")
+    await wait("31 days")
+    await server.refresher.round()
+    assert.equal(await row(ann), undefined, "but this time she has been away from here, too")
+  })
+
   test("no answer from Bluesky says nothing about anybody", async () => {
     const [ann, bob] = [await somebody({ name: "Ann" }), await somebody()]
     await server.refresher.round()
@@ -368,6 +436,29 @@ describe("once an hour", () => {
       false,
       true,
       true,
+    ])
+  })
+
+  test("nor does one that Bluesky stumbles over, or that we do", async () => {
+    const people = [await somebody(), await somebody(), await somebody()]
+    const looked = async () => {
+      const rows = await Promise.all(people.map(row))
+      return rows.map(({ profile_at, follows_at }) => [profile_at !== null, follows_at !== null])
+    }
+    // Whenever this one is among them, there is no reply at all.
+    fake.trouble = (what) => (what === "getProfiles 3 people" ? 500 : undefined)
+    await server.refresher.round()
+    assert.deepEqual(await looked(), Array(3).fill([true, true]))
+
+    // The reply is there, but what it says about this one makes no sense.
+    await server.sql`update users set profile_at = null, follows_at = null`
+    fake.trouble = null
+    people[1]!.there.labels = null as never
+    await server.refresher.round()
+    assert.deepEqual(await looked(), [
+      [true, true],
+      [true, false],
+      [true, true],
     ])
   })
 

@@ -54,7 +54,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 ```
 
 - **Everything is local.** Topics, questions and tallies live in IndexedDB. Lists, filters, search and counts are worked out in the browser, so they work offline too. A first visit gets its questions together with the page.
-- **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again.
+- **Sync is one idea.** The browser asks for "everything since X" and gets it from a single database snapshot. Every message can safely be sent or received twice, so whatever goes wrong, the cure is to try again. The live stream is the same for everybody and cannot say which of the answers are yours. So what you say on another device shows when you come back to a page, or half a minute later if you are looking at it.
 - **Everything moves on a few springs** ([Motion](https://motion.dev)). The page is in its final state at once, and is then shown on its way there. So a tap always hits what is really there, one change can begin in the middle of another, and the browser can play it all without this page's help. Whoever has asked their device for less motion gets short fades instead.
 - **People are who they are on Bluesky.** Signing in asks Bluesky for nothing but who somebody is, and the server throws away what it gets for that as soon as it knows. So it could not post for anybody, or read their messages. From then on, a random token in a cookie says who it is, and the database only has a hash of it.
 - **Whom people follow is a copy.** The server gets it from what Bluesky shows to everybody, and works out from it what the people around you think. Only signing in and opening somebody's profile ever wait for Bluesky.
@@ -85,7 +85,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 ### People
 
 - **They sign in with Bluesky**, and the only thing that needs from you is a fixed address with https, because Bluesky sends people back there. On Railway the server knows its domain by itself. If you use one of your own, set `PUBLIC_URL` to it.
-- **The rest looks after itself.** Once an hour the server asks Bluesky for everybody's name and picture, and for whom they follow if that has changed. Whoever has left Bluesky, or is hidden there, disappears here as well, together with their name on questions. If they are not back after 30 days, their answers are deleted.
+- **The rest looks after itself.** Once an hour the server asks Bluesky for everybody's name and picture, and for whom they follow if that has changed. Whoever has left Bluesky, or is hidden there, disappears here as well, together with their name on questions. If they are not back after 30 days, and have not been here either, their answers are deleted. Whoever has no valid handle is shown with their DID, because the last one may belong to somebody else by now.
 - **Take somebody out**: in Railway, open the Postgres service, then Data, then `users`, and delete their row. All their answers go with it. Nothing keeps them from signing in again, but then they begin from zero.
 - **Answers from before there were accounts** stay in the totals and belong to nobody. Whoever comes back with the browser that they gave them in can take them over or delete them.
 - **There is one secret in the database**, in the table `secrets`: the key with which the site shows Bluesky that it is itself. It is made the first time that somebody signs in. If a copy of the database gets into the wrong hands, delete that row and restart the server, and it makes a new one. Nobody is signed out by that.
@@ -151,17 +151,17 @@ To go back to an earlier moment, make a copy of the database as it was then. Tha
 railway postgres pitr restore --service Postgres --at "2027-01-15T09:30:00Z" --new-service-name Postgres-restored
 ```
 
-Have a look at the copy, under Data. If it is what you want, there is one thing to do first. **Everybody who has deleted their answers since then is back in it**, with their name. The old database remembers who that was, though only as hashes. Ask it with `railway connect Postgres`:
+Have a look at the copy, under Data. If it is what you want, there is one thing to do first. **Everybody who has deleted their answers since then is back in it**, with their name. Nor does it know who has signed in for the first time since then, or which questions you have approved. It would refuse the answers of those people and to those questions, and then browsers would forget them, too. The old database knows all of that. Ask it with `railway connect Postgres`, from the folder of this project and with the same moment as above:
 
-```sql
-select key_hash from forgotten;
+```
+\set since '2027-01-15T09:30:00Z'
+\i scripts/since.sql
 ```
 
-Then put what it says into this, and send it to the copy, with `railway connect Postgres-restored`:
+That writes `since-then.sql`, a file for the copy. If you go back because people were deleted by mistake, take out its first line, or they are deleted from the copy as well. Send it there with `railway connect Postgres-restored`, and then delete the file, because it says who is here:
 
-```sql
-delete from users
-where coalesce(key_hash, encode(sha256(convert_to(did || '#' || id, 'UTF8')), 'hex')) in ('…', '…');
+```
+\i since-then.sql
 ```
 
 Now let the site use the copy, and give it backups of its own:
@@ -172,7 +172,7 @@ railway postgres pitr enable --service Postgres-restored
 railway postgres pitr schedule set --daily --weekly --monthly --service Postgres-restored
 ```
 
-Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers of their own that the backup did not have yet. Some things they cannot make up for. Questions asked since then are gone, and those that you have approved or declined since then wait again. Whoever has signed in since then has to do it once more, and begins from zero if that was the first time.
+Browsers notice by themselves that the database has changed. They download a fresh copy, and send back any answers and questions of their own that the backup did not have yet. Some things nobody can make up for. Questions that you have declined or joined since then wait again, and those that you have taken down are back. Whoever has signed in since then has to do it once more.
 
 Then bring `.railway/railway.ts` up to date. **Do not skip this**: the old file does not know the new database, so the next `railway config apply` would delete it and send the site back to the old one.
 

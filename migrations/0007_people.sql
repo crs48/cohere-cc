@@ -34,6 +34,25 @@ begin
   return null;
 end $$;
 
+-- From the moment that everybody can see a question, they can read next to a name what somebody has said about
+-- it. If that was about other words, they have not said it, and are asked again. So is an author who has passed:
+-- until then nobody else could answer, so the first total would give that away. That moment is when it was made,
+-- also if this database is a copy from before, and only now hears of it (see scripts/since.sql).
+create or replace function ask_again() returns trigger language plpgsql as $$
+begin
+  update votes set choice = null, answered_at = greatest(new.created_at, answered_at + interval '1 millisecond')
+  where question_id = new.id and (old.fingerprint <> new.fingerprint or choice = 0 and user_id = new.author_id);
+  -- Their answer may also be on its way, from a phone that has been without a connection since.
+  if old.fingerprint <> new.fingerprint and new.author_id is not null then
+    insert into votes (user_id, question_id, choice, answered_at)
+    values (new.author_id, new.id, null, new.created_at) on conflict do nothing;
+  end if;
+  return null;
+end $$;
+
+create or replace trigger ask_again after update of status on questions
+  for each row when (old.status = 'review' and new.status = 'live') execute function ask_again();
+
 -- ---------------------------------------------------------------- what the totals must not say
 
 -- From now on answers have names, and nobody gets to know when somebody gave theirs. Everybody gets the score,

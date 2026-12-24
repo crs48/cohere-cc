@@ -110,27 +110,14 @@ async function publish(tx: Transaction, id: string, edited: { body: string; topi
   const problem = checkBody(body)
   if (problem) return { problem }
 
-  const [check] = await tx<{ topic: boolean; same: string | null; author: string | null; isReworded: boolean }[]>`
+  const [check] = await tx<{ topic: boolean; same: string | null }[]>`
     select exists (select from topics where id = ${edited.topicId} and not hidden) as topic,
-           (select id from questions where status = 'live' and fingerprint = fingerprint(${body})) as same,
-           author_id::text as author, fingerprint <> fingerprint(${body}) as "isReworded"
-    from questions where id = ${id}`
+           (select id from questions where status = 'live' and fingerprint = fingerprint(${body})) as same`
   if (!check!.topic) return { problem: "topic" }
   if (check!.same) return { problem: "duplicate", into: check!.same }
 
-  // From now on everybody can read next to a name what somebody has said about it. If that was about other
-  // words, they have not said it, and are asked again. So is an author who has passed: until now nobody else
-  // could answer, so the first total would give that away.
-  const { author, isReworded } = check!
-  await tx`
-    update votes set choice = null, answered_at = greatest(now(), answered_at + interval '1 millisecond')
-    where question_id = ${id} and (${isReworded} or choice = 0 and user_id = ${author}::bigint)`
-  // Their answer may also be on its way, from a phone that has been without a connection since.
-  if (isReworded && author)
-    await tx`
-      insert into votes (user_id, question_id, choice, answered_at)
-      values (${author}::bigint, ${id}, null, now()) on conflict do nothing`
-  // To everybody else it is new only now, so it goes to the top of the new ones.
+  // To everybody else it is new only now, so it goes to the top of the new ones. If the words are others now, the
+  // database takes back what has been said about them (see ask_again in the migrations).
   await tx`
     update questions set status = 'live', body = ${body}, topic_id = ${edited.topicId}, created_at = now()
     where id = ${id}`

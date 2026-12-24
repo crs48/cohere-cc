@@ -26,6 +26,8 @@ export interface EngineOptions {
   retryMs?: number
   /** This browser's storage has been known to hang. Carry on without it after this long. */
   storageMs?: number
+  /** Whether it was you who has answered something on another device can wait this long. */
+  quietMs?: number
   /** For telling this browser's other tabs. */
   channel?: BroadcastChannel
   onRejected?: (rejected: Asked[]) => void
@@ -149,7 +151,8 @@ export class Engine {
   async takeOver(rows: VoteRow[]): Promise<void> {
     if (!this.#isTheirs()) throw new Error("This page is not theirs any more")
     const patch = this.store.takeOver(rows)
-    const isSaved = await this.#local.saveOwn(patch)
+    // Not like something you have just done: there may be something newer in there that this page does not know of.
+    const isSaved = await this.#local.save(patch)
     this.#share(patch)
     this.sync()
     if (!isSaved) throw new Error("This browser did not save them")
@@ -241,9 +244,19 @@ export class Engine {
       // Whatever was planned for later has come with this reply.
       clearTimeout(this.#timer)
       this.#timer = undefined
+      this.#lookForYours()
       return
     }
     this.sync(5_000)
+  }
+
+  /**
+   * The stream brings what everybody has said, but not that it was you, on another device. Until this page knows, it
+   * counts you twice. So once in a while it asks, if the stream has gone on ahead.
+   */
+  #lookForYours(): void {
+    const { cursor, votesCursor } = this.store.meta
+    if (this.store.who && cursor > votesCursor) this.sync(this.#options.quietMs ?? 30_000)
   }
 
   /** Whether the stream has overtaken the reply with something that could not be used without it. */
@@ -357,7 +370,7 @@ export class Engine {
     if (this.#stopped) return
     const { patch, complete } = this.store.applyLive(message)
     if (patch) void this.#local.save(patch)
-    if (complete) return
+    if (complete) return void this.#lookForYours()
     this.#missed = { epoch: message.epoch, cursor: message.cursor }
     // If a request is under way, its reply most likely has this too. So does the one to an
     // answer that is about to be sent.

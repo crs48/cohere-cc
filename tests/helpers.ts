@@ -300,6 +300,20 @@ export async function countMismatches(sql: Sql): Promise<number> {
   return row!.wrong
 }
 
+/**
+ * Do something at another time, by the clock of this computer. Only what happens at once sees that. The database has
+ * a clock of its own, which can be some milliseconds off, so what is to be earlier there has to be a good deal earlier.
+ */
+export function atAnotherTime<T>(ms: number, work: () => T): T {
+  const { now } = Date
+  Date.now = () => now.call(Date) + ms
+  try {
+    return work()
+  } finally {
+    Date.now = now
+  }
+}
+
 /** How many are held up by somebody else at this moment. */
 export async function heldUp(sql: Sql): Promise<number> {
   const [row] = await sql<{ count: number }[]>`

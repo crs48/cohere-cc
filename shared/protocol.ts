@@ -56,6 +56,7 @@ export interface Question {
 export interface Person {
   /** Who they are. The rest can change. */
   did: string
+  /** The DID once more if they have no valid one. */
   handle: string
   name: string | null
   /** The address of a small picture. */

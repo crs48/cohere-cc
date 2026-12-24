@@ -52,17 +52,18 @@ export function oneByOne(most: number) {
   }
 }
 
-/** Lets at most `most` jobs run at a time. The others wait for their turn. */
+/** Lets at most `most` jobs run at a time. The others wait for their turn, and those that are urgent have it first. */
 export function takeTurns(most: number) {
   let running = 0
-  const waiting: (() => void)[] = []
-  return async <T>(job: () => Promise<T>): Promise<T> => {
-    if (running === most) await new Promise<void>((go) => waiting.push(go))
+  const urgent: (() => void)[] = []
+  const others: (() => void)[] = []
+  return async <T>(job: () => Promise<T>, isUrgent = false): Promise<T> => {
+    if (running === most) await new Promise<void>((go) => (isUrgent ? urgent : others).push(go))
     else running++
     try {
       return await job()
     } finally {
-      const next = waiting.shift()
+      const next = urgent.shift() ?? others.shift()
       if (next) next()
       else running--
     }

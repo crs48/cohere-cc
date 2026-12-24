@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto"
 import { randomUUID } from "node:crypto"
 import type { Hono } from "hono"
+import { deleteDB } from "idb"
 import { CircleKeeper } from "../src/sync/circle.ts"
 import { Engine, type TabMessage } from "../src/sync/engine.ts"
 import { Local } from "../src/sync/local.ts"
@@ -34,7 +35,7 @@ const open = new Set<Tab>()
 /** One person's browser: the real store, engine and storage, talking to the real server. Somebody is signed in. */
 export function browser(app: Hono, network: Network = online, gatherMs = 0, storageMs = 5_000) {
   const profile = randomUUID()
-  const state = { network, requests: 0, visible: true, completeMs: 60_000, onOutdated: () => {} }
+  const state = { network, requests: 0, visible: true, quietMs: 30_000, completeMs: 60_000, onOutdated: () => {} }
   const ip = `172.16.${++browsers >> 8}.${browsers & 255}`
   const cookies = new Cookies()
   let ready: Promise<unknown> = Promise.resolve()
@@ -47,7 +48,6 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
   }
   const account = signIn(databaseOf(app))
   use(account)
-  let tabs = 0
 
   /** All these browsers share one storage here. */
   const nameFor = (who: string | null) => `${profile}:${nameOfCopy(who)}`
@@ -59,9 +59,7 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
     const accepted: Accepted[] = []
     const name = nameFor(who)
     const channel = new BroadcastChannel(name)
-    const local = new Local(name)
-    // No page does anything before it has loaded. The first one here is spared that, as nothing is saved yet.
-    if (tabs++ === 0) void local.begin(who!)
+    const local = new Local(name, who)
     const engine = new Engine({
       store,
       local,
@@ -69,6 +67,9 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       gatherMs,
       retryMs: 5,
       storageMs,
+      get quietMs() {
+        return state.quietMs
+      },
       onRejected: (list) => rejected.push(...list.map((r) => r.problem ?? "gone")),
       onAccepted: (list) => accepted.push(...list),
       onOutdated: () => state.onOutdated(),
@@ -135,7 +136,9 @@ export function browser(app: Hono, network: Network = online, gatherMs = 0, stor
       return tab
     },
     /** What it keeps for somebody, whether or not they are signed in. */
-    saved: (who: string | null): Promise<Saved | null> => new Local(nameFor(who)).load(),
+    saved: (who: string | null): Promise<Saved | null> => new Local(nameFor(who), null).load(),
+    /** All of that is gone, even if a page is open. Safari does it where nobody has been for a week. */
+    evict: (who: string | null): Promise<void> => deleteDB(nameFor(who)),
     /** After they have deleted everything, the same person signs in once more. */
     comeBack(): Promise<Tab> {
       use(signIn(databaseOf(app), { did: account.did }))

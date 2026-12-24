@@ -16,7 +16,7 @@ import { nameOfCopy, whoIn } from "./who.ts"
 
 const who = whoIn(document.cookie)
 const name = nameOfCopy(who)
-const local = new Local(name)
+const local = new Local(name, who)
 
 /** This page's store, and the engine that keeps it in step with the server. */
 export const store = new Store(who)
