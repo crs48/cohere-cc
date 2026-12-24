@@ -28,6 +28,8 @@ export const WAY_BACK = "/api/signin/callback"
 const ENTRANCE = "https://bsky.social"
 
 const secret = () => randomBytes(32).toString("base64url")
+/** One that nobody can guess, as large as Postgres allows (see <did>#<id> in the migrations). */
+const newId = () => String(randomBytes(8).readBigUInt64BE() >> 1n)
 const hash = (text: string) => createHash("sha256").update(text).digest("base64url")
 
 const request = z.object({
@@ -93,7 +95,8 @@ export function createSignIn(options: SignInOptions) {
     return sql.begin(async (tx) => {
       // Until Bluesky has said whether they want to be shown to everybody, nobody without an account sees them.
       const [row] = await tx<{ id: string }[]>`
-        insert into users (did, private, agreed_at, agreed_to) values (${did}, true, now(), ${agreed})
+        insert into users (id, did, private, agreed_at, agreed_to) overriding system value
+        values (${newId()}::bigint, ${did}, true, now(), ${agreed})
         on conflict (did) do update set
           -- As long as the words are the same, the first yes is the one that counts.
           agreed_at = case when users.agreed_to = excluded.agreed_to then users.agreed_at else excluded.agreed_at end,

@@ -51,12 +51,13 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
 
   /**
    * Bluesky leaves out of somebody's list whom they block, and who blocks them. But the list of a follower can be
-   * a day old, and whoever blocks somebody wants to be out of their sight now.
+   * a day old, and whoever blocks somebody wants to be out of their sight now. If there are too many of them,
+   * it is others each time.
    */
   async function partFromFollowers({ did }: Somebody): Promise<void> {
     const followers = await sql<{ did: string }[]>`
       select u.did from follows join users u on u.id = follower
-      where subject = ${did} order by follower desc limit ${MOST_FOLLOWERS}`
+      where subject = ${did} order by random() limit ${MOST_FOLLOWERS}`
     const dids = followers.map((each) => each.did)
     await part(sql, did, await bluesky.blocks(did, dids, asking))
   }

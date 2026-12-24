@@ -298,6 +298,20 @@ test("an answer works once, and going back to it later does no harm", async () =
   assert.equal((await visitor.me())?.did, alice.did)
 })
 
+test("nobody can find out by counting that somebody was here once", async () => {
+  // Everybody can ask what became of <did>#<id>, and hears it if they have deleted everything.
+  const numbers: bigint[] = []
+  for (let n = 0; n < 4; n++) {
+    const somebody = { did: newDid(), handle: `counted${n}.test` }
+    fake.people.push(somebody)
+    const visitor = new Visitor()
+    await visitor.signIn(somebody.did)
+    numbers.push(BigInt(visitor.cookies.get(WHO_COOKIE)!.split("#")[1]!))
+  }
+  const inOrder = numbers.toSorted((a, b) => (a < b ? -1 : 1))
+  for (const [i, number] of inOrder.slice(1).entries()) assert.ok(number - inOrder[i]! > 1e9, String(inOrder))
+})
+
 test("whoever does not say yes does not get anywhere", async () => {
   const visitor = new Visitor()
   for (const request of [

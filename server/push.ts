@@ -77,19 +77,24 @@ export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): P
   const rows = [...latest.values()]
 
   await sql`
+    -- This has to be the first lock, as it is for whoever deletes everything on another device. Either they wait
+    -- for this, or there is nobody here any more. New answers would take it anyway, but changed ones do not.
+    with me as materialized (select id from users where id = ${userId}::bigint for key share)
     insert into votes (user_id, question_id, choice, answered_at)
-    select ${userId}::bigint, q.id, v.choice,
+    select me.id, q.id, v.choice,
            -- Only the browser knows in which order its owner said things, so its clock decides, right
            -- or wrong. A time that makes no sense at all must not stand in the way of every later one.
            least(to_timestamp(v.at / 1000), now() + interval '1 day')
-    from unnest(
+    from me cross join unnest(
       ${rows.map((r) => r[0])}::text[],
       ${rows.map((r) => r[1])}::smallint[],
       ${rows.map((r) => r[2])}::float8[]
     ) as v (question_id, choice, at)
     join questions q on q.id = v.question_id
       -- Until a question is approved, it is only there for whoever asked it.
-      and (q.status = 'live' or q.status = 'review' and q.author_id = ${userId}::bigint)
+      and (q.status = 'live' or q.status = 'review' and q.author_id = me.id
+           -- One that has been taken down can come back, and then with the last word of everybody.
+           or exists (select from votes mine where mine.user_id = me.id and mine.question_id = q.id))
     -- Everybody takes locks in the same order, so two busy batches never wait on each other.
     order by q.id
     on conflict (user_id, question_id) do update

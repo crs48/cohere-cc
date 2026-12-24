@@ -9,6 +9,7 @@ import {
   addQuestions,
   countMismatches,
   handleOf,
+  heldUp,
   newQuestion,
   owner as openReview,
   person,
@@ -46,13 +47,6 @@ const answersTo = async (id: string) =>
   (await server.sql<{ choice: Choice }[]>`select choice from votes where question_id = ${id}`).map((row) => row.choice)
 const tallyOf = async (id: string) =>
   Object.values((await server.sql`select agree, pass, disagree from question_stats where question_id = ${id}`)[0]!)
-/** How many are held up by somebody else at this moment. */
-async function heldUp(): Promise<number> {
-  const [row] = await server.sql<{ count: number }[]>`
-    select count(*)::int as count from pg_stat_activity
-    where datname = current_database() and wait_event_type = 'Lock'`
-  return row!.count
-}
 const newsOf = ({ asked }: SyncResponse, id: string) => asked.find((each) => each.id === id)
 /** What somebody hears of their own answer. Null is that they have none, and undefined is nothing at all. */
 const choiceIn = ({ votes }: SyncResponse, id: string) => votes.find((row) => row[0] === id)?.[1]
@@ -239,7 +233,7 @@ describe("publishing", () => {
         insert into votes (user_id, question_id, choice, answered_at)
         select author_id, id, 1, now() from questions where id = ${first.id}`
       const publishing = publish(first.id)
-      await until(async () => (await heldUp()) === 1, "the owner waits for it")
+      await until(async () => (await heldUp(server.sql)) === 1, "the owner waits for it")
       return { publishing }
     })
     assert.deepEqual(await publishing.publishing, { done: "live", already: false })
@@ -297,9 +291,9 @@ describe("publishing", () => {
     const both = await server.sql.begin(async (tx) => {
       await tx`select from questions where id = ${id} for update`
       const published = owner().settle(id, { action: "publish", body, topicId: "topic-a" })
-      await until(async () => (await heldUp()) === 1, "it is about to be published")
+      await until(async () => (await heldUp(server.sql)) === 1, "it is about to be published")
       const deployed = deploy([{ id: "starter-002", body }])
-      await until(async () => (await heldUp()) === 2, "the deployment waits")
+      await until(async () => (await heldUp(server.sql)) === 2, "the deployment waits")
       return { published, deployed }
     })
     assert.deepEqual(await both.published, { done: "live", already: false })
@@ -558,7 +552,7 @@ describe("asking, while others wait", () => {
       // The second tab has just looked for this question, and has not found it. That moment gets longer here.
       await tx`lock table topics in access exclusive mode`
       const second = author.push([], [question])
-      await until(async () => (await heldUp()) > 0, "the second tab is held up")
+      await until(async () => (await heldUp(server.sql)) > 0, "the second tab is held up")
       await tx`
         insert into questions (id, topic_id, body, author_id, status)
         select ${question.id}, topic_id, ${question.body}, author_id, 'review' from questions where id = ${other}`

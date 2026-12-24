@@ -64,6 +64,7 @@ alter table users
   alter column key_hash drop not null,
   -- Who they are on Bluesky. That never changes. The rest is a copy, for showing.
   -- <did>#<id> names one life of an account: whoever deletes everything and comes back is another one.
+  -- The server makes up these ids. If it counted, anybody could try them all, and see who has been here once.
   add column if not exists did           text unique check (did ~ '^did:[a-z]+:[^[:space:]#]+$'),
   add column if not exists handle        text,
   add column if not exists name          text,

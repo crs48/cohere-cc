@@ -294,6 +294,19 @@ describe("sync", () => {
     assert.deepEqual(statsFor(back, id)?.slice(1, 4), [1, 0, 0])
   })
 
+  test("what somebody has said about a question can still be changed while it is hidden", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "meanwhile")) as [string]
+    const [ann, bob] = [person(server.app), person(server.app)]
+    for (const each of [ann, bob]) await each.push({ [id]: 1 })
+    await server.sql`update questions set status = 'hidden' where id = ${id}`
+    // Their phones have been without a connection since before that.
+    assert.equal(voteFor(await ann.push([[id, null, Date.now() + 5]]), id)?.[1], null)
+    assert.equal(voteFor(await bob.push([[id, -1, Date.now() + 5]]), id)?.[1], -1)
+
+    await server.sql`update questions set status = 'live' where id = ${id}`
+    assert.deepEqual(statsFor(await person(server.app, null).sync(), id)?.slice(1, 4), [0, 0, 1])
+  })
+
   test("deleting its row takes a question away from everybody too", async () => {
     const [id] = (await addQuestions(server.sql, 1, "wipe")) as [string]
     const ann = person(server.app)
