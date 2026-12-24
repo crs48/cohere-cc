@@ -6,13 +6,13 @@ import {
   Inbox,
   Keyboard,
   LayoutGrid,
-  Link2,
   ListChecks,
   LogIn,
   LogOut,
   type LucideIcon,
   Maximize2,
   RotateCcw,
+  Share,
   Shuffle,
   SquareCheck,
   SquarePen,
@@ -32,6 +32,7 @@ import { answer, goTo, lastAnswered, lastGiven, takeBack, undo } from "./answeri
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
 import { leave } from "./leave"
+import { percent } from "./numbers"
 import { overlay } from "./overlay"
 import { placeOf } from "./parts"
 import { arrangePeople, type Matched, nameOf, pageOf, relationOf } from "./people"
@@ -142,7 +143,7 @@ function forQuestion(id: string, place: Place): Group {
         id: "share",
         name: "Share this question",
         also: "copy link",
-        icon: drawn(Link2),
+        icon: drawn(Share),
         run: () => shareQuestion(id, store.question(id)?.body ?? ""),
       },
       say(1, "Agree", "A"),
@@ -309,7 +310,7 @@ function goToPerson(person: Matched): Command {
     name: nameOf(person),
     also: person.handle,
     icon: <Avatar person={person} className="size-5 text-[0.5625rem]" />,
-    note: person.match === null ? relationOf(person) : `${person.match}% match`,
+    note: person.match === null ? relationOf(person) : `${percent(person.match)} match`,
     run: go(pageOf(person.did)),
   }
 }

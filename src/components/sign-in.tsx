@@ -51,7 +51,7 @@ function Sheet({ asked }: { asked: Asking | null }) {
     <>
       <Dialog.Backdrop ref={veil} className="veil" />
       <Dialog.Popup ref={sheet} className="floating sheet">
-        <Dialog.Title className="pr-10 text-lg leading-6 font-semibold tracking-[-0.018em] lg:text-base">
+        <Dialog.Title className="pr-10 text-lg leading-6 font-semibold lg:text-base">
           {`Sign in to ${answer ? "answer" : question ? "ask" : "Cohere"}`}
         </Dialog.Title>
         <Dialog.Close
@@ -102,7 +102,7 @@ function Entrance({ asked }: { asked: Asking }) {
 
   return (
     <>
-      <p className="mt-1.5 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
+      <p className="mt-1.5 text-sm text-pretty text-muted-foreground lg:text-2sm">
         {asked.question
           ? "Everybody can see who asks a question. Yours goes out as soon as you’re back."
           : "You’ll see how you compare with everyone, with the people you follow on Bluesky, and with your followers."}
@@ -110,7 +110,7 @@ function Entrance({ asked }: { asked: Asking }) {
       <Held {...asked} />
       {typing ? (
         <form onSubmit={submit} noValidate className="mt-4">
-          <label htmlFor={id} className="mb-1.5 block text-sm font-medium lg:text-[0.8125rem]">
+          <label htmlFor={id} className="mb-1.5 block text-sm font-medium lg:text-2sm">
             Your Bluesky handle
           </label>
           <input
@@ -186,9 +186,9 @@ function Held({ answer, question }: Asking) {
           aria-hidden
         />
       )}
-      <p className="min-w-0 text-[0.9375rem] leading-5.5 font-medium text-pretty wrap-anywhere lg:text-sm lg:leading-5">
+      <p className="min-w-0 text-md leading-5.5 font-medium text-pretty wrap-anywhere lg:text-sm lg:leading-5">
         <span>{body}</span>
-        <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted-foreground lg:text-xs lg:leading-5">
+        <span className="mt-0.5 block text-2sm font-normal text-muted-foreground lg:text-xs lg:leading-5">
           {answer ? SAID[answer.choice] : "Your question"}
         </span>
       </p>
@@ -201,7 +201,7 @@ function Main({ busy, children, ...props }: { busy: boolean; children: string } 
     <Button
       size="lg"
       disabled={busy}
-      className="mt-4 h-12 w-full min-w-0 rounded-xl px-4 text-base lg:h-9 lg:rounded-lg lg:text-[0.8125rem]"
+      className="mt-4 h-12 w-full min-w-0 rounded-xl px-4 text-base lg:h-9 lg:rounded-lg lg:text-2sm"
       {...props}
     >
       <span className="truncate">{busy ? "One moment…" : children}</span>
@@ -219,7 +219,7 @@ function Other({ busy = false, children, onClick }: { busy?: boolean; children: 
       variant="ghost"
       disabled={busy}
       onClick={onClick}
-      className="h-11 px-3 text-sm text-muted-foreground lg:h-8 lg:px-2.5 lg:text-[0.8125rem]"
+      className="h-11 px-3 text-sm text-muted-foreground lg:h-8 lg:px-2.5 lg:text-2sm"
     >
       {busy ? "One moment…" : children}
     </Button>
@@ -228,7 +228,7 @@ function Other({ busy = false, children, onClick }: { busy?: boolean; children: 
 
 function Trouble({ id, problem }: { id: string; problem: Obstacle | null }) {
   return (
-    <p id={id} role="alert" className={cn("text-[0.8125rem] text-pretty text-destructive", problem && "mt-2")}>
+    <p id={id} role="alert" className={cn("text-2sm text-pretty text-destructive", problem && "mt-2")}>
       {problem && OBSTACLES[problem]}
     </p>
   )

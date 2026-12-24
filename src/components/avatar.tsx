@@ -25,7 +25,7 @@ export function Avatar({ person, className }: { person: Person; className?: stri
     <span
       aria-hidden
       className={cn(
-        "relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lens-edge text-[0.8125rem] font-medium text-muted-foreground select-none",
+        "relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lens-edge text-2sm font-medium text-muted-foreground select-none",
         className,
       )}
     >

@@ -35,7 +35,7 @@ export function Messages() {
   return (
     <div role="status" className="messages">
       <Message shown={message !== null} about={message?.text}>
-        <p className="min-w-0 py-1.5 pr-1">{message?.text}</p>
+        <p className={cn("min-w-0 py-1.5", message?.action ? "pr-1" : "pr-2")}>{message?.text}</p>
         {message?.action && (
           <button
             type="button"

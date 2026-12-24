@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Column, Header, PageTitle, Title } from "@/components/chrome"
+import { Column, Header, PAGE_TITLE, PageTitle, Title } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { ReviewCard } from "@/components/review-card"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { plural } from "@/lib/numbers"
 import { forgetKey, queue, refresh, reviewKey, trouble } from "@/lib/review"
 import { useSignal } from "@/lib/signal"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useSubject } from "@/sync/client"
 
 /** Each of them comes with every topic to pick from, so not too many at a time. */
@@ -66,14 +67,10 @@ function KeyForm() {
         aria-describedby={`${id}-problem`}
         className="h-11 w-full rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none focus-visible:ring-2 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:text-sm"
       />
-      <p id={`${id}-problem`} role="alert" className="mt-1.5 min-h-5 text-[0.8125rem] text-destructive">
+      <p id={`${id}-problem`} role="alert" className="mt-1.5 min-h-5 text-2sm text-destructive">
         {!busy && problem}
       </p>
-      <Button
-        type="submit"
-        size="lg"
-        className="mt-2 h-12 w-full text-base lg:h-8 lg:w-auto lg:px-3 lg:text-[0.8125rem]"
-      >
+      <Button type="submit" size="lg" className="mt-2 h-12 w-full text-base lg:h-8 lg:w-auto lg:px-3 lg:text-2sm">
         {busy ? "One moment…" : "Open"}
       </Button>
     </form>
@@ -125,11 +122,7 @@ function Queue() {
   return (
     <>
       <div data-rise className="px-5 pt-1 pb-5">
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="mb-1 text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] outline-none lg:sr-only"
-        >
+        <h1 ref={heading} tabIndex={-1} className={cn(PAGE_TITLE, "mb-1 outline-none lg:sr-only")}>
           Questions to review
         </h1>
         {problem && (
@@ -170,7 +163,7 @@ function Queue() {
         <Button
           variant="ghost"
           size="lg"
-          className="-ml-2.5 h-auto min-h-9 py-1 text-left whitespace-normal text-muted-foreground lg:text-[0.8125rem]"
+          className="-ml-2.5 h-auto min-h-9 py-1 text-left whitespace-normal text-muted-foreground lg:text-2sm"
           onClick={() => {
             forgetKey()
             toTheTop()

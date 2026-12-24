@@ -87,7 +87,7 @@ function hover(target: Element | null): void {
   if (!row || idOf(row) !== spent) spent = null
   if (!row || idOf(row) === cursor.id || idOf(row) === spent) return
   const last = cursor.id === null ? null : placeOf(cursor.id)?.querySelector(".lens")
-  withCue({ delay: 0, feel: "swift", hover: true }, () => flushSync(() => cursor.set(idOf(row))))
+  withCue({ delay: 0, feel: "swift" }, () => flushSync(() => cursor.set(idOf(row))))
   // A mouse leaves the highlight behind. Otherwise it is one that goes from question to question.
   if (last) play(last, { opacity: (left) => left }, "swift")
   still(row.querySelector(".lens")!)

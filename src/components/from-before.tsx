@@ -6,7 +6,7 @@ import { plural } from "@/lib/numbers"
 import { asking } from "@/lib/signin"
 import { adopt, before, discard, useMe } from "@/sync/client"
 
-const SIZE = "h-11 lg:h-8 lg:text-[0.8125rem]"
+const SIZE = "h-11 lg:h-8 lg:text-2sm"
 
 /**
  * What this browser has answered when nobody needed an account. It has no name on it, and only whoever sits
@@ -33,16 +33,14 @@ export function FromBefore() {
   }
   return (
     <section data-rise className="mx-5 mt-4 mb-2 rounded-xl p-4 shadow-(--raised-edge) lg:mt-0 lg:mb-7">
-      <h2 className="text-[0.9375rem] font-medium lg:text-[0.8125rem]">
-        {`${plural(count, "answer")} from before you had an account`}
-      </h2>
+      <h2 className="text-md font-medium lg:text-2sm">{`${plural(count, "answer")} from before you had an account`}</h2>
       <Words>
         {me
           ? "This browser answered them when nobody had to sign in. They count, but there is no name on them. If they’re yours, you can add them to your account. Then they’re public, like all your answers."
           : "This browser answered them when nobody had to sign in. They count, but there is no name on them. Sign in to add them to your account."}
       </Words>
       {state === "failed" && (
-        <p role="alert" className="mt-2 text-sm text-destructive lg:text-[0.8125rem]">
+        <p role="alert" className="mt-2 text-sm text-destructive lg:text-2sm">
           That didn’t work. Check your connection and try again.
         </p>
       )}
@@ -80,5 +78,5 @@ export function FromBefore() {
 }
 
 const Words = ({ children }: { children: ReactNode }) => (
-  <p className="mt-0.5 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">{children}</p>
+  <p className="mt-0.5 text-sm text-pretty text-muted-foreground lg:text-2sm">{children}</p>
 )

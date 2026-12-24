@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react"
 import { play } from "@/lib/motion"
+import { percent } from "@/lib/numbers"
 import { countOn, roll } from "@/lib/reveal"
 import { cn } from "@/lib/utils"
 
@@ -63,12 +64,12 @@ export function Percent({ value }: { value: number }) {
   const box = useRef<HTMLSpanElement>(null)
   const last = useRef<number | null>(null)
   useLayoutEffect(() => {
-    if (last.current !== value) roll(box.current!, last.current, value, 0.08)
+    if (last.current !== value) roll(box.current!, last.current, value, 0)
     last.current = value
   }, [value])
   return (
     <span ref={box} className="share">
-      <span className="value">{`${value}%`}</span>
+      <span className="value">{percent(value)}</span>
       <span className="roll" aria-hidden />
     </span>
   )

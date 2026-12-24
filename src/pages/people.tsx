@@ -6,7 +6,7 @@ import { Meter } from "@/components/progress"
 import { SignedOut } from "@/components/signed-out"
 import { Tabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
-import { plural } from "@/lib/numbers"
+import { percent, plural } from "@/lib/numbers"
 import {
   arrangePeople,
   GROUPS,
@@ -130,27 +130,24 @@ function PersonRow({ person, current }: { person: Matched; current: boolean }) {
         {current && <span className="pill -z-1" aria-hidden />}
         <Avatar person={person} className="size-10 lg:size-7 lg:text-[0.6875rem]" />
         <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
-          <span
-            data-shared={`u/${did}`}
-            className="block max-w-max truncate text-[0.9375rem] leading-5 font-medium lg:text-[0.8125rem]"
-          >
+          <span data-shared={`u/${did}`} className="block max-w-max truncate text-md leading-5 font-medium lg:text-2sm">
             {nameOf(person)}
           </span>
-          <span className="block min-w-0 truncate text-[0.8125rem] leading-4.5 text-muted-foreground lg:hidden">
+          <span className="block min-w-0 truncate text-2sm leading-4.5 text-muted-foreground lg:hidden">
             {relation}
           </span>
-          <span className="hidden min-w-0 truncate text-[0.8125rem] text-muted-foreground lg:block">{`@${handle}`}</span>
+          <span className="hidden min-w-0 truncate text-2sm text-muted-foreground lg:block">{`@${handle}`}</span>
         </span>
-        <span className="hidden w-38 shrink-0 text-[0.8125rem] text-muted-foreground lg:block">{relation}</span>
-        <span className="flex shrink-0 flex-col items-end text-[0.8125rem] leading-4.5 text-muted-foreground tabular-nums lg:w-64 lg:flex-row lg:items-center lg:gap-3">
+        <span className="hidden w-38 shrink-0 text-2sm text-muted-foreground lg:block">{relation}</span>
+        <span className="flex shrink-0 flex-col items-end text-2sm leading-4.5 text-muted-foreground tabular-nums lg:w-64 lg:flex-row lg:items-center lg:gap-3">
           <span className="order-2 lg:order-none lg:mr-auto">
             {match === null ? "Too early to say" : plural(both, "question")}
           </span>
           {match !== null && (
             <>
               <Meter part={match / 100} className="w-16 max-lg:hidden" />
-              <span className="text-[0.9375rem] leading-5 font-semibold text-foreground lg:w-9 lg:text-right lg:text-[0.8125rem]">
-                {`${match}%`}
+              <span className="text-md leading-5 font-semibold text-foreground lg:w-9 lg:text-right lg:text-2sm">
+                {percent(match)}
               </span>
             </>
           )}
@@ -161,7 +158,7 @@ function PersonRow({ person, current }: { person: Matched; current: boolean }) {
 }
 
 const Note = ({ children }: { children: string }) => (
-  <p data-rise className="px-5 py-3 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
+  <p data-rise className="px-5 py-3 text-sm text-pretty text-muted-foreground lg:text-2sm">
     {children}
   </p>
 )
@@ -187,7 +184,7 @@ function Nobody({ isLooking, isOffline }: { isLooking: boolean; isOffline: boole
 function Empty({ title, children, action }: { title: string; children: string; action?: ReactNode }) {
   return (
     <div data-rise role="status" className="px-6 py-16 text-center lg:pt-[16vh]">
-      <p className="mb-1.5 text-lg font-semibold tracking-[-0.014em]">{title}</p>
+      <p className="mb-1.5 text-lg font-semibold">{title}</p>
       <p className="mx-auto mb-5 max-w-sm text-sm text-pretty text-muted-foreground">{children}</p>
       {action}
     </div>

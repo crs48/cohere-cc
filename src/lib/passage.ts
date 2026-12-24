@@ -1,6 +1,6 @@
 import { isWide } from "./cursor"
-import { moveToolbar, places, run, type Place as Spot } from "./glide"
-import { between, isCalm, lasts, play, until } from "./motion"
+import { moveToolbar, places, run, runWithin, type Place as Spot } from "./glide"
+import { between, type Feel, isCalm, lasts, play, until } from "./motion"
 import { listTop, toolbar } from "./parts"
 import { leaving, type Place } from "./router"
 import { alikeUpTo, asBefore, isInView, joinAgain, lookAt, type Seen, setApart } from "./seen"
@@ -71,6 +71,8 @@ const GONE = 0.05
 
 let passage: Passage | null = null
 let depth = 0
+/** Whoever goes back knows already what is there, and wants to go on with it. */
+let pace: Feel = "glide"
 /** How far down the last page was, in pixels. If the next one is shorter, the browser has moved it up by now. */
 export const lastDepth = (): number => depth
 
@@ -169,10 +171,18 @@ interface Offset {
   x: number
   y: number
 }
-const moved =
-  ({ x, y }: Offset) =>
-  (left: number) =>
-    `translate(${x * left}px, ${y * left}px)`
+/** What the list moves by itself as well, when something else happens. */
+const WHOLE = ".question-row, [data-moves], .lens, #toolbar"
+/**
+ * Something goes from so far away to where it is now. How far it still has to go is counted in pixels up and down,
+ * so that the list can take over from there.
+ */
+function comes(element: HTMLElement, { x, y }: Offset, delay = 0): void {
+  const go = element.matches(WHOLE) ? run : runWithin
+  if (Math.abs(y) < 0.5)
+    go(element, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, pace, { delay })
+  else go(element, { transform: (left) => `translate(${(x / y) * left}px, ${left}px)` }, pace, { delay, from: y })
+}
 
 /** Something that goes its own way, and how far what comes after it on the page has to come. */
 interface Carried {
@@ -186,11 +196,18 @@ interface Both {
 }
 type Step = () => void
 
+/** Where something is on its way, from where it is now, and how large. */
+interface Point extends Offset {
+  scale: number
+}
+type Way = (left: number) => Point
+
 /** Shows how the new page came about. By now it is there, and as far down as it should be. */
 export function arrive(): void {
   const last = passage
   passage = null
   if (!last) return
+  pace = last.left.startsWith("q/") && !last.picked ? "swift" : "glide"
   // First everything is measured, and only then does anything move.
   const steps = last.same ? again(last) : anew(last)
   for (const step of steps) step()
@@ -236,7 +253,7 @@ function along(last: Passage, main: Both, hasLogo: boolean): Step[] {
     const { left, top } = answers.getBoundingClientRect()
     const below = { x: before.box.left - left, y: before.box.top - top }
     carried.push({ element: answers, below })
-    steps.push(() => run(answers, { transform: moved(below) }, "glide"))
+    steps.push(() => comes(answers, below))
     // The bar is the same on both pages, and so are the buttons. Only what is written below the bar is not.
     if (answers.hasAttribute("data-answered")) steps.push(...fadeIn([...answers.querySelectorAll(".answer")], CROSSING))
   }
@@ -260,7 +277,8 @@ function around(last: Passage, { was, now }: Both, carried: Carried[], { above, 
   const [article, row] = [now.element.closest("article"), now.element.closest(".question-row")]
   const own = carried.map(({ element }) => element)
   const isNewBar = !isWide() && !hasLogo
-  const fits = whenTheyFit({ was, now }, above)
+  const way = straight({ was, now }, above)
+  const fits = whenTheyFit({ was, now }, way)
   const steps: Step[] = isNewBar && !isCovered ? fadeIn(all("main header").filter(isInView)) : []
   let by = above
   for (const element of inOrder([...parts(own, `${RISES}, #toolbar`), ...own])) {
@@ -270,9 +288,10 @@ function around(last: Passage, { was, now }: Both, carried: Carried[], { above, 
       continue
     }
     if (element.id === "toolbar") {
-      const step = moveToolbar(by.y, "glide")
+      const step = moveToolbar(by.y, pace)
       if (step) steps.push(step)
-      if (step || !isCovered) steps.push(...fadeIn([element], CROSSING))
+      // Its ground is there at once, because the list goes by below it.
+      if (step || !isCovered) steps.push(...fadeIn([...element.children], CROSSING))
       continue
     }
     const { top, bottom, left, right, width } = element.getBoundingClientRect()
@@ -287,8 +306,7 @@ function around(last: Passage, { was, now }: Both, carried: Carried[], { above, 
     // At the end of the line, the words have to become small enough first.
     if (row && isWide() && element.matches(".answers")) {
       const line = now.lines[0]?.ends.at(-1) ?? 0
-      const end = (way: number) => now.box.left + above.x * way + line * between(was.size / now.size, 1, way)
-      delay = until("glide", (way) => end(way) < left - 12)
+      delay = until(pace, (rest) => endOf(line, now, way(rest)) < left - 12)
     }
     // Beside it, only what is close by keeps to its side, such as the mark in front of it. Nothing begins off the screen.
     const isMark = element.matches("svg")
@@ -296,10 +314,10 @@ function around(last: Passage, { was, now }: Both, carried: Carried[], { above, 
     let x = isBeside && right + by.x <= innerWidth ? by.x : 0
     if (isMark && left + x < 0) {
       x = 0
-      delay = until("glide", (way) => now.box.left + above.x * way > right + 4)
+      delay = until(pace, (rest) => now.box.left + above.x * rest > right + 4)
     }
     const from = { x, y: by.y }
-    if (!onlyFades(element)) steps.push(() => run(element, { transform: moved(from) }, "glide"))
+    if (!onlyFades(element)) steps.push(() => comes(element, from))
     steps.push(...fadeIn([element], delay))
   }
   return steps
@@ -349,14 +367,15 @@ function leave({ pieces, seen }: Passage, { was, now }: Both, bars: Piece[], car
     if (answers && below) {
       const same = answers.querySelector<HTMLElement>(answers.hasAttribute("data-answered") ? ".bar" : ".answers")
       ;(same ?? answers).style.visibility = "hidden"
-      play(answers, { transform: (left) => `translateY(${(below.y - by.y) * (left - 1)}px)` }, "glide")
+      play(answers, { transform: (left) => `translateY(${(below.y - by.y) * (left - 1)}px)` }, pace)
     }
     // Nobody should take these for what the new page has.
     for (const ghost of [page, bar])
       for (const name of MARKS) for (const each of ghost.querySelectorAll(`[${name}]`)) each.removeAttribute(name)
-    play(moving, { transform: (left) => `translateY(${by.y * (left - 1)}px)` }, "glide")
+    play(moving, { transform: (left) => `translateY(${by.y * (left - 1)}px)` }, pace)
     for (const ghost of [page, bar]) {
-      const { lasts: time } = play(ghost, { opacity: (left) => left }, "vanish", { leaves: true })
+      // Before the new one can be read, there is hardly anything left of it.
+      const { lasts: time } = play(ghost, { opacity: (left) => left ** 2 }, "vanish", { leaves: true })
       setTimeout(() => ghost.remove(), time)
     }
   }
@@ -376,14 +395,14 @@ function stay(element: HTMLElement, last: Stay | undefined): Stayed | null {
   const by = { x: box.left - left, y: box.top - top }
   if (Math.hypot(by.x, by.y) > NEAR) return null
   const steps: Step[] = []
-  if (Math.hypot(by.x, by.y) > 0.5) steps.push(() => run(element, { transform: moved(by) }, "glide"))
+  if (Math.hypot(by.x, by.y) > 0.5) steps.push(() => comes(element, by))
   const chips = chipsIn(element)
   const [was, is] = [chips[filled], chips.find(isFilled)]
   // Without a topic to bring to the middle, there is no reason to move.
   if (!is) element.scrollLeft = scroll
   const aside = { x: element.scrollLeft - scroll, y: 0 }
   const row = chips[0]?.parentElement
-  if (row && Math.abs(aside.x) > 0.5) steps.push(() => run(row, { transform: moved(aside) }, "glide"))
+  if (row && Math.abs(aside.x) > 0.5) steps.push(() => comes(row, aside))
   if (row && was && is && was !== is && !isCalm()) steps.push(refill(row, was, is))
   return { element, by, steps }
 }
@@ -460,7 +479,7 @@ function again({ rows, start, edge }: Passage): Step[] {
   page.push(
     ...all("#end")
       .filter(isInView)
-      .map((each) => appear(each, 0, { waits: true })),
+      .map((each) => appear(each, 0, { wait: PASSED })),
   )
   if (!makeRoom) return [...page, ...seen.map((row) => appear(row, order++))]
   // Those that go out of view are still there on their way, or the screen would be empty where they were.
@@ -468,7 +487,7 @@ function again({ rows, start, edge }: Passage): Step[] {
     .filter((row) => isInView(row) || wasInView(row))
     .map((row) => {
       const by = (rows.get(row)?.top ?? Number.POSITIVE_INFINITY) - row.getBoundingClientRect().top
-      if (Math.abs(by) > innerHeight) return appear(row, order++, { waits: true })
+      if (Math.abs(by) > innerHeight) return appear(row, order++, { wait: PASSED })
       return () => run(row, { transform: (left: number) => `translateY(${left}px)` }, "glide", { from: by })
     })
   return [...page, ...steps]
@@ -490,45 +509,62 @@ function nextTo(last: Passage, staying: Stayed[]): Step[] {
   const isStaying = (within: string | undefined) => staying.some(({ element }) => element.dataset.stays === within)
   const steps = staying.flatMap(({ steps }) => steps)
   const own = staying.map(({ element }) => element)
-  const ways: Both[] = []
+  const names: { now: Seen; way: Way }[] = []
   for (const name of [last.picked, last.left]) {
     const both = onBoth(last, name)
     if (!both || isStaying(both.was.within) || isStaying(both.now.within)) continue
-    ways.push(both)
+    const way = past(both)
+    names.push({ now: both.now, way })
     // A chip comes up like any other. Only its word is still on its way.
-    if (both.now.element.closest(".chips")) steps.push(lands(both))
+    if (both.now.element.closest(".chips")) steps.push(lands(both, way))
     else {
-      steps.push(goes(both, offset(both), { isPast: true }))
+      steps.push(goes(both, offset(both), way))
       own.push(both.now.element)
     }
   }
   const shift = staying.find(({ element }) => element.id === "toolbar")?.by.y
-  return [...steps, ...afresh(last, own, ways, shift)]
+  return [...steps, ...afresh(last, own, names, shift)]
 }
 
-/** Another page altogether, apart from what has a way of its own to go. What is in the way of that waits until it has passed. */
-function afresh(last: Passage, own: HTMLElement[] = [], ways: Both[] = [], shift = 0): Step[] {
-  const boxes = ways.flatMap(({ was, now }) => [was.box, now.box])
-  const [from, to] = [Math.min(...boxes.map(({ top }) => top)), Math.max(...boxes.map(({ bottom }) => bottom))]
-  const isInTheWay = (element: HTMLElement) => {
-    const { top, bottom } = element.getBoundingClientRect()
-    return top < to && bottom > from
-  }
+/** Another page altogether, apart from the names that have a way of their own to go. What one of them passes waits for that. */
+function afresh(last: Passage, own: HTMLElement[] = [], names: { now: Seen; way: Way }[] = [], shift = 0): Step[] {
   let order = 0
   return parts(own)
     .filter((element) => isInView(element) && !isAlike(element, last))
     .map((element) => {
+      const passed = names.map(({ now, way }) => whenPassed(element, now, way))
       // On a phone the logo may have to make room first.
-      const waits = isInTheWay(element) || (element.dataset.same !== undefined && !isWide())
-      return appear(element, waits ? 0 : order++, { waits, shift })
+      if (element.dataset.same !== undefined && !isWide()) passed.push(PASSED)
+      const wait = Math.max(0, ...passed)
+      return appear(element, wait > 0 ? 0 : order++, { wait, shift })
     })
 }
 
+/** When a name on its way has left what an element takes up, in seconds. It may never get there. */
+function whenPassed(element: HTMLElement, { box }: Seen, way: Way): number {
+  const { left, right, top, bottom } = element.getBoundingClientRect()
+  const touches = (at: number) => {
+    const { x, y, scale } = way(at)
+    const [from, down] = [box.left + x, box.top + y]
+    const [to, end] = [from + box.width * scale, down + box.height * scale]
+    return from < right + AIR && to > left - AIR && down < bottom - AIR && end > top + AIR
+  }
+  // It may come from a row of topics, or go to one. It lies above the others there, and hides them.
+  if (touches(0) || element.querySelector(".chips")) return 0
+  let at = 0
+  while (at < 1 && !touches(at)) at += 0.02
+  return at < 1 ? Math.max(0, until(pace, (left) => left < at) - SOON) : 0
+}
+/** There is so much room above and below the letters of a line, and between two words next to each other, in pixels. */
+const AIR = 6
+/** So long, in seconds, there is next to nothing to be seen of what comes up. */
+const SOON = 0.05
+
 /** Something new comes up, a moment after what is above it, or once what is on its way through here has passed. */
-function appear(element: HTMLElement, order: number, { waits = false, shift = 0 } = {}): Step {
-  const opacity = (left: number) => 1 - (left / RISE) * (waits ? 1 : 1 - FAINT)
+function appear(element: HTMLElement, order: number, { wait = 0, shift = 0 } = {}): Step {
+  const opacity = (left: number) => 1 - (left / RISE) * (wait > 0 ? 1 : 1 - FAINT)
   const transform = (left: number) => `translateY(${left}px)`
-  const how = { from: RISE, delay: Math.min(order, LAST) * STEP + (waits ? PASSED : 0) }
+  const how = { from: RISE, delay: Math.min(order, LAST) * STEP + wait }
   if (onlyFades(element)) return () => play(element, { opacity }, "swift", how)
   if (Math.abs(shift) < 0.5) return () => run(element, { opacity, transform }, "swift", how)
   return () => {
@@ -550,27 +586,27 @@ function offset({ was, now }: Both): Offset {
  * time. The others stay where they were until there is room for them on their new line, because
  * while it is still larger they would run off the screen. Then the one goes over into the other.
  */
-function goes({ was, now }: Both, { x, y }: Offset, { isPast = false } = {}): Step {
+function goes({ was, now }: Both, { x, y }: Offset, past?: Way): Step {
   const { element } = now
   const larger = was.size / now.size
   const isText = Math.abs(larger - 1) > 0.01
   if (!isText && Math.hypot(x, y) < 0.5) return () => {}
-  const scale = (left: number) => between(larger, 1, left)
-  // Out of a row of words, it leaves the row before it goes to the side.
-  const yet = (left: number) => y * (isPast ? left ** 3 : left)
-  const transform = (left: number) => `translate(${x * left}px, ${yet(left)}px) scale(${scale(left)})`
+  const way = past ?? straight({ was, now }, { x, y })
+  const transform = drawn(way)
   return () => {
-    run(element, { transform }, "glide")
+    runWithin(element, { transform }, pace)
     if (!isText || isCalm()) return
+    if (past) play(element, inBetween(was, now), pace)
     const holder = element.closest<HTMLElement>(".question-row, [data-row]") ?? element
-    holder.dataset.carried = isPast ? "past" : ""
-    setTimeout(() => delete holder.dataset.carried, lasts("glide"))
+    // Only a name that leaves a row of others passes over them.
+    holder.dataset.carried = past && larger < 1 ? "past" : ""
+    setTimeout(() => delete holder.dataset.carried, lasts(pace))
 
     const alike = alikeUpTo(was.lines, now.lines)
     const { lines, words } = alike
     if (lines === was.lines.length && lines === now.lines.length) return
     const rest = setApart(element, now.lines.slice(0, lines).reduce((sum, { words }) => sum + words.length, 0) + words)
-    const delay = whenTheyFit({ was, now }, { x, y })
+    const delay = whenTheyFit({ was, now }, way)
     if (rest) {
       const how = { delay: delay + CROSSING }
       const { lasts: time } = play(rest, { opacity: (left) => 1 - left }, "swift", how)
@@ -578,18 +614,53 @@ function goes({ was, now }: Both, { x, y }: Offset, { isPast = false } = {}): St
     }
     const ghost = asBefore(was, now, alike)
     document.body.append(ghost)
-    play(ghost, { transform }, "glide")
+    play(ghost, { transform }, pace)
     const { lasts: time } = play(ghost, { opacity: (left) => left * was.rest }, "vanish", { delay, leaves: true })
     setTimeout(() => ghost.remove(), time)
   }
 }
+/** Words that become smaller do so early on, because then there is room sooner for those that come from the next line. */
+function straight({ was, now }: Both, { x, y }: Offset): Way {
+  const larger = was.size / now.size
+  const sooner = larger > 1 ? 2 : 1
+  return (left) => ({ x: x * left, y: y * left, scale: between(larger, 1, left ** sooner) })
+}
+
+const drawn =
+  (way: Way) =>
+  (left: number): string => {
+    const { x, y, scale } = way(left)
+    return `translate(${x}px, ${y}px) scale(${scale})`
+  }
+
+/**
+ * The name of a topic goes through a row of others. Out of it, it leaves the row before it goes to the side. Into it,
+ * it goes to the side first, and is as small as the others by the time it is among them.
+ */
+function past(both: Both): Way {
+  const { x, y } = offset(both)
+  const larger = both.was.size / both.now.size
+  if (larger < 1) return (left) => ({ x: x * left, y: y * left ** 3, scale: between(larger, 1, left) })
+  return (left) => ({ x: x * left ** 3, y: y * left, scale: between(larger, 1, left ** 2) })
+}
+
+/** It does not only become larger or smaller, but also bolder or thinner, darker or paler. */
+function inBetween(was: Seen, now: Seen): Record<string, (left: number) => string | number> {
+  const [from, to] = [was, now].map(({ color }) => color.match(/[\d.]+/g)!.map(Number)) as [number[], number[]]
+  return {
+    color: (left) => `rgb(${from.slice(0, 3).map((each, i) => between(each, to[i]!, left))})`,
+    fontWeight: (left) => between(was.weight, now.weight, left),
+  }
+}
+
 /** When there is room for the words that are on another line now, in seconds. */
-function whenTheyFit({ was, now }: Both, { x }: Offset): number {
+function whenTheyFit({ was, now }: Both, way: Way): number {
   const { lines } = alikeUpTo(was.lines, now.lines)
   const longest = Math.max(0, ...now.lines.slice(lines).map(({ ends }) => ends.at(-1)!))
-  const end = (left: number) => now.box.left + x * left + longest * between(was.size / now.size, 1, left)
-  return until("glide", (left) => end(left) <= innerWidth - EDGE)
+  return until(pace, (left) => endOf(longest, now, way(left)) <= innerWidth - EDGE)
 }
+/** Where a line ends that is so long in the end, while it is on its way. */
+const endOf = (long: number, { box }: Seen, { x, scale }: Point): number => box.left + x + long * scale
 /** Words keep this far from the edge of the screen, in pixels. */
 const EDGE = 8
 
@@ -597,19 +668,15 @@ const EDGE = 8
  * A heading becomes the word on its chip again. The row the chip is in would cut it off on its way
  * there, so it goes by itself, and the chip waits for it.
  */
-function lands(both: Both): Step {
-  const { was, now } = both
-  const { x, y } = offset(both)
-  // It goes to the side first, above the others, and then into its place among them.
-  const transform = (left: number) =>
-    `translate(${x * left ** 3}px, ${y * left}px) scale(${between(was.size / now.size, 1, left)})`
+function lands({ was, now }: Both, way: Way): Step {
+  const transform = drawn(way)
   return () => {
     if (isCalm()) return
     const ghost = asBefore(was, now)
     ghost.dataset.past = ""
     document.body.append(ghost)
     now.element.style.visibility = "hidden"
-    const { lasts: time } = play(ghost, { transform }, "glide", { leaves: true })
+    const { lasts: time } = play(ghost, { transform, ...inBetween(was, now) }, "glide", { leaves: true })
     setTimeout(() => {
       ghost.remove()
       now.element.style.visibility = ""

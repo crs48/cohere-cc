@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef } from "react"
-import { Title } from "@/components/chrome"
+import { PAGE_TITLE, Title } from "@/components/chrome"
 import { childrenOf, trail, withDescendants } from "@/lib/arrange"
 import { Link } from "@/lib/router"
 import { store, useSubject, useSubjectLater } from "@/sync/client"
@@ -105,7 +105,7 @@ export function TopicPicker({ topicId, address }: Props) {
             <Crumbs path={[{ id: null, name: "All topics" }, ...path.slice(0, -1)]} address={address} stay />
           </nav>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h1 data-shared={`t/${topic.id}`} className="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em]">
+            <h1 data-shared={`t/${topic.id}`} className={PAGE_TITLE}>
               {topic.name}
             </h1>
             <Progress topicId={topic.id} />
@@ -158,7 +158,7 @@ function Progress({ topicId }: { topicId: string }) {
   const questions = [...store.questions.values()].filter((question) => inTopic.has(question.topicId))
   const answered = questions.filter((question) => store.isAnswered(question.id)).length
   return (
-    <p className="shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums">
+    <p className="shrink-0 text-2sm text-muted-foreground tabular-nums">
       {`${answered} of ${questions.length} answered`}
     </p>
   )

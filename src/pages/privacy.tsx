@@ -87,8 +87,8 @@ export function Privacy() {
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <section data-rise>
-    <h2 className="mb-1.5 font-semibold tracking-[-0.011em] lg:text-[0.9375rem]">{title}</h2>
-    <ul className="flex list-disc flex-col gap-1.5 pl-4.5 text-[0.9375rem] leading-6 text-pretty text-muted-foreground marker:text-faint lg:text-sm lg:leading-5.5">
+    <h2 className="mb-1.5 font-semibold lg:text-md">{title}</h2>
+    <ul className="flex list-disc flex-col gap-1.5 pl-4.5 text-md leading-6 text-pretty text-muted-foreground marker:text-faint lg:text-sm lg:leading-5.5">
       {children}
     </ul>
   </section>

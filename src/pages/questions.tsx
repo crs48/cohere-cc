@@ -59,10 +59,10 @@ export function Questions({ topicId }: { topicId: string | null }) {
       <Header title={<Where topicId={topic?.id ?? null} address={address} />} stays={term !== ""}>
         <SearchField search={search} />
       </Header>
-      <div data-moves data-rise>
+      <div data-moves data-rise data-apart>
         <Fold open={!term}>
           {isNewcomer() && topicId === null && (
-            <p className="px-list pt-0.5 pb-4 text-xl leading-7 font-semibold tracking-[-0.018em] text-balance low:hidden lg:pt-6 lg:pb-5">
+            <p className="px-list pt-0.5 pb-4 text-xl leading-7 font-semibold text-balance low:hidden lg:pt-6 lg:pb-5">
               <span className="max-lg:block">Agree, disagree or pass, </span>
               <span className="text-muted-foreground">and see where everyone stands.</span>
             </p>
@@ -95,7 +95,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>
       {close && (
-        <p data-moves className="px-list py-2.5 text-[0.8125rem] text-muted-foreground">
+        <p data-moves className="px-list py-2.5 text-2sm text-muted-foreground">
           No question has all of these words.{" "}
           <Link to={askPath({ text: term })} className="font-medium text-foreground underline">
             Ask it yourself

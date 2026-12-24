@@ -95,7 +95,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
         />
         {close.length > 0 && (
           <div className="border-t px-4 pt-3 pb-1">
-            <h2 className="text-[0.8125rem] font-medium text-muted-foreground">Similar questions</h2>
+            <h2 className="text-2sm font-medium text-muted-foreground">Similar questions</h2>
             <ul ref={list}>
               {close.map((other) => (
                 <li
@@ -103,12 +103,12 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
                   data-key={other.id}
                   className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-2.5 last:border-b-0"
                 >
-                  <p className="min-w-[min(10rem,100%)] flex-1 text-[0.9375rem] leading-snug text-pretty lg:text-sm">
+                  <p className="min-w-[min(10rem,100%)] flex-1 text-md leading-snug text-pretty lg:text-sm">
                     {other.body}
                   </p>
                   <Confirm
                     trigger={
-                      <Button variant="outline" size="lg" className="lg:h-7 lg:text-[0.8125rem]">
+                      <Button variant="outline" size="lg" className="lg:h-7 lg:text-2sm">
                         Same as this
                       </Button>
                     }
@@ -123,10 +123,10 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
             </ul>
           </div>
         )}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 border-t p-3 lg:flex lg:justify-end">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 border-t p-2.5 lg:flex lg:justify-end">
           <Confirm
             trigger={
-              <Button variant="outline" size="lg" className="h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]">
+              <Button variant="outline" size="lg" className="h-11 text-md lg:h-8 lg:px-3 lg:text-2sm">
                 Decline
               </Button>
             }
@@ -136,7 +136,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
           >
             {`Whoever asked “${question.body}” hears that it wasn’t approved, and nobody can ask it again in the same words. This can’t be undone.`}
           </Confirm>
-          <Button type="submit" size="lg" className="h-11 text-[0.9375rem] lg:h-8 lg:px-3 lg:text-[0.8125rem]">
+          <Button type="submit" size="lg" className="h-11 text-md lg:h-8 lg:px-3 lg:text-2sm">
             Publish
           </Button>
         </div>

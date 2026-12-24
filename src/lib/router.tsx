@@ -35,6 +35,8 @@ const HOMES = new Set(["/", "/topics", "/people", "/you"])
 const isTopic = (path: string): boolean => path.startsWith("/t/")
 /** Whoever comes here from elsewhere has not been on any of them. */
 const homeOf = (path: string): string => (path.startsWith("/u/") ? "/people" : "/")
+/** Whether it is one of those or belongs to one. Where you ask a question, for one, is nowhere in particular. */
+export const isPart = (path: string): boolean => HOMES.has(path) || isTopic(path) || /^\/[qu]\//.test(path)
 
 history.scrollRestoration = "manual"
 let place = read()

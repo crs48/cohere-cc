@@ -1,7 +1,7 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react"
 import { Glyph } from "@/components/glyph"
 import { answer } from "@/lib/answering"
-import { formatCount, shares } from "@/lib/numbers"
+import { formatCount, percent, shares } from "@/lib/numbers"
 import { titleOf } from "@/lib/parts"
 import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
@@ -60,7 +60,7 @@ export function Answers({ id, open, exact = false }: { id: string; open: boolean
             </span>
             {answered && (
               <span className="share">
-                <span className="value">{`${share[side]}% `}</span>
+                <span className="value">{`${percent(share[side])} `}</span>
                 <span className="roll" aria-hidden />
               </span>
             )}

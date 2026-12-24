@@ -1,5 +1,5 @@
 import { answer, idOf, inSight, meantBy } from "./answering"
-import { cursor } from "./cursor"
+import { cursor, isWide } from "./cursor"
 import { between, type Feel, isCalm, type Playing, play } from "./motion"
 import { placeOf } from "./parts"
 import { choiceOf, type Side } from "./reveal"
@@ -173,18 +173,19 @@ function end({ touches, timeStamp }: TouchEvent): void {
 }
 
 /**
- * A tap while the question was showing that it can be pulled aside. Nobody aims at something that
- * moves by itself, so what counts is what has its place under the finger, and not what is there now.
+ * A tap while the question was showing that it can be pulled aside. Somebody may have aimed at what they
+ * saw, or at what was there before it began to move. If that is the same, it counts. If not, nobody can
+ * know what they meant, and the question only goes home.
  */
 function tap({ row, x, y, at }: Pull): void {
-  const meant = meantBy(row, { clientX: x + at, clientY: y })
-  const below = document.elementFromPoint(x + at, y)
+  const [seen, meant] = [x, x + at].map((clientX) => meantBy(row, { clientX, clientY: y }))
+  const [link, resting] = [x, x + at].map((x) => document.elementFromPoint(x, y)?.closest<HTMLElement>("a"))
   swallowUntil = performance.now() + AFTER_TAP
   letGo(null)
-  if (meant) {
+  if (seen && seen === meant) {
     row.dataset.pulled = "back"
-    answer(idOf(row), choiceOf(meant))
-  } else (below?.closest<HTMLElement>(".question-row a") ?? row).click()
+    answer(idOf(row), choiceOf(seen))
+  } else if (!seen && !meant && link === resting) link?.click()
 }
 
 /** How fast the finger was going at the end. */
@@ -200,23 +201,37 @@ function letGo(side: Side | null, speed = 0): void {
   const { row, card, at, beside } = pull
   pull = null
   if (!beside) return
+  let isPart = false
   if (side) {
     beside.count(true)
     row.dataset.pulled = "back"
     const { offsetHeight: height } = row
-    const feel = answer(idOf(row), choiceOf(side), { pulled: true })
-    beside.shrink(height, feel)
+    // What you have pulled out becomes a part of the result, unless that is at the other end of the line.
+    const label = isWide() || said(row) ? undefined : beside.element
+    const feel = answer(idOf(row), choiceOf(side), { pulled: true, label })
+    isPart = label !== undefined && said(row) !== undefined
+    if (!isPart) beside.shrink(height, feel)
   }
   // The answer is given, and only now does the question go back, at the speed at which you let it go.
-  const playing = play(card, { transform: (left) => `translateX(${left}px)` }, "settle", { from: at, speed })
+  const back = { from: at, speed }
+  const playing = play(card, { transform: (left) => `translateX(${left}px)` }, "settle", back)
   card.style.removeProperty("transform")
-  beside.close(at, speed)
+  // The result does not go along with it: it is on its way to its place already.
+  const answers = card.querySelector<HTMLElement>(".answers")!
+  const stay = { transform: (left: number) => `translateX(${-left}px)` }
+  const staying = isPart ? play(answers, stay, "settle", back) : undefined
+  if (isPart) beside.remove()
+  else beside.close(at, speed)
   const end = () => {
     clearTimeout(timer)
     returning.delete(card)
     playing.cancel()
     beside.remove()
     delete row.dataset.pulled
+    // Caught by a finger on the way, it catches up.
+    const { left = 0 } = staying?.now() ?? {}
+    staying?.cancel()
+    if (Math.abs(left) > 1) play(answers, stay, "swift", { from: left })
   }
   const timer = setTimeout(end, playing.lasts)
   returning.set(card, { playing, end })
@@ -299,28 +314,29 @@ const shown = (at: number, from: number, to: number): number => Math.min(1, Math
 class Beside {
   readonly side: Side
   counts = false
-  readonly #element = document.createElement("div")
+  readonly element = document.createElement("div")
   /** How wide it has to be for the whole word. */
   readonly #room: number
 
   constructor(row: HTMLElement, side: Side) {
     this.side = side
-    this.#element.className = "beside"
-    this.#element.dataset.side = side
-    this.#element.setAttribute("aria-hidden", "true")
-    const glyph = row.querySelector(`.answer[data-side="${side}"] .glyph`)!.cloneNode(true)
+    this.element.className = "beside"
+    this.element.dataset.side = side
+    this.element.setAttribute("aria-hidden", "true")
+    const sign = row.querySelector(`.answer[data-side="${side}"] .mark`)!.cloneNode(true)
     const name = document.createElement("span")
+    name.className = "word"
     name.textContent = NAMES[side]
-    this.#element.append(glyph, name)
-    row.append(this.#element)
+    this.element.append(sign, name)
+    row.append(this.element)
     this.#room = GAP + name.offsetWidth + 6
   }
 
   show(at: number): void {
-    const { style } = this.#element
+    const { style } = this.element
     style.width = `${Math.max(0, at - GAP)}px`
     style.opacity = String(shown(at, GAP, GAP + 10))
-    const [sign, word] = this.#element.children as unknown as [HTMLElement, HTMLElement]
+    const [sign, word] = this.element.children as unknown as [HTMLElement, HTMLElement]
     sign.style.opacity = String(this.#sign(at))
     word.style.opacity = String(this.#word(at))
     // Until there is a word below it, the sign is in the middle.
@@ -336,16 +352,16 @@ class Beside {
   count(counts: boolean, quietly = false): void {
     if (counts === this.counts) return
     this.counts = counts
-    this.#element.toggleAttribute("data-counts", counts)
+    this.element.toggleAttribute("data-counts", counts)
     if (!counts) return
     if (!quietly) navigator.vibrate?.(10)
-    play(this.#element.firstElementChild!, { transform: (left) => `scale(${1.2 - left * 0.2})` }, "pop")
+    play(this.element.firstElementChild!, { transform: (left) => `scale(${1.2 - left * 0.2})` }, "pop")
   }
 
   /** The question becomes lower with its answer, and so does this, as the next one comes up below it. */
   shrink(from: number, feel: Feel): void {
-    const to = this.#element.offsetHeight
-    if (from !== to) play(this.#element, { height: (left) => `${between(from, to, left)}px` }, feel)
+    const to = this.element.offsetHeight
+    if (from !== to) play(this.element, { height: (left) => `${between(from, to, left)}px` }, feel)
   }
 
   close(from: number, speed: number): void {
@@ -353,15 +369,15 @@ class Beside {
     const rest = (left: number) => (Math.sign(left) === Math.sign(from) ? Math.abs(left) : 0)
     const width = (left: number) => `${Math.max(0, rest(left) - GAP)}px`
     const opacity = (left: number) => shown(rest(left), GAP, GAP + 10)
-    const [sign, word] = this.#element.children as unknown as [HTMLElement, HTMLElement]
-    play(this.#element, { width, opacity }, "settle", { from, speed })
+    const [sign, word] = this.element.children as unknown as [HTMLElement, HTMLElement]
+    play(this.element, { width, opacity }, "settle", { from, speed })
     play(sign, { opacity: (left) => this.#sign(rest(left)) }, "settle", { from, speed })
     play(word, { opacity: (left) => this.#word(rest(left)) }, "settle", { from, speed })
-    for (const each of [this.#element, sign, word]) each.style.opacity = "0"
-    this.#element.style.width = isCalm() ? "0" : ""
+    for (const each of [this.element, sign, word]) each.style.opacity = "0"
+    this.element.style.width = isCalm() ? "0" : ""
   }
 
   remove(): void {
-    this.#element.remove()
+    this.element.remove()
   }
 }

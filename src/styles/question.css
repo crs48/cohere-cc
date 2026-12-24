@@ -90,6 +90,12 @@
     column-gap: var(--space);
     padding: 0.875rem var(--edge);
   }
+  @media not all and (min-width: 64rem) {
+    /* The same air on three sides of the buttons. */
+    .question-row[data-current]:not([data-answered]) .face {
+      padding-bottom: 0.75rem;
+    }
+  }
   .face > h3 {
     font-size: 1rem;
     line-height: 1.375rem;
@@ -113,6 +119,7 @@
     min-height: 1.125rem;
     font-size: 0.8125rem;
     line-height: 1.125rem;
+    letter-spacing: -0.006em;
     color: var(--muted-foreground);
   }
   .meta a {
@@ -290,7 +297,7 @@
     --above: min(50% - 0.5rem, (19rem - 100vw) * 999);
     margin: 0 max(0px, var(--above)) 0 max(-0.125rem, var(--above));
     color: var(--tint);
-    transform-origin: 0 0;
+    transform-origin: 50% 0;
   }
   .mark > * {
     grid-area: 1 / 1;
@@ -334,7 +341,7 @@
      * way down the list. With large text, the number goes above its word before anything overlaps.
      */
     --last: 6.9rem;
-    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, var(--last));
+    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, max(var(--last), (100% - 1rem) / 3));
     margin: 0.625rem 0 -0.625rem;
   }
   @media (max-width: 21.875rem) {
@@ -362,7 +369,7 @@
     font-size: 0.8125rem;
     line-height: 1.125rem;
     font-weight: 400;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.006em;
     color: var(--muted-foreground);
   }
   .answers[data-answered] .answer::after {
@@ -429,6 +436,9 @@
   .share[data-rolling]:not(.tally) .roll::after {
     content: "%";
   }
+  .share[data-rolling] .roll::before {
+    content: attr(data-sign);
+  }
   .roll > span {
     white-space: pre;
   }
@@ -439,11 +449,14 @@
     height: var(--thick);
     pointer-events: none;
   }
-  .part {
+  .part,
+  .spare {
     position: absolute;
     inset: 0;
     height: 100%;
     background: var(--tint);
+  }
+  .part {
     clip-path: var(--clip);
   }
   /* The words on the button you have just pressed, in white on its colour. */
@@ -456,10 +469,9 @@
     white-space: nowrap;
     color: #fff;
   }
-  .part > .copy.mark {
-    width: 1rem;
-  }
   .part > .copy .glyph {
+    width: 112.5%;
+    height: 112.5%;
     opacity: 1;
     transform: none;
   }
@@ -565,7 +577,7 @@
     }
     /* Whoever is writing types letters, and does not answer with them. */
     html[data-typing] .answers kbd {
-      opacity: 0;
+      opacity: 0.35;
     }
     .question-row .answers:not([data-answered]) kbd {
       font-size: 0.6875rem;
@@ -706,8 +718,9 @@
     background: var(--lens);
     color: var(--muted-foreground);
     font-size: 0.75rem;
-    line-height: 1rem;
-    font-weight: 550;
+    line-height: normal;
+    font-weight: 500;
+    letter-spacing: -0.011em;
     white-space: nowrap;
     pointer-events: none;
     transition:
@@ -723,16 +736,26 @@
   .beside > * {
     flex: none;
   }
-  .beside > .glyph {
-    width: 1.625rem;
-    height: 1.625rem;
+  .beside > .mark {
+    width: 1.4375rem;
+    height: 1.4375rem;
+    margin: 0 0 0.0625rem;
+    color: inherit;
+    transform-origin: center;
+  }
+  .beside .glyph {
+    width: 112.5%;
+    height: 112.5%;
+  }
+  .beside .dot {
+    display: none;
   }
   .beside[data-counts] {
     background: var(--deep);
     color: #fff;
     transition: none;
   }
-  .beside[data-counts] > .glyph {
+  .beside[data-counts] > .mark {
     transform: scale(1.2);
   }
 }

@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from "react"
 import { Avatar } from "@/components/avatar"
-import { Column, Header, Title } from "@/components/chrome"
+import { Column, Header, PAGE_TITLE, Title } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { Percent } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
@@ -14,6 +14,7 @@ import { formatCount, plural } from "@/lib/numbers"
 import { firstNameOf, nameOf, relationOf } from "@/lib/people"
 import { Link, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useMe, useProfile, useSubject } from "@/sync/client"
 import { ENOUGH, type Profile as Known } from "../../shared/people.ts"
 import type { Person } from "../../shared/protocol.ts"
@@ -69,13 +70,10 @@ function Head({ person, children }: { person: Person; children: ReactNode }) {
     <div data-moves data-rise className="flex items-center gap-4 px-5 pt-2 pb-5 lg:pt-9">
       <Avatar person={person} className="size-16 text-xl" />
       <div className="min-w-0">
-        <h1
-          data-shared={`u/${did}`}
-          className="max-w-max truncate text-[1.375rem] leading-7 font-semibold tracking-[-0.02em]"
-        >
+        <h1 data-shared={`u/${did}`} className={cn(PAGE_TITLE, "max-w-max truncate")}>
           {nameOf(person)}
         </h1>
-        <p className="flex flex-wrap gap-x-1.5 text-sm text-muted-foreground lg:text-[0.8125rem]">
+        <p className="flex flex-wrap gap-x-1.5 text-sm text-muted-foreground lg:text-2sm">
           <a
             href={`https://bsky.app/profile/${did}`}
             target="_blank"
@@ -218,7 +216,7 @@ function Questions({ title, hint, ids }: { title: string; hint?: string; ids: st
         <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{formatCount(ids.length)}</span>
       </h2>
       {hint && (
-        <p data-moves data-rise className="px-5 pb-2 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
+        <p data-moves data-rise className="px-5 pb-2 text-sm text-pretty text-muted-foreground lg:text-2sm">
           {hint}
         </p>
       )}

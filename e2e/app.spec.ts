@@ -112,6 +112,32 @@ test.describe("on the very first visit", () => {
     await page.waitForTimeout(2_500)
     await expect(page.locator(".beside")).toHaveCount(0)
   })
+
+  for (const target of ["a button", "the word beside it"]) {
+    test(`while it shows that, a tap on ${target} never gives an answer nobody saw there`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(!isMobile, "only a finger can pull it")
+      await page.goto("/t/compete-cooperate")
+      const first = rows(page).first()
+      const pass = button(first, "Pass")
+      const middle = page.viewportSize()!.width / 2
+      // It leans over so far that this button is where another one has its place.
+      const aside = async () => {
+        const { x, width } = (await pass.boundingBox())!
+        return Math.abs(x + width / 2 - middle)
+      }
+      await expect.poll(aside, { intervals: [16], timeout: 10_000 }).toBeGreaterThan(70)
+      const seen = target === "a button" ? pass : first.locator(".beside:visible").first()
+      const { x, y, width, height } = (await seen.boundingBox())!
+      await page.touchscreen.tap(Math.min(middle * 2 - 8, Math.max(8, x + width / 2)), y + height / 2)
+      await page.waitForTimeout(700)
+      await expect(button(first, "Agree")).toHaveAttribute("aria-pressed", "false")
+      await expect(button(first, "Disagree")).toHaveAttribute("aria-pressed", "false")
+      await expect(page).toHaveURL("/t/compete-cooperate")
+    })
+  }
 })
 
 test("a first visit in the middle of an update still ends well", async ({ page }) => {
@@ -667,7 +693,17 @@ for (const [what, width, size] of [
   })
 }
 
-test("new questions are announced, not pushed in under your finger", async ({ page, browser }, testInfo) => {
+test("only the part of the site that you are in is marked", async ({ page }) => {
+  const marked = page.getByRole("navigation", { name: "Main" }).locator("[aria-current]")
+  await page.goto("/topics")
+  await expect(marked).toHaveText("Topics")
+  // The page for asking is none of these parts.
+  await page.goto("/ask")
+  await expect(page.getByLabel("Your question")).toBeVisible()
+  await expect(marked).toHaveCount(0)
+})
+
+test("new questions are announced, not pushed in under your finger", async ({ page, browser, isMobile }, testInfo) => {
   await page.goto("/t/housing")
   const before = await idsOf(rows(page))
   const other = await browser.newPage()
@@ -678,7 +714,10 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   await other.getByRole("button", { name: "Send it in" }).click()
   await expect(other.getByText("In review")).toBeVisible()
   await review(other.url().split("/q/")[1]!, { action: "publish", body: text, topicId: "housing" })
-  const announcement = page.getByRole("button", { name: /new questions?$/ })
+  // Where there is no room for a button beside the others, it is a dot on "New".
+  const announcement = isMobile
+    ? page.getByRole("navigation", { name: "Sort" }).getByRole("link", { name: /^New ?, \d+ new questions?$/ })
+    : page.getByRole("button", { name: /new questions?$/ })
   await expect(announcement).toBeVisible()
   expect(await idsOf(rows(page))).toEqual(before)
   await announcement.click()

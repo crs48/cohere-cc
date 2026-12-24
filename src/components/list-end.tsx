@@ -5,10 +5,10 @@ import { SkeletonRows } from "@/components/question-list"
 import { buttonVariants } from "@/components/ui/button"
 import { arrange, childrenOf, type Show, type Wanted, withDescendants } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
-import { lastInput } from "@/lib/cursor"
 import { isCalm, play } from "@/lib/motion"
 import { plural } from "@/lib/numbers"
 import { Link } from "@/lib/router"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useSubject } from "@/sync/client"
 import type { Topic } from "../../shared/protocol.ts"
 
@@ -91,14 +91,12 @@ export function ListEnd({
       part={all.length > 0 ? answered / all.length : 0}
       title={isDone ? `You’ve ${topic ? "finished" : "answered"} ${them}` : `That’s ${topic ? "all of " : ""}${them}`}
     >
-      <Link to={to} data-goes-on className={buttonVariants({ size: "main" })}>
+      <Link to={to} data-goes-on className={cn(buttonVariants({ size: "main" }), "group/on")}>
         <span>{name}</span>
         {/* Whoever answers the last question by keys is here already, and one more goes on. */}
-        {isDone && lastInput() === "keys" && (
-          <span className="contents max-lg:hidden" aria-hidden>
-            <Keys of={["Enter"]} className="on-primary" />
-          </span>
-        )}
+        <span className="hidden lg:group-focus-visible/on:contents" aria-hidden>
+          <Keys of={["Enter"]} className="on-primary" />
+        </span>
       </Link>
       <Link to="/you" className={buttonVariants({ size: "main", variant: "outline" })}>
         See how you compare
@@ -123,11 +121,11 @@ function nextTopic(id: string): Topic | undefined {
 /** `part` is how far you have got with all of it. */
 function End({ title, part, children }: { title: string; part?: number; children: ReactNode }) {
   return (
-    <div data-moves id="end" className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
+    <div data-moves id="end" className="min-h-[55dvh] px-5 py-16 text-center text-muted-foreground">
       {part !== undefined && <Finish part={part} />}
-      <p className="mb-4 text-lg font-semibold tracking-[-0.014em] text-balance text-foreground">{title}</p>
+      <p className="mb-4 text-lg font-semibold text-balance text-foreground">{title}</p>
       {typeof children === "string" ? (
-        <p className="mx-auto max-w-sm text-balance">{children}</p>
+        <p className="mx-auto max-w-sm text-base text-balance">{children}</p>
       ) : (
         // On a phone they are below each other, and as wide as the answers, so that every thumb finds them.
         <div className="mx-auto grid max-w-sm gap-2 lg:flex lg:max-w-none lg:justify-center">{children}</div>

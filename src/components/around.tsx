@@ -115,7 +115,7 @@ export function AroundYou({ id }: { id: string }) {
       {here > 0 || following ? <Sum title="People you follow" tally={following} choice={choice} /> : null}
       {there > 0 || followers ? <Sum title="Your followers" tally={followers} choice={choice} /> : null}
       {here + there === 0 && !following && !followers && (
-        <p className="text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
+        <p className="text-sm text-pretty text-muted-foreground lg:text-2sm">
           {ready
             ? "Nobody you follow on Bluesky, and none of your followers, is on Cohere yet."
             : "Looking up who you follow on Bluesky…"}
@@ -135,8 +135,8 @@ function Sum({ title, tally, choice }: { title: string; tally: Tally | null; cho
   }, [])
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 text-[0.8125rem] lg:text-xs">
-        <h2 className="text-sm font-medium lg:text-[0.8125rem]">{title}</h2>
+      <div className="flex items-baseline justify-between gap-3 text-2sm lg:text-xs">
+        <h2 className="text-sm font-medium lg:text-2sm">{title}</h2>
         {tally && choice !== 0 && (
           <span className="text-muted-foreground tabular-nums">
             {`${formatCount(sameAs(choice, tally))} of ${formatCount(tally.total)} with you`}
@@ -150,13 +150,13 @@ function Sum({ title, tally, choice }: { title: string; tally: Tally | null; cho
               tally[side] > 0 ? <span key={side} data-side={side} style={{ flexGrow: tally[side] }} /> : null,
             )}
           </span>
-          <p className="flex gap-4 text-[0.8125rem] text-muted-foreground tabular-nums lg:text-xs">
+          <p className="flex gap-4 text-2sm text-muted-foreground tabular-nums lg:text-xs">
             <span>{`${formatCount(tally.agree)} agree`}</span>
             <span>{`${formatCount(tally.disagree)} disagree`}</span>
           </p>
         </>
       ) : (
-        <p className="mt-1 text-[0.8125rem] text-muted-foreground">None of them has answered this yet.</p>
+        <p className="mt-1 text-2sm text-muted-foreground">None of them has answered this yet.</p>
       )}
     </div>
   )

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import type { Question, StatsRow, Topic } from "../shared/protocol.ts"
 import { arrange, childrenOf, lookingFor, similar, trail, type Wanted } from "../src/lib/arrange.ts"
-import { coherence, formatCount, plural, shares, withMajority } from "../src/lib/numbers.ts"
+import { coherence, formatCount, percent, plural, shareOf, shares, withMajority } from "../src/lib/numbers.ts"
 import { countTopics, summarize } from "../src/lib/summary.ts"
 import { Store, type Vote } from "../src/sync/store.ts"
 
@@ -278,9 +278,24 @@ describe("numbers", () => {
     for (let i = 0; i < 2000; i++) {
       const counts = tally(i % 7, (i * 13) % 31, (i * 7) % 101)
       const { agree, pass, disagree } = shares(counts)
-      assert.equal(agree + pass + disagree, counts.total === 0 ? 0 : 100)
+      // Less than one of them counts as nothing here, and more than 99 as all.
+      const whole = [agree, pass, disagree].map((share) => (share < 1 ? 0 : Math.ceil(share)))
+      assert.equal(whole[0]! + whole[1]! + whole[2]!, counts.total === 0 ? 0 : 100)
       assert.ok(Math.min(agree, pass, disagree) >= 0)
     }
+  })
+  test("nobody gets lost in a percentage", () => {
+    const said = (agree: number, pass: number, disagree: number) =>
+      Object.values(shares(tally(agree, pass, disagree))).map(percent)
+    assert.deepEqual(said(2, 1, 997), ["<1%", "<1%", ">99%"])
+    assert.deepEqual(said(0, 1, 999), ["0%", "<1%", ">99%"])
+    assert.deepEqual(said(0, 0, 1000), ["0%", "0%", "100%"])
+    assert.deepEqual(said(1, 0, 149), ["1%", "0%", "99%"])
+    assert.equal(percent(shareOf(199 / 200)), ">99%")
+    assert.equal(percent(shareOf(1 / 300)), "<1%")
+    assert.equal(percent(shareOf(1)), "100%")
+    assert.equal(percent(shareOf(0)), "0%")
+    assert.equal(percent(shareOf(0.584)), "58%")
   })
   test("counts read naturally", () => {
     assert.equal(formatCount(1204), "1,204")

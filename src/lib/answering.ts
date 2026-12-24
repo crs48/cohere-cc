@@ -5,7 +5,7 @@ import { cursor, isWide, lastInput } from "./cursor"
 import { isOnItsWay, rearrange } from "./glide"
 import { type Feel, play } from "./motion"
 import { say } from "./notice"
-import { shares } from "./numbers"
+import { percent, shares } from "./numbers"
 import { article, depthOf, listEnd, placeOf, tabs, toolbar } from "./parts"
 import { again, linger, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
@@ -101,8 +101,15 @@ const without = (id: string) => answered.splice(0, answered.length, ...answered.
 /** What a list leads to once there is nothing left in it. */
 export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
 
+interface Given {
+  /** The question has been pulled aside. */
+  pulled?: boolean
+  /** What came up beside it then, if that is to become a part of the result. */
+  label?: HTMLElement | undefined
+}
+
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
-export function answer(id: string, choice: Choice, { pulled = false } = {}): Feel {
+export function answer(id: string, choice: Choice, { pulled = false, label }: Given = {}): Feel {
   const here = placeOf(id)
   if (!here) return "glide"
   // An answer needs somebody whose answer it is.
@@ -152,13 +159,13 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): Fee
   const feel: Feel = isWide() || isHurried ? "swift" : "glide"
   // Whoever changes an answer stays where they are, and so does the highlight.
   const lens = first ? here.querySelector(".lens") : undefined
-  withCue({ delay: delay + 0.06, first: side, feel, pressed: press(answersOf(here), side) }, () =>
+  withCue({ delay: delay + 0.06, first: side, feel, pressed: press(answersOf(here), side, label) }, () =>
     rearrange(change, {
       feel,
       delay,
       scroll,
       guarded: first && input !== "keys" && !pulled,
-      ...(pulled ? { aside: here.querySelector(".lens") } : { lens }),
+      ...(pulled ? { aside: here.querySelector<HTMLElement>(".lens") } : { lens }),
     }),
   )
   if (first && input === "keys") {
@@ -177,7 +184,7 @@ function resultOf(id: string, choice: Choice): string {
   const said = SAID[SIDES[placeAmong(choice)]!]
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
-  return `${said}. ${agree}% agree, ${pass}% pass, ${disagree}% disagree.`
+  return `${said}. ${percent(agree)} agree, ${percent(pass)} pass, ${percent(disagree)} disagree.`
 }
 
 /** It is as if you had never answered this. The question is open again, and you are on it. */
@@ -394,7 +401,8 @@ let done: string | null = null
 export function useStart(list: string, ids: string[], { atFirst = false } = {}): void {
   const started = useRef<{ ids: string[]; tell: () => void }>(undefined)
   if (started.current?.ids !== ids) {
-    const { id: before = null, at = 0 } = cursor.left(list) ?? {}
+    const left = cursor.left(list)
+    const { id: before = null, at = 0 } = left ?? {}
     const isBack = before !== null && ids.includes(before)
     const isWaiting = (id: string) => !store.isAnswered(id)
     // Whoever has answered it on its own page goes on from there, as they would have here.
@@ -408,14 +416,18 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
       tell() {
         done = isDone && next !== before ? before : null
         settledAlready(tell)
+        if (brought) {
+          // Once the page is where it begins, and before anybody has seen it there.
+          queueMicrotask(() => bringIntoView(placeOf(brought)))
+          setTimeout(land, ARRIVED)
+        }
         // Whoever goes by keys, or listens to the page, is back there as well.
         const isFree = document.activeElement?.matches("body, main") ?? true
-        const here = isBack && lastInput() === "keys" && isFree && placeOf(next!)
+        if (lastInput() !== "keys" || !isFree) return
+        const here = isBack && placeOf(next!)
         if (here) focusOn(here)
-        if (!brought) return
-        // Once the page is where it begins, and before anybody has seen it there.
-        queueMicrotask(() => bringIntoView(placeOf(brought)))
-        setTimeout(land, ARRIVED)
+        // With nothing left to answer, they were on what comes after the list.
+        else if (left && first === null) wayOn()?.focus({ preventScroll: true })
       },
     }
   }
