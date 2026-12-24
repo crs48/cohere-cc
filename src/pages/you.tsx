@@ -155,7 +155,11 @@ function DeleteAnswers() {
   return (
     <Confirm
       trigger={
-        <Button variant="destructive" size="lg" className="mt-3.5 h-11 lg:h-8 lg:text-[0.8125rem]">
+        <Button
+          variant="destructive"
+          size="lg"
+          className="mt-3.5 h-auto min-h-11 max-w-full whitespace-normal lg:min-h-8 lg:text-[0.8125rem]"
+        >
           Delete all my answers
         </Button>
       }

@@ -277,9 +277,9 @@ function toThumb(here: HTMLElement, next: HTMLElement): number {
   const { top, bottom } = inSight()
   const box = next.getBoundingClientRect()
   const wanted = now! - (Math.abs(then! - thumb) < 1 ? thumb : then!)
-  // All of the next one has to be in view, but it must not start above the top of the screen. And so
-  // must be what came of the last one, however high up your thumb is.
-  const distance = Math.max(0, Math.min(Math.max(wanted, box.bottom - bottom), box.top - top, then! - top))
+  // What came of the last one stays in view, however high up your thumb is, and the next one does not start above
+  // the top of the screen. But where there is not room for everything, as with very large text, its answers come first.
+  const distance = Math.max(0, box.bottom - bottom, Math.min(wanted, box.top - top, then! - top))
   thumb = now! - distance
   return distance
 }

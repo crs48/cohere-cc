@@ -50,7 +50,7 @@ export function App() {
       >
         Skip to content
       </button>
-      <div className="mx-auto flex max-w-[90rem]">
+      <div className="flex">
         <Sidebar />
         <main
           ref={main}

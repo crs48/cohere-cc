@@ -456,7 +456,8 @@ export function roll(share: HTMLElement, from: number | null, to: number, delay:
       ]
       while (way.at(-1) !== digit) way.push((way.at(-1)! + (up ? 1 : 9)) % 10)
       const wheel = document.createElement("span")
-      wheel.textContent = way.join("\n")
+      // No number begins with a zero, not even on its way.
+      wheel.textContent = way.map((each) => (each === 0 && i === 0 && digits.length > 1 ? " " : each)).join("\n")
       const far = ((way.length - 1) / way.length) * 100
       play(wheel, { transform: (left) => `translateY(${far * left}%)` }, "count", { delay: delay + i * 0.02 })
       return wheel

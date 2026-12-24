@@ -71,7 +71,7 @@
   }
   @media (min-width: 64rem) {
     .messages {
-      inset: auto calc(max(0px, (100vw - 90rem) / 2) + 0.75rem) 0.75rem auto;
+      inset: auto 0.75rem 0.75rem auto;
       justify-items: end;
     }
     .message {

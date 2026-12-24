@@ -13,7 +13,7 @@ import { isAtPlaceOf } from "@/lib/twice"
 import { store, useQuestion, useView } from "@/sync/client"
 
 /** Where the finger or the mouse went down last. */
-let pressed: { target: Element; x: number; y: number } | null = null
+let pressed: { target: Element; x: number; y: number; isNew: boolean } | null = null
 /** Nobody holds a finger quite still. From here on, in pixels, it has gone somewhere else. */
 const SLID = 10
 /**
@@ -60,15 +60,16 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
     const button = waiting ? down?.target.closest<HTMLElement>(".answer") : null
     // The room below the topic's name is part of it, unless the buttons are on their way there.
     const isName = target.closest(".meta a") !== null && !isOnItsWay()
+    const isForWords = isName || down?.isNew
     const meant =
-      (button?.dataset.side as Side | undefined) ?? (byHand && !isName && meantBy(event.currentTarget, event))
+      (button?.dataset.side as Side | undefined) ?? (byHand && !isForWords && meantBy(event.currentTarget, event))
     // Somebody who answers one question after the other may be faster than the list. That tap was for no page.
     if (meant || (byHand && isOnItsWay())) {
       event.preventDefault()
       if (meant) answer(id, choiceOf(meant))
       return
     }
-    if (target.closest(".meta a, .answers")) return
+    if (target.closest(".meta a") || (target.closest(".answers") && !down?.isNew)) return
     // The one you open is the one you are on when you come back.
     if (byHand && isWide()) cursor.set(id)
     if (!target.closest("a") && getSelection()?.isCollapsed) navigate(`/q/${id}`)
@@ -82,8 +83,10 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
       data-question={id}
       data-current={current || undefined}
       data-answered={!waiting || undefined}
-      onPointerDownCapture={({ target, clientX: x, clientY: y }) => {
-        pressed = { target: target as Element, x, y }
+      onPointerDownCapture={({ target, currentTarget, clientX: x, clientY: y }) => {
+        // The answers may have come up under the mouse only just now (see src/lib/follow.ts).
+        const isNew = currentTarget.querySelector(".answers[data-new]") !== null
+        pressed = { target: target as Element, x, y, isNew }
       }}
       onClickCapture={click}
     >

@@ -369,16 +369,17 @@ function useEdges(box: RefObject<HTMLElement | null>): void {
   }, [box])
 }
 
-/** A fraction of a row is a fraction of its height, so nobody has to measure it. */
-const UNFOLDED: Look = { gridTemplateRows: (out) => `${1 - out}fr`, opacity: (out) => 1 - out }
+/** A fraction of a row is a fraction of its height, so nobody has to measure it. What is there already can be read. */
+const UNFOLDED: Look = { gridTemplateRows: (out) => `${1 - out}fr`, opacity: (out) => 1 - out ** 6 }
 
 /** Part of a tree. What is below it makes room as it opens. */
 function Branch({ open, children }: { open: boolean; children: ReactNode }) {
   const branch = useRef<HTMLDivElement>(null)
   if (!usePresence(open, branch, UNFOLDED, { going: "swift" })) return null
   return (
-    <div ref={branch} inert={!open} className="grid grid-rows-[1fr]">
-      <ul className="flex min-h-0 flex-col gap-px overflow-hidden pt-px">{children}</ul>
+    // It is this one that cuts off the topics, and not the list in it: on its way, a list gets only a part of that part.
+    <div ref={branch} inert={!open} className="grid grid-rows-[1fr] overflow-hidden">
+      <ul className="flex min-h-0 flex-col gap-px pt-px">{children}</ul>
     </div>
   )
 }

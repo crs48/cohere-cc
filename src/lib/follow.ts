@@ -44,6 +44,15 @@ let pointer = { x: -1, y: -1 }
 const BRUSH = 6
 /** The question you have just answered with the mouse. You are on the next one, even if the mouse is still here. */
 let spent: string | null = null
+/**
+ * Until the mouse gets there, a question says what it is about where its answers are going to be. Whoever clicks right
+ * after that has aimed at those words. So for a moment, in milliseconds, a click there opens the question, as it does
+ * everywhere else on the line. Whoever has been at the answers of this list for that long already knows what to expect.
+ */
+const SURPRISE_MS = 350
+let atAnswers: { of: Element; since: number } | null = null
+let surprising: HTMLElement | null = null
+let surprise = 0
 let wheeled = Number.NEGATIVE_INFINITY
 let fingers = 0
 /** The page has stopped, but there is still a finger on it. */
@@ -70,9 +79,21 @@ function wheel(): void {
 function hover(target: Element | null): void {
   if (!isWide() || isGuarded()) return
   const row = target?.closest<HTMLElement>(".question-row")
+  const [list, answers, now] = [row?.parentElement, row?.querySelector<HTMLElement>(".answers"), performance.now()]
+  if (!list || !answers || pointer.x < answers.getBoundingClientRect().left - 8) atAnswers = null
+  else if (atAnswers?.of !== list) atAnswers = { of: list, since: now }
   if (!row || idOf(row) !== spent) spent = null
   if (!row || idOf(row) === cursor.id || idOf(row) === spent) return
   withCue({ delay: 0, feel: "swift", hover: true }, () => flushSync(() => cursor.set(idOf(row))))
+  if (atAnswers && now - atAnswers.since < SURPRISE_MS) surprised(answers!)
+}
+
+function surprised(answers: HTMLElement): void {
+  delete surprising?.dataset.new
+  surprising = answers
+  answers.dataset.new = ""
+  clearTimeout(surprise)
+  surprise = window.setTimeout(() => delete answers.dataset.new, SURPRISE_MS)
 }
 
 let frame = 0

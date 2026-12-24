@@ -16,8 +16,9 @@ import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
 import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
+import { useIsCovered } from "@/lib/keyboard"
 import { useMakingRoom } from "@/lib/making-room"
-import { navigate, usePlace } from "@/lib/router"
+import { Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import { engine, store, useSubject } from "@/sync/client"
@@ -43,6 +44,8 @@ export function Ask() {
     const waiting = [...store.asked.values()].filter(({ status }) => status !== "rejected")
     return similar([...store.questions.values(), ...waiting.map(({ question }) => question)], typed)
   }, [typed])
+  // As long as you write on a phone, its keyboard lies over the list of them. So the first one is above the field.
+  const closest = useIsCovered() ? close[0] : undefined
   const same = close.find((question) => simplify(question.body) === simplify(body))
   const problem = checkBody(body) ?? (same ? "duplicate" : null)
   const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
@@ -67,9 +70,16 @@ export function Ask() {
             <PageTitle>Ask a question</PageTitle>
             <p
               id={`${id}-hint`}
-              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground lg:mt-0 lg:text-[0.8125rem]"
+              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground max-lg:min-h-10 lg:mt-0 lg:text-[0.8125rem]"
             >
-              Write something people can agree or disagree with. Keep it short, fair and about one thing.
+              {closest ? (
+                <Link to={`/q/${closest.id}`} className="animate-in fade-in line-clamp-2">
+                  <span>Already here: </span>
+                  <span className="font-medium text-foreground">{closest.body}</span>
+                </Link>
+              ) : (
+                "Write something people can agree or disagree with. Keep it short, fair and about one thing."
+              )}
             </p>
             <Composer
               label="Your question"

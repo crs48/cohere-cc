@@ -57,6 +57,9 @@
   --pass-edge: rgb(110 116 127 / 0.45);
   --agree-edge: rgb(37 125 224 / 0.45);
 
+  /* How much room a list leaves on both sides of it. */
+  --aside: 0px;
+
   /* On a wide screen the page is a sheet that lies on this. */
   --frame: #f6f6f7;
   --background: #ffffff;
@@ -142,6 +145,16 @@
     --floating-edge: 0 0 0 1px rgb(255 255 255 / 0.09), 0 4px 12px rgb(0 0 0 / 0.4), 0 24px 64px rgb(0 0 0 / 0.55);
     --veil: rgb(0 0 0 / 0.42);
   }
+}
+
+/* A line gets no longer than this, however wide the window is, or your eyes would have too far to go from a question to its answers. */
+@media (min-width: 64rem) {
+  :root {
+    --aside: max(0px, (100% - 74.25rem) / 2);
+  }
+}
+@utility px-list {
+  padding-inline: calc(1.25rem + var(--aside));
 }
 
 @theme inline {
@@ -236,7 +249,7 @@
 
   /* A question: a circle, what it says, and where it belongs. The first one shows its answers. */
   .skeleton-rows {
-    padding-block: 0.25rem;
+    padding: 0.25rem var(--aside);
     -webkit-mask-image: linear-gradient(#000 40%, transparent);
     mask-image: linear-gradient(#000 40%, transparent);
   }
@@ -325,7 +338,7 @@
     height: 3rem;
     align-items: center;
     gap: 1.125rem;
-    padding-inline: 1.25rem;
+    padding-inline: calc(1.25rem + var(--aside));
   }
   .skeleton-toolbar > i {
     width: 3rem;

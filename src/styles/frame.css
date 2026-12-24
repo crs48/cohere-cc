@@ -8,11 +8,10 @@
   }
   @media (min-width: 64rem) {
     .frame {
-      --beside: max(0px, (100% - 90rem) / 2);
       display: block;
       position: fixed;
       z-index: 30;
-      inset: 0.5rem calc(var(--beside) + 0.5rem) 0.5rem calc(var(--beside) + 15.25rem);
+      inset: 0.5rem 0.5rem 0.5rem 15.25rem;
       border-radius: 0.75rem;
       box-shadow:
         0 0 0 1px var(--border),
@@ -328,7 +327,7 @@
     .toolbar {
       top: 3.5rem;
       height: 2.75rem;
-      padding-inline: 0.625rem;
+      padding-inline: calc(var(--aside) + 0.625rem);
       font-size: 0.8125rem;
     }
   }

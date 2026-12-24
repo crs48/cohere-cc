@@ -88,16 +88,25 @@ export function QuestionPage({ id }: { id: string }) {
 
 const GONE: Look = { opacity: (out) => 1 - out }
 
+/** How far down something is in what it is a part of, to a fraction of a pixel. */
+const topOf = (element: HTMLElement): number =>
+  element.getBoundingClientRect().top - (element.offsetParent?.getBoundingClientRect().top ?? 0)
+
 /** It fades where it was once it is no longer true, and nothing waits for that. */
 function Invitation({ shown }: { shown: boolean }) {
   const line = useRef<HTMLParagraphElement>(null)
+  const was = useRef<number>(undefined)
+  // Until the answer has been drawn, it is where it was. After that, there are numbers in between.
+  if (shown) was.current = undefined
+  else if (line.current) was.current ??= topOf(line.current)
   if (!usePresence(shown, line, GONE, { belongs: true })) return null
   return (
     <p
       ref={line}
       data-rise
       aria-hidden={!shown || undefined}
-      className={cn("mt-4 text-[0.8125rem] text-muted-foreground", !shown && "absolute")}
+      className={cn("text-[0.8125rem] text-muted-foreground", shown ? "mt-4" : "absolute")}
+      style={shown ? undefined : { top: was.current }}
     >
       Answer to see where everyone else stands.
     </p>

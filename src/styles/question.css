@@ -7,7 +7,7 @@
   .question-list {
     /* The page scrolls exactly as far as it is told to (see src/lib/glide.ts). */
     overflow-anchor: none;
-    padding-block: 0.25rem;
+    padding: 0.25rem var(--aside);
     --edge: 1.25rem;
     --icon: 1.125rem;
     --space: 0.75rem;
@@ -110,8 +110,9 @@
   .meta {
     grid-column: 2;
     display: flex;
+    flex-wrap: wrap;
     min-width: 0;
-    gap: 0.375rem;
+    column-gap: 0.375rem;
     margin-top: 0.1875rem;
     /* As high without words as with them: nothing may move when you become the first to answer. */
     min-height: 1.125rem;
@@ -124,6 +125,9 @@
     --free: 0.375rem;
     position: relative;
     z-index: 1;
+    /* As wide as it is, or as there is room for beside the number of answers. */
+    flex: 1 1 0;
+    max-width: max-content;
     margin: -0.375rem -0.25rem calc(-1 * var(--free));
     padding: 0.375rem 0.25rem var(--free);
     overflow: hidden;
@@ -137,6 +141,15 @@
   .meta a:hover {
     color: var(--foreground);
     transition: none;
+  }
+  /*
+   * With very large text there is no room for two things beside each other. Then the second one goes below the first,
+   * and so it does further down, all at once and not one by one: the style sheet asks how many letters fit on the screen.
+   */
+  .meta > span {
+    flex-basis: calc((19rem - 100vw) * 999);
+    max-width: 100%;
+    white-space: nowrap;
   }
   .meta a + span:not(:empty)::before {
     content: "·";
@@ -207,8 +220,14 @@
     position: relative;
     display: grid;
     grid-template-columns: repeat(3, minmax(min-content, 1fr));
-    gap: 0.5rem;
+    gap: min(0.5rem, 2.25vw);
     margin-top: 0.75rem;
+  }
+  /* On the narrowest phones, each is as wide as its word needs it to be, with the same air around all three. */
+  @media (max-width: 21.875rem) {
+    .answers {
+      grid-template-columns: repeat(3, auto);
+    }
   }
   /* Out of sight and out of the way, but in the very place where they will be. */
   .question-row .answers:not([data-open], [data-answered]) {
@@ -217,10 +236,13 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* They have come up under a mouse that was on its way to what was there before (see src/lib/follow.ts). */
+  .answers[data-new] {
+    pointer-events: none;
+  }
   .answer {
     position: relative;
     display: flex;
-    /* With very large text, the sign goes above its word. */
     flex-wrap: wrap;
     align-items: center;
     align-content: center;
@@ -230,7 +252,8 @@
     border-radius: 0.625rem;
     background: var(--raised);
     box-shadow: var(--raised-edge);
-    font-size: 0.9375rem;
+    /* As large as somebody wants it to be, as long as the three of them fit beside each other. */
+    font-size: min(0.9375rem, 5.6vw);
     line-height: normal;
     font-weight: 500;
     letter-spacing: -0.011em;
@@ -266,7 +289,9 @@
     place-items: center;
     width: 1rem;
     height: 1rem;
-    margin-left: -0.125rem;
+    /* With very large text it takes up a line of its own, above its word. */
+    --above: min(50% - 0.5rem, (19rem - 100vw) * 999);
+    margin: 0 max(0px, var(--above)) 0 max(-0.125rem, var(--above));
     color: var(--tint);
     transform-origin: 0 0;
   }
@@ -315,6 +340,12 @@
     grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, var(--last));
     margin: 0.625rem 0 -0.625rem;
   }
+  @media (max-width: 21.875rem) {
+    .question-row .answers[data-answered] {
+      grid-template-columns: 5.5rem 4.875rem minmax(min-content, 1fr);
+      column-gap: 0.25rem;
+    }
+  }
   .answers[data-answered] .answer {
     justify-content: flex-start;
     align-content: flex-start;
@@ -356,6 +387,12 @@
   .answers[data-answered] .mark {
     width: 0.4375rem;
     margin: 0 0.125rem 0 0;
+  }
+  /* With large text, all three of them go below their numbers. */
+  .answers[data-answered] .word {
+    flex-basis: calc((19.875rem - 100vw) * 999);
+    max-width: 100%;
+    text-align: left;
   }
   .answers[data-answered] .glyph {
     opacity: 0;
@@ -521,6 +558,11 @@
       font: inherit;
       font-size: 0.75rem;
       color: var(--muted-foreground);
+      transition: opacity 120ms;
+    }
+    /* Whoever is writing types letters, and does not answer with them. */
+    html:has(:is(input, textarea):focus) .answers kbd {
+      opacity: 0;
     }
     .question-row .answers:not([data-answered]) kbd {
       font-size: 0.6875rem;
@@ -578,12 +620,12 @@
     justify-items: start;
     gap: 0 0.375rem;
     padding: 1.25rem 0 0.25rem;
-    font-size: 0.9375rem;
+    font-size: min(0.9375rem, 5.2vw);
     line-height: 1.375rem;
   }
   article .answers[data-answered] .share {
     grid-area: share;
-    font-size: 1.75rem;
+    font-size: min(1.75rem, 9.6vw);
     line-height: 2.25rem;
     font-weight: 600;
     letter-spacing: -0.035em;

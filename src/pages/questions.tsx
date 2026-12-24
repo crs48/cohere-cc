@@ -62,14 +62,14 @@ export function Questions({ topicId }: { topicId: string | null }) {
       <div data-moves data-rise>
         <Fold open={!term}>
           {isNewcomer() && topicId === null && (
-            <p className="px-5 pt-0.5 pb-4 text-xl leading-7 font-semibold tracking-[-0.018em] text-balance low:hidden lg:pt-6 lg:pb-5">
+            <p className="px-list pt-0.5 pb-4 text-xl leading-7 font-semibold tracking-[-0.018em] text-balance low:hidden lg:pt-6 lg:pb-5">
               <span className="max-lg:block">Agree, disagree or pass, </span>
               <span className="text-muted-foreground">and see where everyone stands.</span>
             </p>
           )}
           <TopicPicker topicId={topicId} address={address} />
           {from && (
-            <p className="px-5 pb-2.5 text-sm text-muted-foreground lg:pt-4 lg:pb-1">
+            <p className="px-list pb-2.5 text-sm text-muted-foreground lg:pt-4 lg:pb-1">
               {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
               {" · "}
               <Link to={address({ from: "" })} className="font-medium text-foreground underline">
@@ -95,7 +95,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
       </p>
       {close && (
-        <p data-moves className="px-5 py-2.5 text-[0.8125rem] text-muted-foreground">
+        <p data-moves className="px-list py-2.5 text-[0.8125rem] text-muted-foreground">
           No question has all of these words.{" "}
           <Link to={askPath({ text: term })} className="font-medium text-foreground underline">
             Ask it yourself
