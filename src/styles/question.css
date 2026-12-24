@@ -5,8 +5,6 @@
  */
 @layer components {
   .question-list {
-    /* The page scrolls exactly as far as it is told to (see src/lib/glide.ts). */
-    overflow-anchor: none;
     padding: 0.25rem var(--aside);
     --edge: 1.25rem;
     --icon: 1.125rem;

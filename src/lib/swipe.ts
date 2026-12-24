@@ -20,7 +20,7 @@ const FAR = 84
 const [SHORT, FAST] = [28, 480]
 /** Between the question and what appears beside it. */
 const GAP = 6
-/** Nobody sees within this time that a question has not quite made way for the next one, in milliseconds. */
+/** Nobody sees within this time that a question is making way for the next one, in milliseconds. */
 const BLIND = 260
 /** So long after a finger has gone, a browser may still make a click of it, in milliseconds. */
 const [AFTER_PULL, AFTER_TAP] = [80, 300]
@@ -49,7 +49,7 @@ let pull: Pull | null = null
 /** Questions on their way back. A finger can catch them. */
 const returning = new WeakMap<HTMLElement, { playing: Playing; end: () => void }>()
 let swallowUntil = 0
-/** The question that was swiped last, and when. */
+/** The question that was swiped last, and when that could be seen. */
 let last: { row: HTMLElement; time: number } | null = null
 
 export function listenToSwipes(): void {
@@ -164,12 +164,12 @@ function end({ touches, timeStamp }: TouchEvent): void {
   // Whoever is on the way back has changed their mind.
   const far = beside!.counts && outwards > -FAST && !(wasHint && Math.abs(at - from) < SHORT)
   const counts = thrown || far
-  swallowUntil = performance.now() + AFTER_PULL
-  if (counts) {
-    learned()
-    last = { row, time: timeStamp }
-  }
+  if (counts) learned()
   letGo(counts ? side : null, speed)
+  // Both count from here: a slow phone has taken a while to get this far, and nothing could be seen or clicked before.
+  const now = performance.now()
+  swallowUntil = now + AFTER_PULL
+  if (counts) last = { row, time: now }
 }
 
 /**
@@ -180,12 +180,12 @@ function end({ touches, timeStamp }: TouchEvent): void {
 function tap({ row, x, y, at }: Pull): void {
   const [seen, meant] = [x, x + at].map((clientX) => meantBy(row, { clientX, clientY: y }))
   const [link, resting] = [x, x + at].map((x) => document.elementFromPoint(x, y)?.closest<HTMLElement>("a"))
-  swallowUntil = performance.now() + AFTER_TAP
   letGo(null)
   if (seen && seen === meant) {
     row.dataset.pulled = "back"
     answer(idOf(row), choiceOf(seen))
   } else if (!seen && !meant && link === resting) link?.click()
+  swallowUntil = performance.now() + AFTER_TAP
 }
 
 /** How fast the finger was going at the end. */
