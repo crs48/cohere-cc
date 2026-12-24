@@ -38,7 +38,7 @@ test("many browsers on a terrible network all end up with the same, right number
     }
 
     Local.prototype.save = async function (patch) {
-      if (random() > 0.1) await save.call(this, patch)
+      return random() > 0.1 && (await save.call(this, patch))
     }
 
     const ids = await addQuestions(server.sql, 12, "storm")

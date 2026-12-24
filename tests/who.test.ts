@@ -16,6 +16,7 @@ import { whoIn } from "../src/sync/who.ts"
 import { browser, closeAll, offline, online, type Tab, tally } from "./browser.ts"
 import {
   addQuestions,
+  atAnotherTime,
   countMismatches,
   handleOf,
   newDid,
@@ -291,6 +292,55 @@ describe("on two devices", () => {
       assert.deepEqual(tally(store, two), { choice: 1, agree: 1, pass: 0, disagree: 0 })
       assert.equal(store.pending, 0)
     }
+  })
+
+  test("a clock that is far ahead does not have the last word for good", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "ahead")) as [string]
+    const phone = browser(server.app)
+    const tab = await phone.visit()
+    await Promise.all([phone.engine.flush(), tab.engine.flush()])
+    const laptop = await another(phone)
+    atAnotherTime(48 * 3_600_000, () => phone.engine.answer(id, 1))
+    await until(() => tab.store.isAnswered(id), "the other tab has heard")
+    await phone.engine.flush()
+    // The server has set the time back, and everybody here takes that for the same answer.
+    await until(() => tab.store.pending === 0, "the other tab knows it has been sent")
+    assert.deepEqual([phone.store.pending, (await phone.visit()).store.pending], [0, 0])
+
+    await laptop.page.engine.flush()
+    assert.equal(laptop.page.engine.answer(id, -1), true)
+    await laptop.page.engine.flush()
+    for (const restart of [false, true]) {
+      if (restart) await newEpoch(server.sql)
+      for (const { engine } of [phone, laptop.page, tab]) await engine.flush()
+      for (const { store } of [phone, laptop.page, tab, await phone.visit()])
+        assert.deepEqual(tally(store, id), { choice: -1, agree: 0, pass: 0, disagree: 1 }, `restart: ${restart}`)
+    }
+    assert.deepEqual(await answersBy(phone.account.did), [-1])
+  })
+
+  test("the newest word wins, also if a backup is restored that has the same one from earlier", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "earlier")) as [string]
+    const laptop = browser(server.app)
+    laptop.engine.answer(id, 1)
+    await laptop.engine.flush()
+    const [backup] = await server.sql`
+      select user_id, question_id, choice, answered_at from votes where question_id = ${id}`
+    // On her phone she takes it back, and in the end she agrees again.
+    const phone = await another(laptop)
+    phone.page.engine.takeBack(id)
+    await phone.page.engine.flush()
+    await laptop.engine.flush()
+    laptop.engine.answer(id, 1)
+    await laptop.engine.flush()
+
+    await server.sql`delete from votes where question_id = ${id}`
+    await server.sql`insert into votes ${server.sql(backup!)}`
+    await newEpoch(server.sql)
+    for (const { engine } of [laptop, phone.page, laptop, phone.page]) await engine.flush()
+    for (const { store } of [laptop, phone.page])
+      assert.deepEqual(tally(store, id), { choice: 1, agree: 1, pass: 0, disagree: 0 })
+    assert.deepEqual(await answersBy(laptop.account.did), [1])
   })
 
   test("deleting everything on one clears the other one", async () => {
