@@ -151,6 +151,9 @@ export async function press(target: Locator): Promise<void> {
   await (hasTouch ? target.tap() : target.click())
 }
 
+/** People look before they tap on the same place again. Whatever comes sooner counts as one half of a double tap. */
+export const look = (page: Page): Promise<void> => page.waitForTimeout(450)
+
 /** Goes to a question in a list, which then shows its three answers. */
 export async function reach(row: Locator): Promise<void> {
   if (await row.evaluate((it) => it.matches("[data-current], [data-answered]"))) return

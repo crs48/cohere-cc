@@ -4,11 +4,17 @@ import { Tabs } from "@/components/tabs"
 import { SHOWS, type Show, SORTS, type Sort } from "@/lib/arrange"
 import { isWide } from "@/lib/cursor"
 import { plural } from "@/lib/numbers"
+import { listTop } from "@/lib/parts"
 import { type Look, usePresence } from "@/lib/presence"
 import { navigate } from "@/lib/router"
 
-const SORT_NAMES: Record<Sort, string> = { popular: "Popular", trending: "Trending", new: "New", shuffle: "Shuffle" }
-const SHOW_NAMES: Record<Show, string> = { unanswered: "Unanswered", all: "All", answered: "Answered" }
+export const SORT_NAMES: Record<Sort, string> = {
+  popular: "Popular",
+  trending: "Trending",
+  new: "New",
+  shuffle: "Shuffle",
+}
+export const SHOW_NAMES: Record<Show, string> = { unanswered: "Unanswered", all: "All", answered: "Answered" }
 
 /** The order of the list, which questions are in it, and whether there are new ones. */
 export function Toolbar({
@@ -41,7 +47,11 @@ export function Toolbar({
         choices={SHOWS.map((each) => ({ value: each, name: SHOW_NAMES[each], to: address({ show: each }) }))}
         className="max-lg:hidden"
       />
-      <Filter show={show} onChange={(show) => navigate(address({ show }), { replace: true })} />
+      <Filter
+        show={show}
+        isChanged={show !== (searching ? "all" : "unanswered")}
+        onChange={(show) => navigate(address({ show }), { replace: true })}
+      />
       <Fresh count={fresh} onClick={onFresh} />
     </Bar>
   )
@@ -61,13 +71,13 @@ function Bar({ searching, children }: { searching: boolean; children: ReactNode 
     const see = ([entry]: IntersectionObserverEntry[]) =>
       setStuck(entry!.intersectionRatio < 1 && entry!.boundingClientRect.top < top)
     const observer = new IntersectionObserver(see, { rootMargin: `${-top}px 0px 0px`, threshold: 1 })
-    observer.observe(document.querySelector("[data-list]")!)
+    observer.observe(listTop()!)
     return () => observer.disconnect()
   }, [searching])
   return (
     <div
       ref={bar}
-      data-toolbar
+      id="toolbar"
       data-stays="toolbar"
       data-searching={searching || undefined}
       data-stuck={stuck || undefined}
@@ -82,9 +92,18 @@ function Bar({ searching, children }: { searching: boolean; children: ReactNode 
  * On a phone, which questions there are is a menu. It has an edge, as the topics have, because it
  * picks questions as they do, while the words before it only put them in order.
  */
-function Filter({ show, onChange }: { show: Show; onChange: (show: Show) => void }) {
+function Filter({
+  show,
+  isChanged,
+  onChange,
+}: {
+  show: Show
+  /** Whether somebody has chosen something else than what the list begins with. */
+  isChanged: boolean
+  onChange: (show: Show) => void
+}) {
   return (
-    <label className="filter" data-active={show !== "unanswered" || undefined}>
+    <label className="filter" data-active={isChanged || undefined}>
       <span className="sr-only">Show</span>
       <select value={show} onChange={(event) => onChange(event.target.value as Show)}>
         {SHOWS.map((each) => (

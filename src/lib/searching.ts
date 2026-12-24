@@ -1,9 +1,10 @@
 import { type RefObject, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { focusOn, placeOf } from "./answering"
+import { focusOn } from "./answering"
 import { cursor, lastInput } from "./cursor"
-import { headerTop, moveList, stop as stopGlide, toolbarTop } from "./glide"
+import { headerTop, joinIn, moveList, stop as stopGlide, toolbarTop } from "./glide"
 import { search as searchKeys } from "./keys"
+import { placeOf } from "./parts"
 
 interface SearchState {
   /** The entry in the browser's history that it belongs to. */
@@ -42,10 +43,13 @@ export function useSearch(entry: string, asked: string): Search {
     before.current.entry = entry
     if (term === was) return
     before.current.term = term
+    const isNextLetter = lastEntry === entry && term && was
+    // The list is still on its way up from the first letter. It only has other questions in it now.
+    if (isNextLetter && scrollY === 0) return joinIn()
     stopGlide()
     scrollTo(0, term ? 0 : scroll)
-    // Between two letters the list just changes. But when a search begins or ends, what is above it goes or comes back.
-    if (lastEntry === entry && !(term && was)) moveList(top, head)
+    // When a search begins or ends, what is above the list goes or comes back.
+    if (lastEntry === entry && !isNextLetter) moveList(top, head)
   }, [term, entry])
   const change = (part: Partial<SearchState>) => {
     if (!term) before.current.scroll = scrollY

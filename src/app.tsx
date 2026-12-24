@@ -8,7 +8,7 @@ import { isWide } from "@/lib/cursor"
 import { listStart, stop as stopGlide } from "@/lib/glide"
 import { notify } from "@/lib/notice"
 import { overlay } from "@/lib/overlay"
-import { arrive } from "@/lib/passage"
+import { arrive, lastDepth } from "@/lib/passage"
 import { savedScroll, usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { Ask } from "@/pages/ask"
@@ -30,7 +30,7 @@ export function App() {
   // it is enough to go back to where the list begins, so that the toolbar stays under your finger.
   useLayoutEffect(() => {
     stopGlide()
-    scrollTo(0, savedScroll(key) ?? (arrived.current === path ? listStart() : 0))
+    scrollTo(0, savedScroll(key) ?? (arrived.current === path ? listStart(lastDepth()) : 0))
     goOn()
     arrive()
   }, [key, path])
@@ -54,7 +54,7 @@ export function App() {
       >
         Skip to content
       </button>
-      <div className="mx-auto flex max-w-[90rem]">
+      <div className="flex">
         <Sidebar />
         <main
           ref={main}

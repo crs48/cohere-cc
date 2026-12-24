@@ -16,9 +16,11 @@ import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
 import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
+import { useIsCovered } from "@/lib/keyboard"
 import { useMakingRoom } from "@/lib/making-room"
-import { navigate, usePlace } from "@/lib/router"
+import { Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { engine, store, useSubject } from "@/sync/client"
 import { checkBody, tidyBody } from "../../shared/ask.ts"
 
@@ -42,6 +44,8 @@ export function Ask() {
     const waiting = [...store.asked.values()].filter(({ status }) => status !== "rejected")
     return similar([...store.questions.values(), ...waiting.map(({ question }) => question)], typed)
   }, [typed])
+  // As long as you write on a phone, its keyboard lies over the list of them. So the first one is above the field.
+  const closest = useIsCovered() ? close[0] : undefined
   const same = close.find((question) => simplify(question.body) === simplify(body))
   const problem = checkBody(body) ?? (same ? "duplicate" : null)
   const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
@@ -61,14 +65,21 @@ export function Ask() {
     <>
       <Header title={<Title>Ask a question</Title>} />
       <Column>
-        <form onSubmit={submit} data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
+        <form onSubmit={submit} data-moves data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
           <div className="px-5 lg:max-w-2xl">
             <PageTitle>Ask a question</PageTitle>
             <p
               id={`${id}-hint`}
-              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground lg:mt-0 lg:text-[0.8125rem]"
+              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground max-lg:min-h-10 lg:mt-0 lg:text-[0.8125rem]"
             >
-              Write something people can agree or disagree with. Keep it short, fair and about one thing.
+              {closest ? (
+                <Link to={`/q/${closest.id}`} className="animate-in fade-in line-clamp-2">
+                  <span>Already here: </span>
+                  <span className="font-medium text-foreground">{closest.body}</span>
+                </Link>
+              ) : (
+                "Write something people can agree or disagree with. Keep it short, fair and about one thing."
+              )}
             </p>
             <Composer
               label="Your question"
@@ -77,7 +88,7 @@ export function Ask() {
               topicId={topicId}
               onTopic={setWanted}
               onEnter={submit}
-              placeholder="Every city should have a day without cars."
+              placeholder="Cities should have days without cars."
               autoFocus
               // What you have written becomes the heading of its page.
               data-shared={`q/${newId}`}
@@ -87,13 +98,16 @@ export function Ask() {
               problem={(tried || problem === "duplicate" || problem === "link") && explained}
               enterKeyHint="send"
             >
-              {/* It lights up as soon as there is something to send. */}
+              {/* It lights up as soon as there is something to send. Until then it is only there. */}
               <Button
                 type="submit"
                 size="lg"
-                variant={body ? "default" : "secondary"}
+                variant={body ? "default" : "outline"}
                 aria-describedby={store.review ? `${id}-review` : undefined}
-                className="roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]"
+                className={cn(
+                  "roomy relative px-3.5 text-[0.9375rem] lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-[0.8125rem]",
+                  !body && "text-muted-foreground",
+                )}
               >
                 <span>{store.review ? "Send it in" : "Ask everyone"}</span>
                 <span className="contents max-lg:hidden" aria-hidden>

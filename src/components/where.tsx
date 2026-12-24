@@ -22,8 +22,8 @@ export function Where({ topicId, address }: Props) {
   return (
     <>
       {path.length > 1 && (
-        <nav aria-label="Breadcrumb" className="crumbs">
-          <Crumbs path={path.slice(0, -1)} address={address} />
+        <nav aria-label="Breadcrumb" data-apart className="crumbs">
+          <Crumbs path={path.slice(0, -1)} address={address} inBar />
         </nav>
       )}
       <Title>{path.at(-1)!.name}</Title>
@@ -34,15 +34,19 @@ export function Where({ topicId, address }: Props) {
   )
 }
 
-/** The topic a question belongs to, and what is above that. */
-export function TopicPath({ topicId }: { topicId: string }) {
+/** The topic a question belongs to, and what is above that. In the bar at the top, it stands where that topic has its own name. */
+export function TopicPath({ topicId, inBar = false }: { topicId: string; inBar?: boolean }) {
   const path = trail(store.topics, topicId)
   const topic = path.at(-1)
   if (!topic) return null
   return (
-    <nav aria-label="Breadcrumb" className="crumbs">
-      <Crumbs path={path.slice(0, -1)} />
-      <Link to={`/t/${topic.id}`} className="lg:truncate lg:font-medium lg:text-foreground">
+    <nav aria-label="Breadcrumb" data-apart={inBar || undefined} className="crumbs">
+      <Crumbs path={path.slice(0, -1)} inBar={inBar} />
+      <Link
+        to={`/t/${topic.id}`}
+        data-same={inBar ? `title/${topic.name}` : undefined}
+        className="lg:truncate lg:font-medium lg:text-foreground"
+      >
         <span data-shared={`t/${topic.id}`} className="max-lg:inline-block">
           {topic.name}
         </span>
@@ -56,14 +60,21 @@ function Crumbs({
   path,
   address = plainly,
   stay = false,
+  inBar = false,
 }: {
   path: (Pick<Topic, "id" | "name"> | { id: null; name: string })[]
   address?: Address
   /** For a page that is one of a few that have them all in the same place. */
   stay?: boolean
+  inBar?: boolean
 }) {
   return path.map(({ id, name }) => (
-    <span key={id} data-stays={stay ? `crumb/${id}` : undefined} className="crumb">
+    <span
+      key={id}
+      data-stays={stay ? `crumb/${id}` : undefined}
+      data-same={inBar ? `crumb/${name}` : undefined}
+      className="crumb"
+    >
       <Link to={address({}, id ? `/t/${id}` : "/")}>
         <span data-shared={id ? `t/${id}` : undefined} className="inline-block">
           {name}

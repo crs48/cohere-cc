@@ -99,7 +99,8 @@ export function perform(block: HTMLElement, look: Look): void {
 }
 
 /** Extensions and translators change pages as they please. Then it is about to be drawn afresh, without any ado. */
-const isWhole = (block: HTMLElement): boolean => block.querySelectorAll(".mark, .word").length === 2 * SIDES.length
+const isWhole = (block: HTMLElement): boolean =>
+  block.querySelectorAll(".answer > :is(.mark, .word)").length === 2 * SIDES.length
 
 /** Where a question is one line, the buttons take the place of what it says there otherwise. */
 const instead = (block: HTMLElement): HTMLElement | null =>
@@ -118,12 +119,15 @@ function enter(block: HTMLElement): void {
     const frames = { opacity: (left: number) => left, visibility: () => "visible" }
     play(label, frames, "vanish", { delay: Math.max(0, cue.delay - 0.05) })
   }
+  // They unfold from the question as it makes room for them, or slide in where there is room already.
+  const [x, y] = beside ? [8, 0] : [0, -10]
+  const transform = (left: number) => `translate(${x * left}px, ${y * left}px) scale(${1 - left * 0.04})`
   block.querySelectorAll<HTMLElement>(".answer").forEach((button, i) => {
-    const delay = cue.delay + Math.abs(i - cue.first) * (cue.hover ? 0 : 0.03)
-    // They unfold from the question as it makes room for them, or slide in where there is room already.
-    const [x, y] = beside ? [8, 0] : [0, -10]
-    const transform = (left: number) => `translate(${x * left}px, ${y * left}px) scale(${1 - left * 0.04})`
-    play(button, { opacity: (left) => 1 - left, transform }, cue.feel, { delay, from: 1 - seen })
+    const [from, { delay, feel }] = [1 - seen, cue]
+    play(button, { transform }, feel, { delay, from })
+    // They stay in line with each other, but the one your finger is on can be seen first.
+    const after = Math.abs(i - cue.first) * (cue.hover ? 0 : 0.03)
+    play(button, { opacity: (left) => 1 - left }, feel, { delay: delay + after, from })
   })
 }
 
@@ -144,19 +148,16 @@ export function again(block: HTMLElement, side: number): void {
   if (button) play(button, { transform: (left) => `translateY(${left * 2.5}px)` }, "pop")
 }
 
-/** There is no question to go on to, so the one you are on gives way a little and comes back. */
+/** There is nothing to go on to, so whatever you are on gives way a little and comes back. */
 export function giveWay(place: HTMLElement, by: 1 | -1): void {
-  const card = place.querySelector<HTMLElement>(".card")
-  if (card && !isCalm()) play(card, { transform: (left) => `translateY(${left * by * 3}px)` }, "pop")
+  const card = place.querySelector<HTMLElement>(".card") ?? place
+  if (!isCalm()) play(card, { transform: (left) => `translateY(${left * by * 3}px)` }, "pop")
 }
 
-/**
- * The numbers count while they come into view, yours before the others. Where they are above their
- * words, those have to get out of the way first.
- */
+/** The numbers count while they come into view, yours before the others. What is below them comes last. */
 const COUNTING = 0.06
-const CLEAR = 0.1
 const AFTER_YOURS = 0.05
+const BELOW = 0.1
 
 function reveal(block: HTMLElement, view: View): void {
   if (isCalm()) {
@@ -179,7 +180,9 @@ function reveal(block: HTMLElement, view: View): void {
     const [word, mark] = [button.querySelector<HTMLElement>(".word")!, button.querySelector<HTMLElement>(".mark")!]
     return { button, word, mark, share: button.querySelector<HTMLElement>(".share")! }
   })
-  const [words, marks] = [buttons.map(({ word }) => boxOf(word, from)), buttons.map(({ mark }) => boxOf(mark, from))]
+  const [words, marks, numbers] = (["word", "mark", "share"] as const).map((what) =>
+    buttons.map((each) => boxOf(each[what], from)),
+  ) as [Box[], Box[], Box[]]
   const larger = pressed ? pressed.size / sizeOf(block) : 1
   const parts = [...block.querySelectorAll<HTMLElement>(".part")]
   const thick = thicknessOf(block)
@@ -187,6 +190,8 @@ function reveal(block: HTMLElement, view: View): void {
   const tall = Math.max(height, ...(boxes ?? []).map((box) => box.bottom))
   // Without buttons to start from, the bar comes from the side where you saw your answer come up.
   const edge = pressed && SIDES[pressed.side] === "disagree" ? width : 0
+  /** They roll up first and spread out then, so that none of them passes over the words of another. */
+  const [across, down] = [(left: number) => 1 - (1 - left) ** 1.7, (left: number) => left ** 1.8]
   segments(view).forEach((segment, i) => {
     const part = parts[i]!
     const to = { ...inPixels(segment, width), top: 0, bottom: thick }
@@ -194,10 +199,9 @@ function reveal(block: HTMLElement, view: View): void {
     const radius = boxes ? 10 : thick / 2
     // The other two stay pale for as long as there are words on them.
     const opacity = (left: number) => (pressed?.side === i || !boxes ? 1 : 0.18 + 0.82 * (1 - left) ** 2)
-    // They roll up first and spread out then, so that none of them passes over the words of another.
     shape(part, width, tall, (left) => {
-      const [across, down] = boxes ? [1 - (1 - left) ** 1.7, left ** 1.8] : [left, left]
-      return { ...mix(start, to, across, down), round: between(radius, thick / 2, down), opacity: opacity(left) }
+      const [x, y] = boxes ? [across(left), down(left)] : [left, left]
+      return { ...mix(start, to, x, y), round: between(radius, thick / 2, y), opacity: opacity(left) }
     })
   })
 
@@ -223,8 +227,17 @@ function reveal(block: HTMLElement, view: View): void {
         }
         play(share, uncovered, "glide")
       } else {
+        // Here it is above the word, which uncovers it on its way down, below the button that rolls up.
+        const [number, box] = [here(numbers[i]!), boxes[i]!]
+        const clipPath = (left: number) => {
+          const above = between(box.bottom, thick, down(left)) - number.top
+          const below = number.bottom - (here(words[i]!).top + y * left)
+          return `inset(${Math.max(0, above)}px 0px ${Math.max(0, below)}px)`
+        }
+        play(share, { clipPath }, "glide")
+        const count = button.querySelector(".count")
         const up = { opacity: (left: number) => 1 - left, transform: (left: number) => `translateY(${left * 6}px)` }
-        for (const each of [share, button.querySelector(".count")]) if (each) play(each, up, "swift", { delay: CLEAR })
+        if (count) play(count, up, "swift", { delay: BELOW })
       }
       slide(mark, pressed!.marks[i]!, marks[i]!, 1)
       const [glyph, dot] = mark.children as unknown as [HTMLElement, HTMLElement]
@@ -234,7 +247,7 @@ function reveal(block: HTMLElement, view: View): void {
       play(button, { opacity: (left) => 1 - left }, "glide", { delay: 0.06 })
     }
     const wait = side === undefined || side === i ? 0 : AFTER_YOURS
-    roll(share, null, shares(view)[SIDES[i]!], (inRow || !boxes ? COUNTING : CLEAR) + wait)
+    roll(share, null, shares(view)[SIDES[i]!], COUNTING + wait)
   })
 }
 
@@ -273,6 +286,7 @@ function invert(
 
 /** Somebody else has answered, or you have changed your mind, maybe before the buttons were quite rolled up. */
 function adjust(block: HTMLElement, last: View, view: View): void {
+  if (last.choice !== view.choice) settleOn(block, placeAmong(view.choice!))
   if (SIDES.every((side) => last[side] === view[side])) return
   const { width } = block.getBoundingClientRect()
   const thick = thicknessOf(block)
@@ -293,6 +307,18 @@ function adjust(block: HTMLElement, last: View, view: View): void {
     const side = SIDES[i]!
     if (before[side] !== after[side]) roll(share, before[side], after[side], 0)
   })
+}
+
+/** Another answer is yours now. It lands in its place, and what says so goes over from one word to the other. */
+const CHANGING_MS = 200
+function settleOn(block: HTMLElement, side: number): void {
+  // Nothing may be measured before this, or it would be too late for the style sheet.
+  block.dataset.changing = ""
+  setTimeout(() => delete block.dataset.changing, CHANGING_MS)
+  if (isCalm()) return
+  const button = block.querySelectorAll<HTMLElement>(".answer")[side]!
+  play(button, { transform: (left) => `translateY(${left * 4}px)` }, "pop")
+  play(button.querySelector(".dot")!, { transform: (left) => `scale(${1 + left * 1.2})` }, "pop")
 }
 
 /** One more than there were, in a line that says how many: only the digits that change turn. */
@@ -325,7 +351,10 @@ interface Shape extends Box {
   round: number
   opacity: number
 }
-/** Parts on their way, and how high they are until they are there. Whatever comes next goes on from there. */
+/**
+ * Parts on their way, and how high they are until they are there. Whatever comes next goes on from there. How far down
+ * one can be seen is counted from its top, so it looks the same whether it is as high as a button still or as the bar.
+ */
 const shaping = new WeakMap<HTMLElement, { now: () => Shape; height: number; timer: number }>()
 
 /** Shows a part of the bar on its way, as part of a box so wide and so high. */
@@ -334,7 +363,7 @@ function shape(part: HTMLElement, width: number, height: number, at: (left: numb
   part.style.height = `${height}px`
   const clipPath = (left: number) => {
     const { left: from, top, right, bottom, round } = at(left)
-    return `inset(${top}px ${width - right}px ${height - bottom}px ${from}px round ${round}px)`
+    return `inset(${top}px ${width - right}px calc(100% - ${bottom}px) ${from}px round ${round}px)`
   }
   const playing = play(part, { clipPath, opacity: (left) => at(left).opacity }, "glide")
   const done = () => {
@@ -346,7 +375,8 @@ function shape(part: HTMLElement, width: number, height: number, at: (left: numb
 }
 
 /** How thick the bar is once everything is in its place. */
-const thicknessOf = (block: HTMLElement): number => block.querySelector<HTMLElement>(".bar")!.offsetHeight
+const thicknessOf = (block: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(block.querySelector(".bar")!).height)
 
 /** Where each part of the bar begins and ends, from 0 to 1. Even one answer among thousands can be seen. */
 export function segments(view: View): { from: number; to: number }[] {
@@ -371,7 +401,7 @@ function inPixels({ from, to }: { from: number; to: number }, width: number): { 
 export function clipOf({ from, to }: { from: number; to: number }): string {
   if (from === to) return "inset(0 100% 0 0)"
   const [left, right] = [`calc(${from * 100}% + ${gapAfter(from)}px)`, `calc(${100 - to * 100}% + ${gapBefore(to)}px)`]
-  return `inset(0 ${right} 0 ${left} round 99px)`
+  return `inset(0 ${right} calc(100% - var(--thick)) ${left} round 99px)`
 }
 
 /** A box on its way to another one, with so much left to go across and down. */
@@ -426,7 +456,8 @@ export function roll(share: HTMLElement, from: number | null, to: number, delay:
       ]
       while (way.at(-1) !== digit) way.push((way.at(-1)! + (up ? 1 : 9)) % 10)
       const wheel = document.createElement("span")
-      wheel.textContent = way.join("\n")
+      // No number begins with a zero, not even on its way.
+      wheel.textContent = way.map((each) => (each === 0 && i === 0 && digits.length > 1 ? " " : each)).join("\n")
       const far = ((way.length - 1) / way.length) * 100
       play(wheel, { transform: (left) => `translateY(${far * left}%)` }, "count", { delay: delay + i * 0.02 })
       return wheel

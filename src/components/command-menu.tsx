@@ -39,6 +39,15 @@ function Sheet({ shown }: { shown: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const isDone = useRef(false)
   if (shown) isDone.current = false
+  // The focus goes back at once, and not only when the menu is gone: whoever types on is on the page already.
+  useLayoutEffect(() => {
+    if (!shown) return
+    const before = document.activeElement
+    return () => {
+      // What a command does may put the focus somewhere itself.
+      if (!isDone.current && before instanceof HTMLElement) before.focus({ preventScroll: true })
+    }
+  }, [shown])
   useComing(shown, sheet, SHEET)
   useComing(shown, veil, VEIL)
 
@@ -58,8 +67,7 @@ function Sheet({ shown }: { shown: boolean }) {
         ref={sheet}
         aria-label="Find anything"
         initialFocus={input}
-        // What a command does may have put the focus somewhere already.
-        finalFocus={() => !isDone.current}
+        finalFocus={false}
         className="floating fixed top-[max(0.75rem,13dvh)] left-1/2 z-50 flex max-h-[min(30rem,calc(100dvh-1.5rem))] w-[min(40rem,calc(100vw-1.5rem))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl outline-none"
       >
         <Search input={input} run={run} />
@@ -136,7 +144,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
   return (
     <>
       <div className="shrink-0 border-b px-4 pt-3.5">
-        {question && !typed && (
+        {question && (
           <p className="mb-2 -ml-0.5 inline-block max-w-full truncate rounded-md bg-lens px-2 py-1 align-top text-xs text-muted-foreground">
             {question.body}
           </p>

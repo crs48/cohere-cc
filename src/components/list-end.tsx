@@ -1,8 +1,12 @@
-import { type ReactNode, useMemo } from "react"
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react"
+import { Keys } from "@/components/kbd"
+import { Ring } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
 import { buttonVariants } from "@/components/ui/button"
 import { arrange, childrenOf, type Show, type Wanted, withDescendants } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
+import { lastInput } from "@/lib/cursor"
+import { isCalm, play } from "@/lib/motion"
 import { plural } from "@/lib/numbers"
 import { Link } from "@/lib/router"
 import { store, useConnection, useSubject } from "@/sync/client"
@@ -26,10 +30,16 @@ export function ListEnd({
   topicId: string | null
 }) {
   const catalogue = useSubject("catalogue")
+  useSubject("answers")
   const { online, caughtUp } = useConnection()
   const topic = topicId === null ? null : store.topics.get(topicId)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the topics live in the store
   const next = useMemo(() => (topicId === null ? undefined : nextTopic(topicId)), [topicId, catalogue])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the questions live in the store
+  const all = useMemo(
+    () => arrange(store, { topicId, from, sort: "popular", show: "all", search: "", seed: 0 }).ids,
+    [topicId, from, catalogue],
+  )
 
   if (store.questions.size === 0 && !caughtUp) {
     return online ? (
@@ -50,7 +60,7 @@ export function ListEnd({
             replace
             // This link goes away. Whoever uses the keyboard should go on from the top, not from behind the results.
             onClick={() => document.querySelector("main")?.focus({ preventScroll: true })}
-            className={buttonVariants({ size: "lg" })}
+            className={buttonVariants({ size: "main" })}
           >
             {`See ${plural(hidden, "question")}`}
           </Link>
@@ -59,7 +69,7 @@ export function ListEnd({
     }
     return (
       <End title={ids.length === 0 ? `Nothing about “${search}” yet` : "Not what you were looking for?"}>
-        <Link to={askPath({ text: search })} className={buttonVariants({ size: "lg" })}>
+        <Link to={askPath({ text: search })} className={buttonVariants({ size: "main" })}>
           Ask it yourself
         </Link>
       </End>
@@ -72,18 +82,25 @@ export function ListEnd({
       <End title="Nothing here yet">Answer a few questions and they will show up here.</End>
     )
   }
+  const answered = all.filter((id) => store.votes.has(id)).length
+  const isDone = answered === all.length
+  const them = from ? "all of them" : topic ? topic.name : "every question"
+  const [to, name] = next ? [`/t/${next.id}`, `Next: ${next.name}`] : ["/topics", "Pick a topic"]
   return (
-    <End title={from ? "That’s all of them" : topic ? `That’s all of ${topic.name}` : "That’s every question"}>
-      {next ? (
-        <Link to={`/t/${next.id}`} className={buttonVariants({ size: "lg" })}>
-          {`Next: ${next.name}`}
-        </Link>
-      ) : (
-        <Link to="/topics" className={buttonVariants({ size: "lg" })}>
-          Pick a topic
-        </Link>
-      )}
-      <Link to="/you" className={buttonVariants({ size: "lg", variant: "outline" })}>
+    <End
+      part={all.length > 0 ? answered / all.length : 0}
+      title={isDone ? `You’ve ${topic ? "finished" : "answered"} ${them}` : `That’s ${topic ? "all of " : ""}${them}`}
+    >
+      <Link to={to} data-goes-on className={buttonVariants({ size: "main" })}>
+        <span>{name}</span>
+        {/* Whoever answers the last question by keys is here already, and one more goes on. */}
+        {isDone && lastInput() === "keys" && (
+          <span className="contents max-lg:hidden" aria-hidden>
+            <Keys of={["Enter"]} className="on-primary" />
+          </span>
+        )}
+      </Link>
+      <Link to="/you" className={buttonVariants({ size: "main", variant: "outline" })}>
         See how you compare
       </Link>
     </End>
@@ -103,11 +120,35 @@ function nextTopic(id: string): Topic | undefined {
   })
 }
 
-function End({ title, children }: { title: string; children: ReactNode }) {
+/** `part` is how far you have got with all of it. */
+function End({ title, part, children }: { title: string; part?: number; children: ReactNode }) {
   return (
-    <div data-moves data-end className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
-      <p className="mb-4 text-lg font-semibold text-foreground">{title}</p>
-      <div className="flex flex-wrap justify-center gap-2">{children}</div>
+    <div data-moves id="end" className="min-h-[55dvh] px-6 py-16 text-center text-muted-foreground">
+      {part !== undefined && <Finish part={part} />}
+      <p className="mb-4 text-lg font-semibold tracking-[-0.014em] text-balance text-foreground">{title}</p>
+      {typeof children === "string" ? (
+        <p className="mx-auto max-w-sm text-balance">{children}</p>
+      ) : (
+        // On a phone they are below each other, and as wide as the answers, so that every thumb finds them.
+        <div className="mx-auto grid max-w-sm gap-2 lg:flex lg:max-w-none lg:justify-center">{children}</div>
+      )}
     </div>
+  )
+}
+
+/** The ring closes with your last answer, and says that you are done. */
+function Finish({ part }: { part: number }) {
+  const ring = useRef<HTMLSpanElement>(null)
+  const isDone = part >= 1
+  const was = useRef(isDone)
+  useLayoutEffect(() => {
+    if (isDone && !was.current && !isCalm())
+      play(ring.current!, { transform: (left) => `scale(${1 + left * 0.18})` }, "pop", { delay: 0.3 })
+    was.current = isDone
+  }, [isDone])
+  return (
+    <span ref={ring} className="mx-auto mb-3.5 block size-8 text-foreground *:*:[stroke-width:1.1]">
+      <Ring part={part} className="size-full" />
+    </span>
   )
 }

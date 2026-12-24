@@ -11,6 +11,7 @@ import { notify } from "./lib/notice.ts"
 import { navigate } from "./lib/router.tsx"
 import { asking, comeBack, readProblem, signInProblem } from "./lib/signin.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
+import { ignoreSecondTaps } from "./lib/twice.ts"
 import { keepCopy } from "./lib/updates.ts"
 import { before, circle, engine, store } from "./sync/client.ts"
 
@@ -30,6 +31,7 @@ createRoot(document.getElementById("root")!).render(
 follow()
 listenToKeys()
 listenToSwipes()
+ignoreSecondTaps()
 engine.start()
 circle.start(inPlace)
 keepCopy()

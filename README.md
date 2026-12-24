@@ -4,7 +4,7 @@ Agree, disagree or pass. See where everyone stands: **[cohere-cc.up.railway.app]
 
 Cohere is a fast, phone-first site for going through a lot of questions and finding out what people have in common. You sign in with [Bluesky](https://bsky.app), answer in public, and see how you compare with the people you follow and with your followers. Everything happens in the browser first, so there is nothing to wait for between one answer and the next.
 
-![Three phone screens: a list of questions with the breakdown under an answered one, a topic with its breadcrumbs, and a page that says how often you side with most people](docs/screenshot.png)
+![Three phone screens: a list of questions with the breakdown under each answered one, a question with its result, and a page that says how often you side with most people](docs/screenshot.png)
 
 <sub>The numbers in the picture are made up (`npm run demo`).</sub>
 

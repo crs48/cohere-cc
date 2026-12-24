@@ -67,7 +67,7 @@ export function You() {
               Answer a few questions and this page will show where you stand with everybody else, and where you stand
               apart.
             </p>
-            <Link to="/" className={buttonVariants({ size: "lg" })}>
+            <Link to="/" className={buttonVariants({ size: "main" })}>
               Start answering
             </Link>
           </div>
@@ -171,7 +171,7 @@ function ByArea({ summary: { byTopic } }: { summary: Summary }) {
             >
               <span className="min-w-0 flex-1 truncate">{name}</span>
               <Meter part={share} delay={0.1 + i * 0.02} className="w-24 sm:w-40 lg:w-28" />
-              <span className="w-10 text-right font-medium tabular-nums">{`${Math.round(share * 100)}%`}</span>
+              <span className="min-w-11 text-right font-medium whitespace-nowrap tabular-nums">{`${Math.round(share * 100)}%`}</span>
             </Link>
           </li>
         ))}
@@ -196,7 +196,7 @@ function AdvanceSetting() {
   )
 }
 
-const ACTION = "h-11 lg:h-8 lg:text-[0.8125rem]"
+const ACTION = "h-auto min-h-11 max-w-full whitespace-normal lg:min-h-8 lg:text-[0.8125rem]"
 
 function SignOut() {
   const [busy, setBusy] = useState(false)

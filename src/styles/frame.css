@@ -8,11 +8,10 @@
   }
   @media (min-width: 64rem) {
     .frame {
-      --beside: max(0px, (100% - 90rem) / 2);
       display: block;
       position: fixed;
       z-index: 30;
-      inset: 0.5rem calc(var(--beside) + 0.5rem) 0.5rem calc(var(--beside) + 15.25rem);
+      inset: 0.5rem 0.5rem 0.5rem 15.25rem;
       border-radius: 0.75rem;
       box-shadow:
         0 0 0 1px var(--border),
@@ -121,6 +120,21 @@
       0 0 0 1.5px var(--background),
       0 0 0 3px var(--foreground);
   }
+  /* What a finger comes down on says so. */
+  .tab:active {
+    color: var(--foreground);
+    transition: none;
+  }
+  .tab:active:not([aria-current], .tab-bar > *) {
+    background: var(--lens);
+  }
+  .tab :is(svg, .me) {
+    transition: transform 150ms;
+  }
+  .tab:active :is(svg, .me) {
+    transform: scale(0.9);
+    transition-duration: 60ms;
+  }
   @media (hover: hover) {
     .nav-item:hover {
       background: var(--lens-soft);
@@ -128,6 +142,22 @@
   }
   .nav-item[aria-current] {
     background: var(--lens);
+  }
+}
+
+/* What is in a box may be more than fits. It fades out where it goes on. */
+@layer components {
+  .fading {
+    --before: 0px;
+    --more: 0px;
+    -webkit-mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+    mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+  }
+  .fading[data-before] {
+    --before: 1.75rem;
+  }
+  .fading[data-more] {
+    --more: 1.75rem;
   }
 }
 
@@ -303,7 +333,7 @@
     .toolbar {
       top: 3.5rem;
       height: 2.75rem;
-      padding-inline: 0.625rem;
+      padding-inline: calc(var(--aside) + 0.625rem);
       font-size: 0.8125rem;
     }
   }
@@ -359,7 +389,7 @@
     outline: 2px solid;
     outline-offset: -2px;
   }
-  [data-tabs] [aria-current] {
+  .tab-bar [aria-current] {
     text-decoration: underline;
   }
 }
@@ -374,5 +404,21 @@
     font-size: 0.8125rem;
     font-weight: 500;
     color: var(--muted-foreground);
+  }
+  /* A line above it, and on a wide screen as long as those between the questions below it. */
+  .ruled {
+    position: relative;
+  }
+  .ruled::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--border);
+  }
+  @media (min-width: 64rem) {
+    .ruled::before {
+      inset-inline: 1.25rem;
+    }
   }
 }

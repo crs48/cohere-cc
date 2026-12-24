@@ -25,7 +25,7 @@ export function Ring({ part, className }: { part: number; className?: string }) 
   )
 }
 
-/** A part of a whole. When it comes into being, it fills up. */
+/** A part of a whole, and never less of it than a dot, or it would look like a mistake. When it comes into being, it fills up. */
 export function Meter({ part, delay = 0, className }: { part: number; delay?: number; className?: string }) {
   const fill = useRef<HTMLSpanElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: only once
@@ -37,7 +37,7 @@ export function Meter({ part, delay = 0, className }: { part: number; delay?: nu
       <span
         ref={fill}
         className="block h-full rounded-full bg-foreground transition-[width] duration-300"
-        style={{ width: `${part * 100}%` }}
+        style={{ width: part > 0 ? `max(${part * 100}%, 0.375rem)` : 0 }}
       />
     </span>
   )

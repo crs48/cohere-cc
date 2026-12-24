@@ -108,6 +108,16 @@
     outline: none;
     transition: background-color 150ms;
   }
+  /* A finger gets more of it than there is to see. */
+  @media (pointer: coarse) {
+    .topic-select > select {
+      height: 2.75rem;
+      margin-block: -0.25rem;
+      border-block: 0.25rem solid transparent;
+      border-radius: 0.5rem / 0.75rem;
+      background-clip: padding-box;
+    }
+  }
   .topic-select > select:hover {
     background: var(--lens-edge);
     transition: none;

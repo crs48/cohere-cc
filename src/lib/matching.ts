@@ -5,9 +5,9 @@ const WORD = /[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu
 const canMark = typeof CSS !== "undefined" && "highlights" in CSS
 
 /**
- * Shows why something was found: the letters you are looking for stand out, and the rest of the
- * words step back. It is the browser that colours them, so nothing on the page is taken apart
- * for it. `words` says where to look, and `found` changes whenever something else was found.
+ * Shows why something was found: the letters you are looking for are marked. It is the browser that
+ * marks them, so nothing on the page is taken apart for it. `words` says where to look, and `found`
+ * changes whenever something else was found.
  */
 export function useMatching(
   name: "in-list" | "in-menu",

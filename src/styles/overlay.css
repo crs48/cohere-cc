@@ -12,15 +12,10 @@
     background: var(--veil);
   }
 
-  @supports selector(::highlight(in-menu)) {
-    .found[data-search] [aria-selected="false"] .name {
-      color: var(--muted-foreground);
-    }
-    /* Safari marks nothing that cannot be selected. */
-    .found[data-search] .name {
-      -webkit-user-select: text;
-      user-select: text;
-    }
+  /* Safari marks nothing that cannot be selected. */
+  .found[data-search] .name {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .found[data-more] {
     mask-image: linear-gradient(to top, transparent, #000 3.5rem);
@@ -76,7 +71,7 @@
   }
   @media (min-width: 64rem) {
     .messages {
-      inset: auto calc(max(0px, (100vw - 90rem) / 2) + 0.75rem) 0.75rem auto;
+      inset: auto 0.75rem 0.75rem auto;
       justify-items: end;
     }
     .message {

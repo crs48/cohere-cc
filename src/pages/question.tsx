@@ -1,6 +1,6 @@
 import { Share } from "lucide-react"
-import { useMemo } from "react"
-import { Answers, titleOf } from "@/components/answers"
+import { useMemo, useRef } from "react"
+import { Answers } from "@/components/answers"
 import { AroundYou } from "@/components/around"
 import { Avatar } from "@/components/avatar"
 import { Column, Header } from "@/components/chrome"
@@ -12,10 +12,13 @@ import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
 import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
+import { titleOf } from "@/lib/parts"
 import { nameOf, pageOf } from "@/lib/people"
+import { type Look, usePresence } from "@/lib/presence"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
 import type { Person } from "../../shared/protocol.ts"
 
@@ -50,11 +53,12 @@ export function QuestionPage({ id }: { id: string }) {
   const waiting = store.isWaiting(id)
   return (
     <>
-      <Header back title={<TopicPath topicId={question.topicId} />}>
+      <Header back title={<TopicPath topicId={question.topicId} inBar />}>
         {!waiting && <ShareButton id={id} text={question.body} />}
       </Header>
       <Column>
         <article
+          id="question"
           data-question={id}
           data-answered={answered || undefined}
           className="px-5 pt-1 pb-8 lg:max-w-2xl lg:pt-9 lg:pb-10"
@@ -80,15 +84,7 @@ export function QuestionPage({ id }: { id: string }) {
             <Answers id={id} open exact={!waiting} />
             {!waiting && <AroundYou id={id} />}
             {question.by && <AskedBy person={question.by} />}
-            {waiting ? (
-              <Waiting id={id} />
-            ) : (
-              !answered && (
-                <p data-rise className="mt-4 text-[0.8125rem] text-muted-foreground">
-                  Answer to see where everyone else stands.
-                </p>
-              )
-            )}
+            {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
           </div>
           {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
         </article>
@@ -109,6 +105,32 @@ const AskedBy = ({ person }: { person: Person }) => (
     </Link>
   </p>
 )
+const GONE: Look = { opacity: (out) => 1 - out }
+
+/** How far down something is in what it is a part of, to a fraction of a pixel. */
+const topOf = (element: HTMLElement): number =>
+  element.getBoundingClientRect().top - (element.offsetParent?.getBoundingClientRect().top ?? 0)
+
+/** It fades where it was once it is no longer true, and nothing waits for that. */
+function Invitation({ shown }: { shown: boolean }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  const was = useRef<number>(undefined)
+  // Until the answer has been drawn, it is where it was. After that, there are numbers in between.
+  if (shown) was.current = undefined
+  else if (line.current) was.current ??= topOf(line.current)
+  if (!usePresence(shown, line, GONE, { belongs: true })) return null
+  return (
+    <p
+      ref={line}
+      data-rise
+      aria-hidden={!shown || undefined}
+      className={cn("text-[0.8125rem] text-muted-foreground", shown ? "mt-4" : "absolute")}
+      style={shown ? undefined : { top: was.current }}
+    >
+      Answer to see where everyone else stands.
+    </p>
+  )
+}
 
 /** Up in the bar, where a list has its search. */
 function ShareButton({ id, text }: { id: string; text: string }) {
@@ -160,7 +182,7 @@ function useMore(id: string, topicId: string | undefined): string[] {
 function More({ ids }: { ids: string[] }) {
   return (
     <section>
-      <h2 data-moves data-rise className="section-title border-t">
+      <h2 data-moves data-rise className="section-title ruled">
         More questions
       </h2>
       <ol className="question-list">
@@ -168,8 +190,8 @@ function More({ ids }: { ids: string[] }) {
           <QuestionRow key={other} id={other} />
         ))}
       </ol>
-      <div data-moves data-rise className="flex justify-center py-5">
-        <Link to="/" className={buttonVariants({ size: "lg", variant: "outline" })}>
+      <div data-moves data-rise id="end" className="flex justify-center py-5">
+        <Link to="/" className={buttonVariants({ size: "main", variant: "outline" })}>
           All questions
         </Link>
       </div>

@@ -11,7 +11,7 @@ import {
   SquarePen,
   UsersRound,
 } from "lucide-react"
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Avatar } from "@/components/avatar"
 import { Keys } from "@/components/kbd"
 import { Logo } from "@/components/logo"
@@ -23,7 +23,6 @@ import { listStart } from "@/lib/glide"
 import { isCalm, lasts, play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
-import { pageOf } from "@/lib/people"
 import { type Look, usePresence } from "@/lib/presence"
 import { back, canGoBack, Link, usePlace } from "@/lib/router"
 import { asking } from "@/lib/signin"
@@ -77,7 +76,7 @@ export function Header({
       >
         <Logo />
       </Link>
-      <div data-rise="fade" className="mr-auto hidden min-w-0 items-center gap-1 text-[0.8125rem] lg:flex">
+      <div data-rise="fade" data-apart className="mr-auto hidden min-w-0 items-center gap-1 text-[0.8125rem] lg:flex">
         {title}
       </div>
       {children}
@@ -87,7 +86,11 @@ export function Header({
 }
 
 /** What the page is called, in the bar on a wide screen. */
-export const Title = ({ children }: { children: ReactNode }) => <h1 className="truncate font-medium">{children}</h1>
+export const Title = ({ children }: { children: string }) => (
+  <h1 data-same={`title/${children}`} className="truncate font-medium">
+    {children}
+  </h1>
+)
 /** The same on a phone, where it is at the top of the page. */
 export const PageTitle = ({ children }: { children: ReactNode }) => (
   <h1 className="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] lg:hidden">{children}</h1>
@@ -111,51 +114,56 @@ const SignInButton = () => (
   </Button>
 )
 
+/** Whether the plus was a cross when it was drawn last, on whichever page that was. */
+let wasCross: boolean | undefined
+
+/** The plus leads to where you ask a question. There it is turned into a cross, as in a search, and leads back. */
 function AskButton({ className }: { className?: string }) {
   const { path } = usePlace()
-  const topic = path.startsWith("/t/") ? path.slice(3) : null
+  const isCross = path === "/ask"
+  const sign = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => {
+    const turned = isCross ? -45 : 45
+    if (wasCross !== undefined && wasCross !== isCross)
+      play(sign.current!, { transform: (left) => `rotate(${turned * left}deg)` }, "swift")
+    wasCross = isCross
+  }, [isCross])
+  // The sign itself ends where everything else on the page does.
+  const look = cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-[0.9625rem] size-11", className)
+  const plus = <Plus ref={sign} className={cn("size-5.5", isCross && "rotate-45")} strokeWidth={1.75} />
+  if (isCross)
+    return (
+      <button type="button" aria-label="Close" className={look} onClick={() => back("/")}>
+        {plus}
+      </button>
+    )
   return (
-    <Link
-      to={askPath({ topic })}
-      aria-label="Ask a question"
-      // The sign itself ends where everything else on the page does.
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-[0.9625rem] size-11", className)}
-    >
-      <Plus className="size-5.5" strokeWidth={1.75} />
+    <Link to={askPath({ topic: topicOf(path) })} aria-label="Ask a question" className={look}>
+      {plus}
     </Link>
   )
 }
+const topicOf = (path: string): string | null => (path.startsWith("/t/") ? path.slice(3) : null)
 
-const isMine = (path: string): boolean => store.me !== null && path === pageOf(store.me.did)
-
-const PAGES: { to: string; name: string; icon: LucideIcon; owns: (path: string) => boolean }[] = [
-  {
-    to: "/",
-    name: "Questions",
-    icon: ListChecks,
-    owns: (path) => path === "/" || path.startsWith("/t/") || path.startsWith("/q/"),
-  },
-  { to: "/topics", name: "Topics", icon: LayoutGrid, owns: (path) => path === "/topics" },
-  {
-    to: "/people",
-    name: "People",
-    icon: UsersRound,
-    owns: (path) => path === "/people" || (path.startsWith("/u/") && !isMine(path)),
-  },
-  { to: "/you", name: "You", icon: CircleUserRound, owns: (path) => path === "/you" || isMine(path) },
+/** Next to each other, their signs look equally large, though they are not. */
+const PAGES: { to: string; name: string; icon: LucideIcon; size: string }[] = [
+  { to: "/", name: "Questions", icon: ListChecks, size: "size-5.5" },
+  { to: "/topics", name: "Topics", icon: LayoutGrid, size: "size-5" },
+  { to: "/people", name: "People", icon: UsersRound, size: "size-5" },
+  { to: "/you", name: "You", icon: CircleUserRound, size: "size-4.75" },
 ]
 
 /** On a phone: tabs along the bottom, in reach of your thumb. */
 export function TabBar() {
-  const { path } = usePlace()
+  const { home } = usePlace()
   return (
     <nav
-      data-tabs
+      id="tabs"
       aria-label="Main"
       className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      {PAGES.map(({ to, name, icon, owns }) => (
-        <Tab key={to} to={to} icon={icon} current={owns(path)}>
+      {PAGES.map(({ to, name, icon, size }) => (
+        <Tab key={to} to={to} icon={icon} size={size} current={to === home}>
           {name}
           {to === "/you" && <Answered />}
         </Tab>
@@ -167,11 +175,13 @@ export function TabBar() {
 function Tab({
   to,
   icon: Icon,
+  size,
   current,
   children,
 }: {
   to: string
   icon: LucideIcon
+  size: string
   current: boolean
   children: ReactNode
 }) {
@@ -192,8 +202,8 @@ function Tab({
       }}
       className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted low:h-9 low:flex-row low:gap-2 low:text-xs"
     >
-      <span ref={icon}>
-        <PageIcon to={to} icon={Icon} current={current} className="size-5" />
+      <span ref={icon} className="flex h-5 items-center">
+        <PageIcon to={to} icon={Icon} current={current} className={size} />
       </span>
       <span>{children}</span>
     </Link>
@@ -216,33 +226,42 @@ function PageIcon({
   if (to !== "/you" || !me) return <Icon className={className} strokeWidth={current ? 2.1 : 1.75} />
   return <Avatar person={me} className={cn(className, "me text-[0.5625rem]")} />
 }
+/** You may be on the page itself, or on one that you have opened from there. */
+const currentIf = (isHere: boolean, isPage: boolean) => (isHere ? (isPage ? "page" : "true") : undefined)
 
 const ITEM =
-  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
+  "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft pointer-coarse:h-11"
 
 /** On a wide screen: the same down the side, and every topic. Only one of them all is where you are. */
 export function Sidebar() {
-  const { path } = usePlace()
-  const isHere = ({ owns }: (typeof PAGES)[number]) => owns(path) && !path.startsWith("/t/")
+  const { path, list } = usePlace()
   return (
     <aside className="sticky top-0 z-40 hidden h-dvh w-61 shrink-0 flex-col px-3 pb-3 lg:flex">
       <div className="flex h-14 shrink-0 items-center gap-0.5 pl-2">
-        <Link to="/" className="mr-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft">
+        <Link
+          to="/"
+          className="mr-auto -ml-1.5 rounded-md px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
+        >
           <Logo className="text-[0.9375rem]" />
         </Link>
         <Link
-          to={askPath({ topic: path.startsWith("/t/") ? path.slice(3) : null })}
+          to={askPath({ topic: topicOf(path) })}
           aria-label="Ask a question"
           data-tip="Ask a question"
           data-keys="C"
-          className="nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft"
+          className="nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring-soft pointer-coarse:size-11"
         >
           <SquarePen className="size-4" strokeWidth={1.75} />
         </Link>
       </div>
       <nav aria-label="Main" className="flex flex-col gap-px">
         {PAGES.map((page) => (
-          <Link key={page.to} to={page.to} aria-current={isHere(page) ? "page" : undefined} className={ITEM}>
+          <Link
+            key={page.to}
+            to={page.to}
+            aria-current={currentIf(page.to === list, page.to === path)}
+            className={ITEM}
+          >
             <PageIcon to={page.to} icon={page.icon} current={false} className="size-4" />
             <span>
               {page.name}
@@ -286,12 +305,14 @@ function Tool({
 
 /** All the areas and how far you have got with each, and the topics in those you have been to. */
 function Areas() {
-  const { path } = usePlace()
-  const list = useRef<HTMLElement>(null)
+  const { path, list } = usePlace()
+  const nav = useRef<HTMLElement>(null)
+  useEdges(nav)
   useSubject("catalogue")
   useSubjectLater("answers")
   const { byTopic } = countTopics(store)
-  const here = path.startsWith("/t/") ? trail(store.topics, path.slice(3)).map(({ id }) => id) : []
+  const topicId = topicOf(list)
+  const here = topicId === null ? [] : trail(store.topics, topicId).map(({ id }) => id)
   // The one you go to opens, and stays open when you go on. If it closed, the list would move away under your mouse.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [area] = here
@@ -305,28 +326,28 @@ function Areas() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: whenever you are somewhere else
   useEffect(() => {
     const show = () => {
-      const current = list.current?.querySelector("[aria-current]")
+      const current = nav.current?.querySelector("[aria-current]")
       current?.scrollIntoView({ block: "nearest", behavior: isCalm() ? "instant" : "smooth" })
     }
     const timer = setTimeout(show, lasts("swift"))
     return () => clearTimeout(timer)
-  }, [path])
+  }, [list])
 
   const part = (id: string) => {
     const { questions = 0, answered = 0 } = byTopic.get(id) ?? {}
     return questions > 0 ? answered / questions : 0
   }
   const item = ({ id, name }: Topic, className?: string) => (
-    <Link to={`/t/${id}`} aria-current={here.at(-1) === id ? "page" : undefined} className={cn(ITEM, className)}>
+    <Link to={`/t/${id}`} aria-current={currentIf(here.at(-1) === id, path === list)} className={cn(ITEM, className)}>
       <Ring part={part(id)} className="mx-px size-3.5 shrink-0" />
       <span className="truncate">{name}</span>
     </Link>
   )
   return (
     <nav
-      ref={list}
+      ref={nav}
       aria-label="Topics"
-      className="no-scrollbar -mx-3 mt-6 min-h-0 flex-1 scroll-py-1 overflow-y-auto px-3"
+      className="fading no-scrollbar -mx-3 mt-6 min-h-0 flex-1 scroll-py-8 overflow-y-auto px-3"
     >
       <ul className="flex flex-col gap-px">
         {childrenOf(store.topics, null).map((area) => {
@@ -334,13 +355,15 @@ function Areas() {
           return (
             <li key={area.id}>
               <div className="group relative">
-                {item(area, "pr-8")}
+                {/* As far as the arrow, which is only there while the mouse is. */}
+                {item(area, "pr-5.5")}
                 <button
                   type="button"
                   aria-label={`Topics in ${area.name}`}
                   aria-expanded={isOpen}
                   onClick={() => toggle(area.id)}
-                  className="nav-item absolute top-1.25 right-1 flex size-5 items-center justify-center rounded-sm opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring-soft aria-expanded:opacity-100"
+                  // A finger finds it without having to look for it, and does not have to be exact.
+                  className="nav-item absolute top-1.25 right-1 flex size-5 items-center justify-center rounded-sm opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring-soft aria-expanded:opacity-100 pointer-coarse:top-3 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
                 >
                   <ChevronRight
                     className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
@@ -361,16 +384,36 @@ function Areas() {
   )
 }
 
-/** A fraction of a row is a fraction of its height, so nobody has to measure it. */
-const UNFOLDED: Look = { gridTemplateRows: (out) => `${1 - out}fr`, opacity: (out) => 1 - out }
+/** Says whether there is more above or below of what can be scrolled. The style sheet lets it fade out there. */
+function useEdges(box: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const element = box.current!
+    const look = () => {
+      const { scrollTop, scrollHeight, clientHeight } = element
+      element.toggleAttribute("data-before", scrollTop > 4)
+      element.toggleAttribute("data-more", scrollHeight - scrollTop - clientHeight > 4)
+    }
+    const observer = new ResizeObserver(look)
+    for (const each of [element, ...element.children]) observer.observe(each)
+    element.addEventListener("scroll", look, { passive: true })
+    return () => {
+      observer.disconnect()
+      element.removeEventListener("scroll", look)
+    }
+  }, [box])
+}
+
+/** A fraction of a row is a fraction of its height, so nobody has to measure it. What is there already can be read. */
+const UNFOLDED: Look = { gridTemplateRows: (out) => `${1 - out}fr`, opacity: (out) => 1 - out ** 6 }
 
 /** Part of a tree. What is below it makes room as it opens. */
 function Branch({ open, children }: { open: boolean; children: ReactNode }) {
   const branch = useRef<HTMLDivElement>(null)
   if (!usePresence(open, branch, UNFOLDED, { going: "swift" })) return null
   return (
-    <div ref={branch} inert={!open} className="grid grid-rows-[1fr]">
-      <ul className="flex min-h-0 flex-col gap-px overflow-hidden pt-px">{children}</ul>
+    // It is this one that cuts off the topics, and not the list in it: on its way, a list gets only a part of that part.
+    <div ref={branch} inert={!open} className="grid grid-rows-[1fr] overflow-hidden">
+      <ul className="flex min-h-0 flex-col gap-px pt-px">{children}</ul>
     </div>
   )
 }

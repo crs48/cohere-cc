@@ -8,6 +8,10 @@ export interface Place {
   key: string
   path: string
   query: URLSearchParams
+  /** The page you have come here from, one of those that are always at hand. It stays marked while you are here. */
+  home: string
+  /** The list you have come here from: one of those pages as well, or a topic. */
+  list: string
 }
 
 const watchers = new Set<() => void>()
@@ -16,23 +20,37 @@ const scrolls = new Map<string, number>()
 const addresses = new Map<string, string>()
 const newKey = () => Math.random().toString(36).slice(2)
 
-history.scrollRestoration = "manual"
-let place = read()
-
 /** What the browser keeps for us with every entry. `depth` is how many of ours come before it. */
 interface Entry {
   key?: string
   depth?: number
+  home?: string
+  list?: string
 }
-const depth = (): number => (history.state as Entry | null)?.depth ?? 0
+const entry = (): Entry => (history.state as Entry | null) ?? {}
+const depth = (): number => entry().depth ?? 0
+
+/** The pages that can be reached from everywhere. All others belong to the one you have come from. */
+const HOMES = new Set(["/", "/topics", "/people", "/you"])
+const isTopic = (path: string): boolean => path.startsWith("/t/")
+/** Whoever comes here from elsewhere has not been on any of them. */
+const homeOf = (path: string): string => (path.startsWith("/u/") ? "/people" : "/")
+
+history.scrollRestoration = "manual"
+let place = read()
 
 function read(): Place {
-  let key = (history.state as Entry | null)?.key
-  if (!key) {
-    key = newKey()
-    history.replaceState({ key, depth: 0 }, "")
+  if (!entry().key) history.replaceState({ key: newKey(), depth: 0 }, "")
+  const { pathname: path, search } = location
+  const { key, home = homeOf(path), list = home } = entry()
+  const isHome = HOMES.has(path)
+  return {
+    key: key!,
+    path,
+    query: new URLSearchParams(search),
+    home: isHome ? path : home,
+    list: isHome || isTopic(path) ? path : list,
   }
-  return { key, path: location.pathname, query: new URLSearchParams(location.search) }
 }
 
 /** Called just before the page changes, while it still looks the way it did. */
@@ -60,10 +78,11 @@ addEventListener("popstate", (event) => {
 /** Returns the key of the new place. */
 export function navigate(to: string, { replace = false } = {}): string {
   keep()
+  const { home, list } = place
+  const next = { key: newKey(), home, list }
   // Going where you already are starts the page afresh, without a second entry in the history.
-  if (replace || to === location.pathname + location.search)
-    history.replaceState({ key: newKey(), depth: depth() }, "", to)
-  else history.pushState({ key: newKey(), depth: depth() + 1 }, "", to)
+  if (replace || to === location.pathname + location.search) history.replaceState({ ...next, depth: depth() }, "", to)
+  else history.pushState({ ...next, depth: depth() + 1 }, "", to)
   move()
   return place.key
 }

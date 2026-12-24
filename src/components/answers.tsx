@@ -2,14 +2,12 @@ import { type CSSProperties, useLayoutEffect, useRef } from "react"
 import { Glyph } from "@/components/glyph"
 import { answer } from "@/lib/answering"
 import { formatCount, shares } from "@/lib/numbers"
+import { titleOf } from "@/lib/parts"
 import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
 
 const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
 const KEYS = { agree: "A", pass: "S", disagree: "D" }
-
-/** The id of a question's words on the page. They are what its answers are called for those who listen to it. */
-export const titleOf = (id: string): string => `title/${id}`
 
 /**
  * Agree, pass, disagree, and once you have chosen, how everybody else chose. They are the same

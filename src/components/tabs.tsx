@@ -26,7 +26,7 @@ export function Tabs({
           to={to}
           replace
           aria-current={value === current ? "true" : undefined}
-          className="tab roomy relative isolate flex h-7.5 shrink-0 items-center rounded-full px-[0.3125rem] outline-none focus-visible:ring-2 focus-visible:ring-ring-soft min-[24.375rem]:px-[0.4375rem] sm:px-2.5 lg:h-7"
+          className="tab roomy relative isolate flex h-7.5 shrink-0 items-center rounded-full px-[0.3125rem] pb-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring-soft min-[24.375rem]:px-[0.4375rem] sm:px-2.5 lg:h-7 lg:pb-0"
         >
           {value === current && <span className="pill" aria-hidden />}
           {name}
