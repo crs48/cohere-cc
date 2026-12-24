@@ -44,9 +44,14 @@ export function QuestionList({
 export function SkeletonRows() {
   return (
     <div className="skeleton" aria-hidden>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <div key={n} className="skeleton-row" />
-      ))}
+      <div className="skeleton-rows">
+        {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+          <div key={n} className="skeleton-row">
+            <i />
+            <i />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

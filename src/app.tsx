@@ -3,7 +3,7 @@ import { Header, Sidebar, TabBar } from "@/components/chrome"
 import { Messages } from "@/components/messages"
 import { buttonVariants } from "@/components/ui/button"
 import { isWide } from "@/lib/cursor"
-import { stop as stopGlide } from "@/lib/glide"
+import { listStart, stop as stopGlide } from "@/lib/glide"
 import { notify } from "@/lib/notice"
 import { overlay } from "@/lib/overlay"
 import { arrive } from "@/lib/passage"
@@ -24,10 +24,8 @@ export function App() {
   // Every new place starts at the top, or where you left it. For another look at the same list
   // it is enough to go back to where the list begins, so that the toolbar stays under your finger.
   useLayoutEffect(() => {
-    const list = arrived.current === path ? document.querySelector("[data-list]") : null
-    const start = list ? Math.min(scrollY, scrollY + list.getBoundingClientRect().top) : 0
     stopGlide()
-    scrollTo(0, savedScroll(key) ?? start)
+    scrollTo(0, savedScroll(key) ?? (arrived.current === path ? listStart() : 0))
     arrive()
   }, [key, path])
   // Tell people who listen to the page that it is a different one now.

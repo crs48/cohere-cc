@@ -20,6 +20,7 @@ import {
   withDescendants,
 } from "@/lib/arrange"
 import { askPath } from "@/lib/asking"
+import { isWide } from "@/lib/cursor"
 import { search as searchKey } from "@/lib/keys"
 import { plural } from "@/lib/numbers"
 import { type Look, usePresence } from "@/lib/presence"
@@ -150,9 +151,9 @@ export function Questions({ topicId }: { topicId: string | null }) {
           </select>
           <ChevronDown className="pointer-events-none absolute right-1.5 size-3.5" aria-hidden />
         </label>
+        <Fresh count={fresh.length} onClick={() => refresh(address({}))} />
       </Toolbar>
 
-      <Fresh count={fresh.length} onClick={() => refresh(address({}))} />
       <h2 className="sr-only">Questions</h2>
       <p role="status" className="sr-only">
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
@@ -204,7 +205,8 @@ interface Arrangement extends Arranged {
   revision: number
   shown: number
 }
-const FIRST_BATCH = 12
+/** At first there are enough of them for the whole screen, so that they all come up together. */
+const firstBatch = (): number => Math.max(12, Math.ceil(innerHeight / (isWide() ? 44 : 72)) + 1)
 const arrangements = new Map<string, Arrangement>()
 
 /**
@@ -219,7 +221,7 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
   let current = arrangements.get(key)
   const outdated = current?.signature !== signature || (current.ids.length === 0 && current.revision !== revision)
   if (!current || outdated) {
-    current = { signature, revision, shown: FIRST_BATCH, ...arrange(store, { ...wanted, seed: Math.random() }) }
+    current = { signature, revision, shown: firstBatch(), ...arrange(store, { ...wanted, seed: Math.random() }) }
     arrangements.set(key, current)
   }
   const arrangement = current
@@ -243,7 +245,13 @@ function useArrangement(key: string, wanted: Omit<Wanted, "seed">) {
     refresh(address: string) {
       const { ids, close } = arrange(store, { ...wanted, seed: Math.random() })
       const place = navigate(address)
-      arrangements.set(place, { signature, revision, shown: FIRST_BATCH, ids: [...new Set([...fresh, ...ids])], close })
+      arrangements.set(place, {
+        signature,
+        revision,
+        shown: firstBatch(),
+        ids: [...new Set([...fresh, ...ids])],
+        close,
+      })
     },
   }
 }
@@ -299,7 +307,10 @@ const DROP: Look = {
   transform: (out) => `translateY(${out * -14}px) scale(${1 - out * 0.05})`,
 }
 
-/** New questions are announced, and not pushed in under your finger. */
+/**
+ * New questions are announced, and not pushed in under your finger. On a wide screen there is room
+ * for that in the toolbar itself.
+ */
 function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
   const button = useRef<HTMLButtonElement>(null)
   const present = usePresence(count > 0, button, DROP, { coming: "glide", going: "swift" })
@@ -307,7 +318,7 @@ function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
   if (count > 0) last.current = count
   if (!present) return null
   return (
-    <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center lg:top-27">
+    <div className="pointer-events-none absolute inset-x-0 top-full mt-2 flex justify-center text-foreground lg:inset-y-0 lg:mt-0 lg:items-center">
       <button
         ref={button}
         type="button"

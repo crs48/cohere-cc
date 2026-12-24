@@ -178,27 +178,83 @@
 @layer components {
   /* The shape of a question: a circle, what it says, and where it belongs. */
   .skeleton-row {
-    @apply h-24;
-    background:
-      radial-gradient(circle at center, transparent 0 0.375rem, var(--muted) 0.4rem 0.55rem, transparent 0.6rem) 1.25rem
-      1rem / 1.125rem 1.125rem no-repeat,
-      linear-gradient(var(--muted) 0 0) 3.125rem 1.125rem / 68% 0.875rem no-repeat,
-      linear-gradient(var(--muted) 0 0) 3.125rem 2.5rem / 40% 0.875rem no-repeat,
-      linear-gradient(var(--muted) 0 0) 3.125rem 4rem / 7rem 0.625rem no-repeat;
+    @apply relative h-25;
+  }
+  .skeleton-row::before,
+  .skeleton-row::after,
+  .skeleton-row > i {
+    position: absolute;
+    border-radius: 99px;
+    background: var(--muted);
+    content: "";
+  }
+  .skeleton-row::before {
+    inset: 1rem auto auto 1.25rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 0.125rem solid var(--muted);
+    background: none;
+  }
+  .skeleton-row > i {
+    inset: 1.1875rem auto auto 3.125rem;
+    width: 72%;
+    height: 0.75rem;
+  }
+  .skeleton-row > i + i {
+    top: 2.5625rem;
+    width: 38%;
+  }
+  .skeleton-row::after {
+    inset: 3.9375rem auto auto 3.125rem;
+    width: 8rem;
+    height: 0.625rem;
+    opacity: 0.7;
+  }
+  .skeleton-row:nth-child(3n + 2) > i + i {
+    width: 54%;
+  }
+  .skeleton-row:nth-child(3n) > i + i {
+    width: 27%;
   }
   @media (min-width: 64rem) {
     .skeleton-row {
       @apply h-12;
-      background:
-        radial-gradient(circle at center, transparent 0 0.3125rem, var(--muted) 0.35rem 0.475rem, transparent 0.5rem)
-        1.25rem center / 1rem 1rem no-repeat,
-        linear-gradient(var(--muted) 0 0) 3rem center / 42% 0.75rem no-repeat,
-        linear-gradient(var(--muted) 0 0) calc(100% - 1.25rem) center / 8rem 0.625rem no-repeat;
     }
+    .skeleton-row::before {
+      top: 1rem;
+      width: 1rem;
+      height: 1rem;
+    }
+    .skeleton-row > i {
+      inset: 1.125rem auto auto 3rem;
+      width: 44%;
+    }
+    .skeleton-row > i + i {
+      display: none;
+    }
+    .skeleton-row::after {
+      inset: 1.1875rem 1.25rem auto auto;
+      width: 9rem;
+    }
+    .skeleton-row:nth-child(3n + 2) > i {
+      width: 36%;
+    }
+    .skeleton-row:nth-child(3n) > i {
+      width: 51%;
+    }
+    .skeleton-row:nth-child(4n + 2)::after {
+      width: 7rem;
+    }
+  }
+  .skeleton-rows {
+    mask-image: linear-gradient(black 25%, transparent);
   }
   /* Most of the time everything is there before you would notice, and a flash of grey would only distract. */
   .skeleton {
     animation: appear 200ms 300ms both;
+  }
+  .skeleton .skeleton-rows {
+    animation: breathe 1s 700ms infinite alternate ease-in-out;
   }
 }
 
@@ -208,11 +264,18 @@
   }
 }
 
+@keyframes breathe {
+  to {
+    opacity: 0.7;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

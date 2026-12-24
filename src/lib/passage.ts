@@ -136,9 +136,12 @@ function around(carried: Carried[], above: Offset): (() => void)[] {
   const [first] = carried
   const article = first!.element.closest("article")
   const row = first!.element.closest(".question-row")
-  const parts = [...document.querySelectorAll<HTMLElement>(`main :is(${RISES}, [data-toolbar])`)].flatMap((element) =>
-    element === row ? [...element.querySelectorAll<HTMLElement>(PARTS)] : [element],
-  )
+  // What holds something that has its own way to go is taken apart, or that would move twice.
+  const apart = (element: Element): HTMLElement[] =>
+    carried.some((each) => each.element !== element && element.contains(each.element))
+      ? [...element.children].flatMap(apart)
+      : [element as HTMLElement]
+  const parts = [...document.querySelectorAll(`main :is(${RISES}, [data-toolbar])`)].flatMap(apart)
   let along = above
   const steps: (() => void)[] = []
   for (const element of inOrder([...parts, ...carried.map(({ element }) => element)])) {
@@ -155,8 +158,8 @@ function around(carried: Carried[], above: Offset): (() => void)[] {
     const { top, bottom, width } = element.getBoundingClientRect()
     const isSeen = width > 0 && Math.max(bottom, bottom + along.y) > 0 && Math.min(top, top + along.y) < innerHeight
     if (!isSeen || getComputedStyle(element).opacity === "0") continue
-    // Beside it, only what is close by keeps to its side.
-    const isBeside = article?.contains(element) || element.matches(isWide() ? ".status" : ".status, .meta")
+    // Beside it, only what is close by keeps to its side, such as the mark in front of it.
+    const isBeside = article?.contains(element) || element.matches(isWide() ? "svg" : "svg, .meta")
     const by = { x: isBeside ? along.x : 0, y: along.y }
     // The buttons at the end of a line are in the way of words that are still large.
     const delay = row && element.matches(".answers") ? 0.12 : 0.04
@@ -167,7 +170,6 @@ function around(carried: Carried[], above: Offset): (() => void)[] {
   }
   return steps
 }
-const PARTS = ".status, .meta, .lens, .answers"
 
 const inOrder = (elements: HTMLElement[]): HTMLElement[] =>
   [...new Set(elements)].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))

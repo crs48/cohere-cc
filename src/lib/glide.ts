@@ -148,6 +148,13 @@ export function moveToolbar(by: number, feel: Feel, options: { delay?: number; s
   return () => run(bar, { transform }, feel, { ...options, from: by })
 }
 
+/** How far down the page is once its list begins right below the toolbar, unless you are further up already. */
+export function listStart(): number {
+  const [bar, list] = [document.querySelector("[data-toolbar]"), document.querySelector("[data-list]")]
+  if (!bar || !list) return 0
+  return Math.min(scrollY, scrollY + list.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(bar).top))
+}
+
 /** The highlight goes from the question you were on to the one you are on now. */
 function moveLens(
   last: Element | null,
