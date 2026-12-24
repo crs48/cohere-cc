@@ -116,9 +116,9 @@ test("an answer stays with whoever gave it, if somebody else signs in on another
   await expect(second).toHaveAttribute("aria-pressed", "false")
   expect(await tally(two)).toEqual([0, 0, 0])
 
-  // It has not been lost either. It waits in this browser until she is back.
+  // It has not been lost either. She is back, and the page notices as soon as somebody looks at it again.
   await enter(context, ann)
-  await page.reload()
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
   await expect(first).toHaveAttribute("aria-pressed", "true")
   await expect(second).toHaveAttribute("aria-pressed", "true")
   await expect.poll(() => tally(two)).toEqual([0, 0, 1])
