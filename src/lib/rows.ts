@@ -1,0 +1,60 @@
+import { type RefObject, useEffect, useRef, useState } from "react"
+import { useSlidingPill } from "@/components/tabs"
+import { used } from "./cursor"
+import { walk } from "./keys"
+import { type Feel, isCalm } from "./motion"
+
+/**
+ * A list of links that you can go through by keys. Each of them says who it is with `data-row`.
+ * One at most is highlighted: the one under the mouse, or the one you have gone to. The keys go
+ * on from wherever the mouse was, and the other way round.
+ */
+export function useRows(list: RefObject<HTMLElement | null>) {
+  const [current, setCurrent] = useState<{ id: string; feel: Feel | null } | null>(null)
+  useSlidingPill(list, current?.id ?? "", current?.feel ?? null, { scrolls: false })
+  const latest = useRef(current)
+  latest.current = current
+
+  useEffect(() => {
+    const step = (by: 1 | -1, hurried: boolean) => {
+      const rows = [...list.current!.querySelectorAll<HTMLElement>("[data-row]")]
+      const here = rows.find((row) => row.dataset.row === latest.current?.id)
+      // Whoever has scrolled away starts with what there is to see.
+      const next = here && isInView(here) ? rows[rows.indexOf(here) + by] : rows.find(isInView)
+      if (!next) return
+      used("keys")
+      setCurrent({ id: next.dataset.row!, feel: here && !hurried ? "swift" : null })
+      next.focus({ preventScroll: true })
+      next.scrollIntoView({ block: "nearest", behavior: hurried || isCalm() ? "instant" : "smooth" })
+    }
+    walk.step = step
+    return () => {
+      if (walk.step === step) walk.step = null
+    }
+  }, [list])
+
+  const last = useRef({ x: -1, y: -1 })
+  const pick = (target: EventTarget, feel: Feel | null) => {
+    const id = (target as Element).closest<HTMLElement>("[data-row]")?.dataset.row
+    if (id !== latest.current?.id) setCurrent(id ? { id, feel } : null)
+  }
+  return {
+    current: current?.id,
+    handlers: {
+      onPointerMove({ pointerType, target, clientX: x, clientY: y }: React.PointerEvent) {
+        // It may be the page that has moved, and not the mouse.
+        if (pointerType !== "mouse" || (x === last.current.x && y === last.current.y)) return
+        last.current = { x, y }
+        pick(target, null)
+      },
+      onPointerLeave: ({ pointerType }: React.PointerEvent) => pointerType === "mouse" && setCurrent(null),
+      // The Tab key goes from one to the next as well.
+      onFocus: ({ target }: React.FocusEvent) => (target as Element).matches(":focus-visible") && pick(target, null),
+    },
+  }
+}
+
+function isInView(row: HTMLElement): boolean {
+  const { top, bottom } = row.getBoundingClientRect()
+  return bottom > 48 && top < innerHeight - 48
+}

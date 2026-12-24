@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/inter";
 @import "./components/ui/shadcn.css";
+@import "./styles/form.css";
 @import "./styles/frame.css";
 @import "./styles/overlay.css";
 @import "./styles/passage.css";
@@ -73,7 +74,7 @@
   --raised-hover: #fafafb;
   --raised-edge: 0 0 0 1px rgb(20 24 34 / 0.09), 0 1px 2px rgb(20 24 34 / 0.07);
   --faint: #b4b7be;
-  --floating-edge: 0 0 0 1px rgb(20 24 34 / 0.08), 0 4px 12px rgb(20 24 34 / 0.07), 0 16px 48px rgb(20 24 34 / 0.16);
+  --floating-edge: 0 0 0 1px rgb(20 24 34 / 0.08), 0 3px 10px rgb(20 24 34 / 0.06), 0 12px 32px rgb(20 24 34 / 0.12);
   --veil: rgb(20 24 34 / 0.08);
 }
 
@@ -123,6 +124,7 @@
   --color-agree: var(--agree);
   --color-frame: var(--frame);
   --color-lens: var(--lens);
+  --color-lens-edge: var(--lens-edge);
   --color-raised: var(--raised);
   --color-raised-hover: var(--raised-hover);
   --color-faint: var(--faint);
@@ -183,6 +185,16 @@
       linear-gradient(var(--muted) 0 0) 3.125rem 1.125rem / 68% 0.875rem no-repeat,
       linear-gradient(var(--muted) 0 0) 3.125rem 2.5rem / 40% 0.875rem no-repeat,
       linear-gradient(var(--muted) 0 0) 3.125rem 4rem / 7rem 0.625rem no-repeat;
+  }
+  @media (min-width: 64rem) {
+    .skeleton-row {
+      @apply h-12;
+      background:
+        radial-gradient(circle at center, transparent 0 0.3125rem, var(--muted) 0.35rem 0.475rem, transparent 0.5rem)
+        1.25rem center / 1rem 1rem no-repeat,
+        linear-gradient(var(--muted) 0 0) 3rem center / 42% 0.75rem no-repeat,
+        linear-gradient(var(--muted) 0 0) calc(100% - 1.25rem) center / 8rem 0.625rem no-repeat;
+    }
   }
   /* Most of the time everything is there before you would notice, and a flash of grey would only distract. */
   .skeleton {

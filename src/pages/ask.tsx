@@ -1,14 +1,25 @@
-import { type FormEvent, useDeferredValue, useEffect, useId, useMemo, useState } from "react"
-import { Header, Title } from "@/components/chrome"
-import { leafTopic, TopicSelect } from "@/components/topic-select"
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { Header, PageTitle, Title } from "@/components/chrome"
+import { Composer } from "@/components/composer"
+import { Keys } from "@/components/kbd"
+import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
 import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
+import { useMakingRoom } from "@/lib/making-room"
 import { Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { engine, store, useSubject } from "@/sync/client"
-import { bodyLength, checkBody, MAX_BODY, tidyBody } from "../../shared/ask.ts"
+import { checkBody, tidyBody } from "../../shared/ask.ts"
 
 export function Ask() {
   const { key, query } = usePlace()
@@ -24,7 +35,6 @@ export function Ask() {
   const id = useId()
 
   const body = tidyBody(text)
-  const left = MAX_BODY - bodyLength(body)
   const typed = useDeferredValue(body)
   const close = useMemo(() => {
     const waiting = [...store.asked.values()].filter(({ status }) => status !== "rejected")
@@ -33,8 +43,10 @@ export function Ask() {
   const same = close.find((question) => simplify(question.body) === simplify(body))
   const problem = checkBody(body) ?? (same ? "duplicate" : null)
   const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
+  const list = useRef<HTMLUListElement>(null)
+  useMakingRoom(list)
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault()
     setTried(true)
     if (problem || !topicId) return
@@ -46,85 +58,63 @@ export function Ask() {
   return (
     <>
       <Header title={<Title>Ask a question</Title>} />
-      <form onSubmit={submit} className="px-4 pt-1 pb-6 lg:px-5" noValidate>
-        <h1 className="mb-1 text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">
-          Ask a question
-        </h1>
-        <p id={`${id}-hint`} className="mb-4 text-sm text-pretty text-muted-foreground">
-          Write something people can agree or disagree with. Keep it short, fair and about one thing.
-        </p>
-        <label htmlFor={id} className="sr-only">
-          Your question
-        </label>
-        <Textarea
-          id={id}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") submit(event)
-          }}
-          placeholder="Every city should have a day without cars."
-          rows={3}
-          autoFocus
-          enterKeyHint="done"
-          aria-describedby={`${id}-hint ${id}-problem`}
-          aria-invalid={(tried && problem !== null) || left < 0 || undefined}
-          className="min-h-24 text-lg leading-snug md:text-lg"
-        />
-        <div className="mt-1.5 flex min-h-5 justify-between gap-4 text-[0.8125rem]">
-          <p id={`${id}-problem`} role="alert" className="text-destructive">
-            {(tried || problem === "duplicate" || problem === "link") && explained}
+      <div className="mx-auto max-w-2xl lg:pt-8">
+        <form onSubmit={submit} data-rise className="px-5 pt-1 pb-5" noValidate>
+          <PageTitle>Ask a question</PageTitle>
+          <p
+            id={`${id}-hint`}
+            className="mt-1 mb-4 text-sm text-pretty text-muted-foreground lg:mt-0 lg:text-[0.8125rem]"
+          >
+            Write something people can agree or disagree with. Keep it short, fair and about one thing.
           </p>
-          <p className={left < 0 ? "text-destructive" : "text-muted-foreground"}>
-            <span className="tabular-nums">{left}</span> <span className="sr-only">characters </span>left
-          </p>
-        </div>
-
-        <label htmlFor={`${id}-topic`} className="mt-3 mb-1.5 block text-sm font-medium">
-          Topic
-        </label>
-        <TopicSelect
-          id={`${id}-topic`}
-          value={topicId}
-          onChange={(event) => setWanted(event.target.value)}
-          aria-invalid={(tried && !topicId) || undefined}
-          aria-describedby={`${id}-topic-problem`}
-        />
-        {tried && !topicId && (
-          <p id={`${id}-topic-problem`} role="alert" className="mt-1.5 text-[0.8125rem] text-destructive">
-            Pick a topic for it.
-          </p>
-        )}
-
-        {store.review && (
-          <p id={`${id}-review`} className="mt-5 text-sm text-pretty text-muted-foreground">
-            We read every question before others get to see it. We may change its words or join it with one like it, and
-            we can’t promise to use it.
-          </p>
-        )}
-        <Button
-          type="submit"
-          size="lg"
-          aria-describedby={store.review ? `${id}-review` : undefined}
-          className="mt-5 h-12 w-full text-base"
-        >
-          {store.review ? "Send it in" : "Ask everyone"}
-        </Button>
-      </form>
-      {close.length > 0 && (
-        <section className="border-t px-4 py-4 lg:px-5">
-          <h2 className="mb-1 text-sm font-semibold">Already here</h2>
-          <ul>
+          <Composer
+            label="Your question"
+            text={text}
+            onText={setText}
+            topicId={topicId}
+            onTopic={setWanted}
+            onEnter={submit}
+            placeholder="Every city should have a day without cars."
+            autoFocus
+            describedBy={`${id}-hint`}
+            isWrong={tried && problem !== null}
+            isTopicMissing={tried && !topicId}
+            problem={(tried || problem === "duplicate" || problem === "link") && explained}
+          />
+          {store.review && (
+            <p id={`${id}-review`} className="mt-4 text-sm text-pretty text-muted-foreground lg:text-[0.8125rem]">
+              We read every question before others get to see it. We may change its words or join it with one like it,
+              and we can’t promise to use it.
+            </p>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            aria-describedby={store.review ? `${id}-review` : undefined}
+            className="mt-4 h-12 w-full text-base lg:h-8 lg:w-auto lg:gap-2.5 lg:pr-2 lg:pl-3 lg:text-[0.8125rem]"
+          >
+            {store.review ? "Send it in" : "Ask everyone"}
+            <span className="contents max-lg:hidden" aria-hidden>
+              <Keys of={["↵"]} className="on-primary" />
+            </span>
+          </Button>
+        </form>
+        <section className="pb-8">
+          {close.length > 0 && <h2 className="section-title">Already here</h2>}
+          <ul ref={list} className="px-2">
             {close.map((question) => (
-              <li key={question.id}>
-                <Link to={`/q/${question.id}`} className="block py-2 text-[0.9375rem] hover:underline">
-                  {question.body}
+              <li key={question.id} data-key={question.id}>
+                <Link
+                  to={`/q/${question.id}`}
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-[0.9375rem] leading-snug outline-none hover:bg-lens focus-visible:ring-3 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg"
+                >
+                  <span data-shared={`q/${question.id}`}>{question.body}</span>
                 </Link>
               </li>
             ))}
           </ul>
         </section>
-      )}
+      </div>
     </>
   )
 }

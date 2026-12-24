@@ -51,7 +51,7 @@ export function Shortcuts() {
       tabIndex={-1}
       data-shortcuts
       inert={!shown}
-      className="floating no-scrollbar fixed bottom-3 left-[calc(max(0px,(100vw-90rem)/2)+0.75rem)] z-50 max-h-[calc(100dvh-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] origin-bottom-left overflow-y-auto rounded-xl p-2 text-[0.8125rem] outline-none"
+      className="floating no-scrollbar fixed bottom-2 left-[calc(max(0px,(100vw-90rem)/2)+0.5rem)] z-50 max-h-[calc(100dvh-1rem)] w-57 max-w-[calc(100vw-1rem)] origin-bottom-left overflow-y-auto rounded-xl p-2 text-[0.8125rem] outline-none"
     >
       <div className="flex h-8 items-center justify-between pr-1 pl-2">
         <h2 className="font-medium">Keyboard shortcuts</h2>
@@ -88,8 +88,6 @@ export function Shortcuts() {
 const NAMES: Record<string, string> = {
   ArrowUp: "↑",
   ArrowDown: "↓",
-  ArrowLeft: "←",
-  ArrowRight: "→",
   Escape: "esc",
   Meta: "⌘",
   Control: "⌘",

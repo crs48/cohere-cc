@@ -1,14 +1,13 @@
-import type { Choice } from "../../shared/protocol.ts"
-import { answer, idOf } from "./answering"
+import { answer, idOf, inSight } from "./answering"
 import { isCalm, type Playing, play } from "./motion"
-import { SIDES, type Side } from "./reveal"
+import { choiceOf, type Side } from "./reveal"
 
 /**
  * A question can be pulled aside: to the right to agree, to the left to disagree. What you would
  * be saying appears in the space that opens up beside it. Once you have pulled far enough it
  * takes on its colour, and when you let go the question goes back to its place with your answer.
  */
-const NAMES: Record<Side, string> = { disagree: "Disagree", pass: "Pass", agree: "Agree" }
+const NAMES: Record<Side, string> = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
 
 /** A finger has to go this far before it is clear that it does not want to scroll. */
 const CLEAR = 8
@@ -30,9 +29,12 @@ interface Pull {
   /** Where the question is now, and where the finger has been lately. */
   at: number
   trace: { x: number; time: number }[]
-  /** Whether it follows the finger yet. */
-  going: boolean
+  /** Whether it is clear by now that the finger wants to pull. */
+  follows: boolean
+  /** There as soon as the question has left its place. */
   beside: Beside | null
+  /** Nobody is pulling: it only shows that somebody could. */
+  isHint?: boolean
 }
 
 let pull: Pull | null = null
@@ -56,19 +58,31 @@ export function listenToSwipes(): void {
     },
     { capture: true },
   )
+  // Once the page is zoomed in, a finger goes in all directions to look around.
+  visualViewport?.addEventListener("resize", () => {
+    document.documentElement.toggleAttribute("data-zoomed", isZoomed())
+  })
+  hintLater()
 }
 
+const isZoomed = (): boolean => (visualViewport?.scale ?? 1) > 1.01
+
 function begin({ touches, timeStamp: time }: TouchEvent): void {
-  // A second finger is there to zoom. And once the page is zoomed in, one finger is there to look around.
-  if (pull || touches.length > 1 || (visualViewport?.scale ?? 1) > 1.01) {
-    letGo(null)
-    return
-  }
   const { target, clientX: x, clientY: y } = touches[0]!
   const row = (target as Element).closest<HTMLElement>(".question-row")
+  const trace = [{ x, time }]
+  if (pull?.isHint && pull.row === row && touches.length === 1) {
+    // It holds still under the finger, which may want to tap a button, to scroll or to pull.
+    pull = { ...pull, x, y, from: pull.at, trace, isHint: false }
+    return
+  }
+  const isFirst = !pull || pull.isHint
+  letGo(null)
+  // A second finger is there to zoom.
+  if (!isFirst || touches.length > 1 || isZoomed()) return
   if (!row || x < EDGE || x > innerWidth - EDGE) return
   const card = row.querySelector<HTMLElement>(".card")!
-  pull = { row, card, x, y, from: 0, at: 0, trace: [{ x, time }], going: false, beside: null }
+  pull = { row, card, x, y, from: 0, at: 0, trace, follows: false, beside: null }
 
   const back = returning.get(card)
   if (!back) return
@@ -78,13 +92,13 @@ function begin({ touches, timeStamp: time }: TouchEvent): void {
 }
 
 function move(event: TouchEvent): void {
-  if (!pull) return
+  if (!pull || pull.isHint) return
   const { clientX: x, clientY: y } = event.touches[0]!
-  if (!pull.going) {
+  if (!pull.follows) {
     const [dx, dy] = [x - pull.x, y - pull.y]
     if (Math.hypot(dx, dy) < CLEAR) return
     if (Math.abs(dx) < Math.abs(dy) * 1.2) {
-      pull = null
+      letGo(null)
       return
     }
     // It begins where it is, without a jump.
@@ -97,7 +111,7 @@ function move(event: TouchEvent): void {
 }
 
 function start(pull: Pull): void {
-  pull.going = true
+  pull.follows = true
   pull.row.dataset.pulled = "aside"
   follow(pull, pull.from)
 }
@@ -124,9 +138,12 @@ function follow(pull: Pull, wanted: number): void {
 }
 
 function end({ touches, timeStamp }: TouchEvent): void {
-  if (!pull || touches.length > 0) return
-  if (!pull.going) {
-    pull = null
+  if (!pull || pull.isHint || touches.length > 0) return
+  if (!pull.follows) {
+    // It was a tap. That has to land on what was under the finger, before the question goes back.
+    const tapped = pull
+    if (pull.beside) setTimeout(() => pull === tapped && letGo(null), 60)
+    else pull = null
     return
   }
   const { row, at, trace, beside } = pull
@@ -136,6 +153,7 @@ function end({ touches, timeStamp }: TouchEvent): void {
   // Whoever is on the way back has changed their mind.
   const counts = thrown || (beside!.counts && outwards > -FAST)
   swallowUntil = performance.now() + 80
+  if (counts) learned()
   letGo(counts ? side : null, speed)
 }
 
@@ -149,28 +167,92 @@ function speedOf(trace: Pull["trace"], time: number): number {
 
 function letGo(side: Side | null, speed = 0): void {
   if (!pull) return
-  const { row, card, at, going, beside } = pull
+  const { row, card, at, beside } = pull
   pull = null
-  if (!going) return
-  beside!.keepHeight()
+  if (!beside) return
+  beside.keepHeight()
   if (side) {
-    beside!.count(true)
+    beside.count(true)
     row.dataset.pulled = "back"
-    answer(idOf(row), (SIDES.indexOf(side) - 1) as Choice, { pulled: true })
+    answer(idOf(row), choiceOf(side), { pulled: true })
   }
   // The answer is given, and only now does the question go back, at the speed at which you let it go.
   const playing = play(card, { transform: (left) => `translateX(${left}px)` }, "settle", { from: at, speed })
   card.style.removeProperty("transform")
-  beside!.close(at, speed)
+  beside.close(at, speed)
   const end = () => {
     clearTimeout(timer)
     returning.delete(card)
     playing.cancel()
-    beside!.remove()
+    beside.remove()
     delete row.dataset.pulled
   }
   const timer = setTimeout(end, playing.lasts)
   returning.set(card, { playing, end })
+}
+
+/** Remembers whether somebody knows that questions can be pulled aside. */
+const KNOWN = "cohere:swipes"
+function isKnown(): boolean {
+  try {
+    return localStorage.getItem(KNOWN) !== null
+  } catch {
+    return true
+  }
+}
+function learned(): void {
+  watching?.abort()
+  clearTimeout(hintTimer)
+  try {
+    localStorage.setItem(KNOWN, "yes")
+  } catch {
+    // Then it is shown again on the next visit.
+  }
+}
+
+/** How long nothing has to happen before the hint, how long it takes and how far it goes. */
+const [QUIET_MS, HINT_MS, HINT_PX] = [1500, 1900, 66]
+let hintTimer = 0
+let watching: AbortController | undefined
+
+/**
+ * On a phone nobody would guess that a question can be pulled aside. So the first one shows it,
+ * once: it leans to one side and to the other, as if a finger were trying it out. It waits until
+ * you have had a moment to look, and stops as soon as you do anything.
+ */
+function hintLater(): void {
+  if (isKnown() || isCalm() || !matchMedia("(hover: none) and (pointer: coarse)").matches) return
+  watching = new AbortController()
+  const quietly = { capture: true, passive: true, signal: watching.signal }
+  addEventListener("pointerdown", () => clearTimeout(hintTimer), quietly)
+  for (const type of ["pointerup", "pointercancel", "scroll", "keydown"]) addEventListener(type, postpone, quietly)
+  postpone()
+}
+function postpone(): void {
+  clearTimeout(hintTimer)
+  hintTimer = window.setTimeout(hint, QUIET_MS)
+}
+function hint(): void {
+  const row = document.querySelector<HTMLElement>(".question-row[data-current]:not([data-answered])")
+  const box = row?.getBoundingClientRect()
+  const { top, bottom } = inSight()
+  if (!row || !box || box.top < top || box.bottom > bottom || pull || document.hidden || isZoomed()) return
+  const card = row.querySelector<HTMLElement>(".card")!
+  const mine: Pull = { row, card, x: 0, y: 0, from: 0, at: 0, trace: [], follows: false, beside: null, isHint: true }
+  pull = mine
+  row.dataset.pulled = "aside"
+  const begun = performance.now()
+  const lean = () => {
+    if (pull !== mine) return
+    const part = (performance.now() - begun) / HINT_MS
+    if (part > 0.5) learned()
+    if (part >= 1) return letGo(null)
+    // Round and round like a pendulum, but it stays a little longer where there is something to read.
+    const swing = Math.sin(part * 2 * Math.PI)
+    follow(mine, Math.sign(swing) * Math.abs(swing) ** 0.75 * HINT_PX)
+    requestAnimationFrame(lean)
+  }
+  lean()
 }
 
 /** Icon and word come up as there is room for them. */

@@ -1,5 +1,6 @@
 import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Header, Sidebar, Status, TabBar } from "@/components/chrome"
+import { Header, Sidebar, TabBar } from "@/components/chrome"
+import { Messages } from "@/components/messages"
 import { buttonVariants } from "@/components/ui/button"
 import { isWide } from "@/lib/cursor"
 import { stop as stopGlide } from "@/lib/glide"
@@ -50,7 +51,7 @@ export function App() {
       </div>
       <div className="frame" aria-hidden />
       <TabBar />
-      <Status />
+      <Messages />
       <Overlays />
     </>
   )

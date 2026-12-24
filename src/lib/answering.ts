@@ -4,7 +4,7 @@ import type { Choice } from "../../shared/protocol.ts"
 import { cursor, isWide, lastInput } from "./cursor"
 import { rearrange } from "./glide"
 import type { Feel } from "./motion"
-import { press, withCue } from "./reveal"
+import { placeAmong, press, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
 
 /** You see your answer land before the list moves off with it. */
@@ -60,7 +60,7 @@ export function answer(id: string, choice: Choice, { pulled = false } = {}): voi
   if (first) navigator.vibrate?.(8)
   answered.splice(0, answered.length, ...answered.filter((each) => each !== id).slice(-50), id)
 
-  const side = choice + 1
+  const side = placeAmong(choice)
   const change = () => {
     engine.answer(id, choice)
     // With nothing left to answer, a finger is on nothing in particular, but the keys still have to be somewhere.

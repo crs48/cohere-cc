@@ -21,6 +21,9 @@
     touch-action: pan-y pinch-zoom;
     cursor: pointer;
   }
+  html[data-zoomed] .question-row {
+    touch-action: auto;
+  }
   /* A thin line between two questions, from where the words begin. */
   .question-row + .question-row::before {
     content: "";
@@ -305,6 +308,7 @@
   }
 
   .share {
+    display: inline-block;
     position: relative;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -313,9 +317,12 @@
   .share[data-rolling] .value {
     opacity: 0;
   }
+  /* Each digit is a wheel, and the last number on it is the right one. */
   .roll {
     position: absolute;
     inset: 0;
+    display: flex;
+    align-items: flex-end;
     overflow: hidden;
     -webkit-mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
     mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
@@ -324,8 +331,6 @@
     content: "%";
   }
   .roll > span {
-    display: inline-block;
-    vertical-align: top;
     white-space: pre;
   }
 

@@ -10,6 +10,7 @@ import { useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
 import { play } from "@/lib/motion"
 import { formatCount, shares } from "@/lib/numbers"
+import { SIDES } from "@/lib/reveal"
 import { Link, usePlace } from "@/lib/router"
 import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
@@ -110,7 +111,7 @@ function Breakdown({ id }: { id: string }) {
         <table className="mt-6 w-full text-sm tabular-nums">
           <caption className="sr-only">All answers</caption>
           <tbody>
-            {(["disagree", "pass", "agree"] as const).map((name) => (
+            {SIDES.map((name) => (
               <tr key={name} className="border-t">
                 <th scope="row" className="py-2.5 text-left font-normal capitalize">
                   <span className="mr-2 inline-block size-2 rounded-full" style={{ background: `var(--${name})` }} />

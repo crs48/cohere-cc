@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react"
+import { ArrowUp, ChevronDown, ChevronRight, Search, X } from "lucide-react"
 import { Fragment, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Header, Title } from "@/components/chrome"
@@ -22,6 +22,7 @@ import {
 import { askPath } from "@/lib/asking"
 import { search as searchKey } from "@/lib/keys"
 import { plural } from "@/lib/numbers"
+import { type Look, usePresence } from "@/lib/presence"
 import { describe, Link, navigate, usePlace } from "@/lib/router"
 import { useTitle } from "@/lib/title"
 import { store, useConnection, useSubject, useSubjectLater } from "@/sync/client"
@@ -94,7 +95,8 @@ export function Questions({ topicId }: { topicId: string | null }) {
             variant="ghost"
             size="icon-lg"
             aria-label="Search"
-            title="Search questions (/)"
+            data-tip="Search questions"
+            data-keys="/"
             className="size-11 text-foreground lg:size-8 lg:text-muted-foreground"
             onClick={() => setSearch({ open: true })}
           >
@@ -104,13 +106,13 @@ export function Questions({ topicId }: { topicId: string | null }) {
       </Header>
       <div data-moves data-rise>
         {newcomer && !term && topicId === null && (
-          <p className="px-4 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:px-5 lg:pt-6 lg:pb-5">
+          <p className="px-5 pt-0.5 pb-4 text-xl leading-snug font-semibold tracking-[-0.018em] text-balance lg:pt-6 lg:pb-5">
             Agree, disagree or pass, <span className="text-muted-foreground">and see where everyone stands.</span>
           </p>
         )}
         {!term && <TopicPicker topicId={topicId} address={address} />}
         {!term && from && (
-          <p className="px-4 pb-2.5 text-sm text-muted-foreground lg:px-5">
+          <p className="px-5 pb-2.5 text-sm text-muted-foreground lg:pt-4 lg:pb-1">
             {from === "visitors" ? "Asked by visitors" : "Questions we began with"}
             {" · "}
             <Link to={address({ from: "" })} className="font-medium text-foreground underline">
@@ -150,17 +152,7 @@ export function Questions({ topicId }: { topicId: string | null }) {
         </label>
       </Toolbar>
 
-      {fresh.length > 0 && (
-        <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center lg:top-27">
-          <Button
-            size="sm"
-            className="pointer-events-auto h-8 rounded-full px-4 shadow-md"
-            onClick={() => refresh(address({}))}
-          >
-            {plural(fresh.length, "new question")}
-          </Button>
-        </div>
-      )}
+      <Fresh count={fresh.length} onClick={() => refresh(address({}))} />
       <h2 className="sr-only">Questions</h2>
       <p role="status" className="sr-only">
         {term && `${plural(ids.length, "question")} found${close ? ", but none has all of these words" : ""}`}
@@ -272,7 +264,7 @@ function SearchField({
     if (value === "") input.current?.focus()
   }, [])
   return (
-    <search className="absolute inset-0 z-20 flex items-center gap-2.5 bg-background px-4 max-lg:h-14 lg:gap-2 lg:pr-3 lg:pl-5">
+    <search className="absolute inset-0 z-20 flex items-center gap-2.5 bg-background px-5 max-lg:h-14 lg:gap-2 lg:pr-3">
       <Search className="size-5 shrink-0 text-muted-foreground lg:size-4" strokeWidth={1.75} aria-hidden />
       <input
         ref={input}
@@ -293,12 +285,40 @@ function SearchField({
         variant="ghost"
         size="icon-lg"
         aria-label="Close search"
-        className="-mr-2 size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground"
+        className="-mr-3 size-11 lg:mr-0 lg:size-8 lg:text-muted-foreground"
         onClick={onClose}
       >
         <X className="size-5 lg:size-4" strokeWidth={1.75} />
       </Button>
     </search>
+  )
+}
+
+const DROP: Look = {
+  opacity: (out) => 1 - out,
+  transform: (out) => `translateY(${out * -14}px) scale(${1 - out * 0.05})`,
+}
+
+/** New questions are announced, and not pushed in under your finger. */
+function Fresh({ count, onClick }: { count: number; onClick: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const present = usePresence(count > 0, button, DROP, { coming: "glide", going: "swift" })
+  const last = useRef(count)
+  if (count > 0) last.current = count
+  if (!present) return null
+  return (
+    <div className="pointer-events-none sticky top-14 z-10 -mb-10 flex h-10 justify-center lg:top-27">
+      <button
+        ref={button}
+        type="button"
+        inert={count === 0}
+        onClick={onClick}
+        className="floating pointer-events-auto flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
+      >
+        <ArrowUp className="size-3.5 text-muted-foreground" strokeWidth={2} aria-hidden />
+        {plural(last.current, "new question")}
+      </button>
+    </div>
   )
 }
 
@@ -320,7 +340,7 @@ function Toolbar({ children }: { children: ReactNode }) {
       ref={bar}
       data-toolbar
       data-stuck={stuck || undefined}
-      className="toolbar sticky top-0 z-10 flex h-12 items-center justify-between gap-1 bg-background px-2 text-[0.8125rem] font-medium text-muted-foreground min-[24.375rem]:text-sm lg:top-14 lg:h-11 lg:px-3 lg:text-[0.8125rem]"
+      className="toolbar sticky top-0 z-10 flex h-12 items-center justify-between gap-1 bg-background pr-2 pl-[0.8125rem] text-[0.8125rem] font-medium text-muted-foreground min-[24.375rem]:pr-2.5 min-[24.375rem]:pl-3 min-[24.375rem]:text-sm lg:top-14 lg:h-11 lg:px-2.5 lg:text-[0.8125rem]"
     >
       {children}
     </div>
@@ -375,7 +395,7 @@ function TopicPicker({
   return (
     <div className="pb-1 lg:hidden">
       {topic ? (
-        <div className="px-4 pb-2.5">
+        <div className="px-5 pb-2.5">
           <nav aria-label="Breadcrumb" className="text-[0.8125rem] text-muted-foreground">
             {[{ id: null, name: "All topics" }, ...path.slice(0, -1)].map(({ id, name }) => (
               <span key={id}>
@@ -390,7 +410,12 @@ function TopicPicker({
             ))}
           </nav>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{topic.name}</h1>
+            <h1
+              data-shared={`t/${topic.id}`}
+              className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]"
+            >
+              {topic.name}
+            </h1>
             <Progress topicId={topic.id} />
           </div>
         </div>
@@ -424,7 +449,7 @@ function Chips({ children }: { children: ReactNode }) {
     <nav
       ref={row}
       aria-label="Topics"
-      className="no-scrollbar relative flex min-h-8 gap-1.5 overflow-x-auto overscroll-x-contain px-4"
+      className="no-scrollbar relative flex min-h-8 gap-1.5 overflow-x-auto overscroll-x-contain px-5"
     >
       {children}
     </nav>

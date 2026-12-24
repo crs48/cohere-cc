@@ -1,30 +1,28 @@
 import {
   ChevronLeft,
   CircleUserRound,
+  Command,
   Keyboard,
   LayoutGrid,
   ListChecks,
   type LucideIcon,
   Plus,
-  Search,
   SquarePen,
-  WifiOff,
-  X,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useLayoutEffect, useRef } from "react"
+import { Keys } from "@/components/kbd"
 import { Logo } from "@/components/logo"
 import { Ring } from "@/components/progress"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { childrenOf, trail } from "@/lib/arrange"
-import { askPath, explain } from "@/lib/asking"
-import { notice } from "@/lib/notice"
+import { askPath } from "@/lib/asking"
+import { play } from "@/lib/motion"
 import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
 import { back, canGoBack, Link, usePlace } from "@/lib/router"
-import { useSignal } from "@/lib/signal"
 import { countTopics } from "@/lib/summary"
 import { cn } from "@/lib/utils"
-import { engine, reword, store, useConnection, useSubject, useSubjectLater } from "@/sync/client"
+import { store, useSubject, useSubjectLater } from "@/sync/client"
 import type { Topic } from "../../shared/protocol.ts"
 
 /**
@@ -44,14 +42,14 @@ export function Header({
   return (
     <header
       data-moves
-      className="flex h-14 items-center gap-1 px-4 lg:sticky lg:top-2 lg:z-20 lg:h-12 lg:border-b lg:bg-background lg:pr-3 lg:pl-5"
+      className="flex h-14 items-center gap-1 px-5 lg:sticky lg:top-2 lg:z-20 lg:h-12 lg:border-b lg:bg-background lg:pr-3"
     >
       {hasBack && canGoBack() && (
         <Button
           variant="ghost"
           size="icon-lg"
           aria-label="Back"
-          className="-ml-3 size-11 lg:hidden"
+          className="-ml-4 size-11 lg:hidden"
           onClick={() => back("/")}
         >
           <ChevronLeft className="size-5.5" strokeWidth={1.75} />
@@ -65,15 +63,21 @@ export function Header({
       >
         <Logo />
       </Link>
-      <div className="mr-auto hidden min-w-0 items-center gap-1.5 text-[0.8125rem] lg:flex">{title}</div>
+      <div data-rise="fade" className="mr-auto hidden min-w-0 items-center gap-1.5 text-[0.8125rem] lg:flex">
+        {title}
+      </div>
       {children}
       <AskButton className="lg:hidden" />
     </header>
   )
 }
 
-/** What the page is called: at the top of it, or in the bar on a wide screen. */
+/** What the page is called, in the bar on a wide screen. */
 export const Title = ({ children }: { children: ReactNode }) => <h1 className="truncate font-medium">{children}</h1>
+/** The same on a phone, where it is at the top of the page. */
+export const PageTitle = ({ children }: { children: ReactNode }) => (
+  <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">{children}</h1>
+)
 
 function AskButton({ className }: { className?: string }) {
   const { path } = usePlace()
@@ -82,7 +86,7 @@ function AskButton({ className }: { className?: string }) {
     <Link
       to={askPath({ topic })}
       aria-label="Ask a question"
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-2 size-11", className)}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "-mr-3 size-11", className)}
     >
       <Plus className="size-5.5" strokeWidth={1.75} />
     </Link>
@@ -109,28 +113,49 @@ export function TabBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      {PAGES.map(({ to, name, icon: Icon, owns }) => (
-        <Link
-          key={to}
-          to={to}
-          aria-current={owns(path) ? "page" : undefined}
-          className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted"
-        >
-          <Icon className="size-5" strokeWidth={owns(path) ? 2.1 : 1.75} />
-          <span>
-            {name}
-            {to === "/you" && <Answered />}
-          </span>
-        </Link>
+      {PAGES.map(({ to, name, icon, owns }) => (
+        <Tab key={to} to={to} icon={icon} current={owns(path)}>
+          {name}
+          {to === "/you" && <Answered />}
+        </Tab>
       ))}
     </nav>
   )
 }
 
+function Tab({
+  to,
+  icon: Icon,
+  current,
+  children,
+}: {
+  to: string
+  icon: LucideIcon
+  current: boolean
+  children: ReactNode
+}) {
+  const icon = useRef<HTMLSpanElement>(null)
+  const was = useRef(current)
+  useLayoutEffect(() => {
+    if (current && !was.current) play(icon.current!, { transform: (left) => `scale(${1 - left * 0.2})` }, "pop")
+    was.current = current
+  }, [current])
+  return (
+    <Link
+      to={to}
+      aria-current={current ? "page" : undefined}
+      className="tab flex h-13 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-muted"
+    >
+      <span ref={icon}>
+        <Icon className="size-5" strokeWidth={current ? 2.1 : 1.75} />
+      </span>
+      <span>{children}</span>
+    </Link>
+  )
+}
+
 const ITEM =
   "nav-item flex h-7.5 shrink-0 items-center gap-2.5 rounded-md px-2 text-[0.8125rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
-const TOOL =
-  "nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
 
 /** On a wide screen: the same down the side, and every topic. */
 export function Sidebar() {
@@ -141,20 +166,12 @@ export function Sidebar() {
         <Link to="/" className="mr-auto rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft">
           <Logo className="text-[0.9375rem]" />
         </Link>
-        <button
-          type="button"
-          aria-label="Find anything"
-          title="Find anything (⌘K)"
-          className={TOOL}
-          onClick={() => overlay.set("menu")}
-        >
-          <Search className="size-4" strokeWidth={1.75} />
-        </button>
         <Link
           to={askPath({ topic: path.startsWith("/t/") ? path.slice(3) : null })}
           aria-label="Ask a question"
-          title="Ask a question (C)"
-          className={TOOL}
+          data-tip="Ask a question"
+          data-keys="C"
+          className="nav-item flex size-7.5 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring-soft"
         >
           <SquarePen className="size-4" strokeWidth={1.75} />
         </Link>
@@ -171,12 +188,35 @@ export function Sidebar() {
         ))}
       </nav>
       <Areas />
-      <button type="button" className={cn(ITEM, "mt-2")} onClick={() => overlay.set("keys")}>
-        <Keyboard className="size-4" strokeWidth={1.75} />
-        Shortcuts
-        <kbd className="ml-auto font-sans text-xs font-normal">?</kbd>
-      </button>
+      <div className="mt-2 flex flex-col gap-px">
+        <Tool icon={Command} keys={["⌘", "K"]} onClick={() => overlay.set("menu")}>
+          Find anything
+        </Tool>
+        <Tool icon={Keyboard} keys={["?"]} onClick={() => overlay.set("keys")}>
+          Shortcuts
+        </Tool>
+      </div>
     </aside>
+  )
+}
+
+function Tool({
+  icon: Icon,
+  keys,
+  onClick,
+  children,
+}: {
+  icon: LucideIcon
+  keys: string[]
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button type="button" className={ITEM} onClick={onClick}>
+      <Icon className="size-4" strokeWidth={1.75} />
+      <span className="mr-auto">{children}</span>
+      <Keys of={keys} />
+    </button>
   )
 }
 
@@ -223,68 +263,4 @@ function Answered() {
   useSubject("catalogue")
   const count = store.answered
   return count > 0 ? <span className="font-normal tabular-nums">{` · ${formatCount(count)}`}</span> : null
-}
-
-const MESSAGE =
-  "pointer-events-auto flex min-w-0 max-w-md items-center gap-2 rounded-lg bg-primary py-1 pr-2 pl-4 text-sm text-primary-foreground shadow-lg"
-const MESSAGE_BUTTON = "h-9 shrink-0 rounded px-2 font-semibold underline underline-offset-2"
-
-/** The bottom of the screen says one thing at a time. */
-export function Status() {
-  const message = useSignal(notice)
-  const { online } = useConnection()
-  const { path } = usePlace()
-  useSubject("answers")
-  useSubject("catalogue")
-  // While you are writing one question, nothing gets in the way with another.
-  const rejected = path === "/ask" ? undefined : store.rejected
-  return (
-    <div
-      role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center p-3 lg:bottom-2"
-    >
-      {message ? (
-        <div className={MESSAGE}>
-          <p className="py-1.5 pr-2">{message.text}</p>
-          {message.action && (
-            <button
-              type="button"
-              className={MESSAGE_BUTTON}
-              onClick={() => {
-                message.action!.run()
-                notice.set(null)
-              }}
-            >
-              {message.action.label}
-            </button>
-          )}
-        </div>
-      ) : rejected ? (
-        <div className={MESSAGE}>
-          <p className="min-w-0 py-1.5">
-            <span className="block truncate opacity-75">{rejected.question.body}</span>
-            <span>{explain(rejected.problem)}</span>
-          </p>
-          <button type="button" className={MESSAGE_BUTTON} onClick={() => reword(rejected)}>
-            Edit
-          </button>
-          <button
-            type="button"
-            aria-label="Dismiss"
-            className="flex size-9 shrink-0 items-center justify-center rounded"
-            onClick={() => engine.dismiss(rejected.question.id)}
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      ) : (
-        !online && (
-          <div className="flex items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
-            <WifiOff className="size-3.5" />
-            <span>{store.pending > 0 ? "Offline. Your answers will be sent later." : "Offline"}</span>
-          </div>
-        )
-      )}
-    </div>
-  )
 }

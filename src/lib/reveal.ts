@@ -1,3 +1,4 @@
+import type { Choice } from "../../shared/protocol.ts"
 import type { View } from "../sync/store.ts"
 import { isRoomy, isWide } from "./cursor"
 import { between, type Feel, isCalm, isMoving, lasts, play, still } from "./motion"
@@ -8,8 +9,12 @@ import { shares } from "./numbers"
  * place below it, and the numbers count up beside them. Nothing disappears and nothing comes out
  * of nowhere, so you see at once which part of the bar is which answer, and which one is yours.
  */
-export const SIDES = ["disagree", "pass", "agree"] as const
+/** From left to right, in the order of the keys A, S and D. */
+export const SIDES = ["agree", "pass", "disagree"] as const
 export type Side = (typeof SIDES)[number]
+export const choiceOf = (side: Side): Choice => (side === "agree" ? 1 : side === "pass" ? 0 : -1)
+/** The place of an answer among the three. */
+export const placeAmong = (choice: Choice): number => 1 - choice
 
 interface Box {
   left: number
@@ -139,8 +144,8 @@ function reveal(block: HTMLElement, view: View): void {
   const thick = parts[0]!.offsetHeight
   const boxes = pressed?.boxes?.map(here)
   const tall = Math.max(height, ...(boxes ?? []).map((box) => box.bottom))
-  // Without buttons to start from, the bar comes from the side your finger went.
-  const edge = pressed?.side === 0 ? width : 0
+  // Without buttons to start from, the bar comes from the side where you saw your answer come up.
+  const edge = pressed && SIDES[pressed.side] === "disagree" ? width : 0
   segments(view).forEach((segment, i) => {
     const part = parts[i]!
     const to = { ...inPixels(segment, width), top: 0, bottom: thick }
@@ -297,7 +302,7 @@ const TURNS = 3
  * Counts up to a number, or from one to another, like the wheels of an old counter. The number
  * itself is there all along.
  */
-function roll(share: HTMLElement, from: number | null, to: number, delay: number): void {
+export function roll(share: HTMLElement, from: number | null, to: number, delay: number): void {
   const wheels = share.querySelector<HTMLElement>(".roll")!
   if (isCalm()) return
   const digits = [...String(to)]
@@ -311,7 +316,7 @@ function roll(share: HTMLElement, from: number | null, to: number, delay: number
       const wheel = document.createElement("span")
       wheel.textContent = way.join("\n")
       const far = ((way.length - 1) / way.length) * 100
-      play(wheel, { transform: (left) => `translateY(${-far * (1 - left)}%)` }, "glide", { delay: delay + i * 0.03 })
+      play(wheel, { transform: (left) => `translateY(${far * left}%)` }, "glide", { delay: delay + i * 0.03 })
       return wheel
     }),
   )

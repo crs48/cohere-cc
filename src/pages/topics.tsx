@@ -1,12 +1,17 @@
-import type { ReactNode } from "react"
-import { Header, Title } from "@/components/chrome"
+import { type ReactNode, useRef } from "react"
+import { Header, PageTitle, Title } from "@/components/chrome"
+import { Meter, Ring } from "@/components/progress"
 import { SkeletonRows } from "@/components/question-list"
 import { childrenOf } from "@/lib/arrange"
 import { Link } from "@/lib/router"
-import { summarize } from "@/lib/summary"
+import { useRows } from "@/lib/rows"
+import { summarize, type TopicSummary } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useSubject } from "@/sync/client"
 import { askedByVisitor } from "../../shared/ask.ts"
+
+const NOTHING: TopicSummary = { questions: 0, answered: 0, coherence: null, compared: 0, withMajority: 0 }
 
 /** Everything there is to talk about, and how far you have got. */
 export function Topics() {
@@ -18,90 +23,120 @@ export function Topics() {
   const areas = childrenOf(store.topics, null)
   const comparable = areas.some((area) => byTopic.get(area.id)?.coherence != null)
   const visitors = [...store.questions.keys()].filter(askedByVisitor)
+  const list = useRef<HTMLDivElement>(null)
+  const { current, handlers } = useRows(list)
+  const row = (to: string) => ({ to, current: current === to })
 
   return (
     <>
       <Header title={<Title>Topics</Title>} />
-      <div className="px-4 pt-1 pb-5 lg:px-5">
-        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">Topics</h1>
+      <div data-rise className="px-5 pt-1 pb-3 lg:pb-1 lg:empty:hidden">
+        <PageTitle>Topics</PageTitle>
         {comparable && (
-          <p className="mt-1 text-sm text-pretty text-muted-foreground">
+          <p className="mt-1.5 text-sm text-pretty text-muted-foreground lg:mt-0 lg:max-w-2xl lg:pt-4 lg:pb-3 lg:text-[0.8125rem]">
             Coherence says how much people agree with each other: 100% when everybody is on the same side, 0% when it is
             an even split. It counts the questions you have answered.
           </p>
         )}
       </div>
       {areas.length === 0 && <SkeletonRows />}
-      {visitors.length > 0 && (
-        <div className="border-t py-2">
-          <Row
-            to="/?from=visitors"
-            answered={visitors.filter((id) => store.votes.has(id)).length}
-            questions={visitors.length}
-          >
-            Asked by visitors
-          </Row>
-        </div>
-      )}
-      {areas.map((area) => {
-        const { answered = 0, questions = 0, coherence = null } = byTopic.get(area.id) ?? {}
-        return (
-          <section key={area.id} className="border-t pt-4 pb-3">
-            <Link to={`/t/${area.id}`} className="block px-4 hover:underline lg:px-5">
-              <h2 className="text-[1.0625rem] font-semibold">{area.name}</h2>
-            </Link>
-            <p className="px-4 text-[0.8125rem] text-muted-foreground tabular-nums lg:px-5">
-              {[
-                `${answered} of ${questions} answered`,
-                ...(coherence === null ? [] : [`${Math.round(coherence * 100)}% coherence`]),
-              ].join(" · ")}
-            </p>
-            <ul className="mt-1.5">
-              {childrenOf(store.topics, area.id).map((topic) => {
-                const { answered = 0, questions = 0 } = byTopic.get(topic.id) ?? {}
-                return (
-                  <li key={topic.id}>
-                    <Row to={`/t/${topic.id}`} answered={answered} questions={questions}>
-                      {topic.name}
-                    </Row>
-                  </li>
-                )
-              })}
+      <div ref={list} {...handlers} className="relative pb-8">
+        {visitors.length > 0 && (
+          <div data-rise className="pb-2">
+            <TopicRow
+              {...row("/?from=visitors")}
+              sum={{
+                ...NOTHING,
+                questions: visitors.length,
+                answered: visitors.filter((id) => store.votes.has(id)).length,
+              }}
+            >
+              Asked by visitors
+            </TopicRow>
+          </div>
+        )}
+        {areas.map((area) => (
+          <section key={area.id} data-rise className="pb-3">
+            <div className="sticky top-0 z-10 bg-background px-2 py-1 lg:top-14">
+              <AreaRow id={area.id} {...row(`/t/${area.id}`)} sum={byTopic.get(area.id) ?? NOTHING}>
+                {area.name}
+              </AreaRow>
+            </div>
+            <ul>
+              {childrenOf(store.topics, area.id).map((topic) => (
+                <li key={topic.id}>
+                  <TopicRow id={topic.id} {...row(`/t/${topic.id}`)} sum={byTopic.get(topic.id) ?? NOTHING}>
+                    {topic.name}
+                  </TopicRow>
+                </li>
+              ))}
             </ul>
           </section>
-        )
-      })}
+        ))}
+      </div>
     </>
   )
 }
 
-/** Some questions, and how many of them you have answered. */
-function Row({
-  to,
-  answered,
-  questions,
-  children,
-}: {
+interface RowProps {
+  /** The topic it leads to, if it is one. */
+  id?: string
   to: string
-  answered: number
-  questions: number
+  current: boolean
+  sum: TopicSummary
   children: ReactNode
-}) {
+}
+
+const ROW =
+  "relative isolate flex items-center gap-x-3 rounded-xl px-3 outline-none active:bg-lens lg:rounded-lg scroll-mt-14 scroll-mb-20 lg:scroll-mt-26 lg:scroll-mb-8"
+
+function AreaRow({ id, to, current, sum: { answered, questions, coherence }, children }: RowProps) {
   return (
-    <Link
-      to={to}
-      className="flex h-11 items-center gap-3 px-4 text-[0.9375rem] outline-none hover:bg-muted focus-visible:bg-muted lg:px-5"
-    >
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      <span className="h-1 w-16 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <span
-          className="block h-full rounded-full bg-foreground"
-          style={{ width: `${questions ? (answered / questions) * 100 : 0}%` }}
-        />
-      </span>
-      <span className="w-10 text-right text-[0.8125rem] text-muted-foreground tabular-nums">
-        {`${answered}/${questions}`}
-      </span>
+    <Link to={to} data-row={to} className={cn(ROW, "min-h-10 flex-wrap bg-muted py-2 text-[0.8125rem] lg:min-h-9")}>
+      {current && <span className="pill -z-1" aria-hidden />}
+      <h2 data-shared={`t/${id}`} className="mr-auto min-w-0 truncate font-semibold">
+        {children}
+      </h2>
+      <Coherence of={coherence} says="coherence" />
+      <Answered answered={answered} questions={questions} />
     </Link>
   )
 }
+
+/** Some questions, and how many of them you have answered. */
+function TopicRow({ id, to, current, sum: { answered, questions, coherence }, children }: RowProps) {
+  return (
+    <Link
+      to={to}
+      data-row={to}
+      className={cn(ROW, "mx-2 min-h-12 text-[0.9375rem] font-medium lg:min-h-9 lg:text-[0.8125rem]")}
+    >
+      {current && <span className="pill -z-1" aria-hidden />}
+      <Ring part={questions > 0 ? answered / questions : 0} className="size-4.5 shrink-0 lg:size-4" />
+      <span data-shared={id && `t/${id}`} className="mr-auto min-w-0 truncate">
+        {children}
+      </span>
+      <span className="max-lg:hidden">
+        <Coherence of={coherence} />
+      </span>
+      <Answered answered={answered} questions={questions} />
+    </Link>
+  )
+}
+
+function Coherence({ of: value, says }: { of: number | null; says?: string }) {
+  if (value === null) return null
+  const percent = `${Math.round(value * 100)}%`
+  return (
+    <span className="flex shrink-0 items-center gap-2 text-[0.8125rem] font-normal text-muted-foreground tabular-nums">
+      <Meter part={value} className="w-14 max-lg:hidden" />
+      <span className="lg:w-26">{`${percent}${says ? ` ${says}` : ""}`}</span>
+    </span>
+  )
+}
+
+const Answered = ({ answered, questions }: { answered: number; questions: number }) => (
+  <span className="shrink-0 text-right text-[0.8125rem] font-normal text-muted-foreground tabular-nums lg:w-16">
+    {`${answered} of ${questions}`}
+  </span>
+)

@@ -26,6 +26,7 @@ import { answer, goTo, lastAnswered, placeOf } from "./answering"
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
 import { overlay } from "./overlay"
+import { placeAmong, SIDES } from "./reveal"
 import { reviewKey } from "./review"
 import { navigate, type Place } from "./router"
 import { autoAdvance } from "./settings"
@@ -100,7 +101,7 @@ function forQuestion(id: string, place: Place): Group {
     id: `answer-${value}`,
     name,
     also: "vote",
-    icon: <Glyph side={value === 1 ? "agree" : value === 0 ? "pass" : "disagree"} />,
+    icon: <Glyph side={SIDES[placeAmong(value)]!} />,
     keys: [key],
     on: choice === value,
     run: () => answer(id, value),

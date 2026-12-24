@@ -1,0 +1,140 @@
+/* Where a question is written: the words, and below them the topic, all in one box. */
+@layer components {
+  .composer {
+    border-radius: 0.75rem;
+    background: var(--raised);
+    box-shadow: var(--raised-edge);
+    transition: box-shadow 150ms;
+  }
+  .composer:focus-within {
+    box-shadow:
+      var(--raised-edge),
+      0 0 0 3px var(--ring-soft);
+  }
+  .composer:has([aria-invalid]) {
+    box-shadow: 0 0 0 1px var(--destructive);
+  }
+  .composer:has([aria-invalid]):focus-within {
+    box-shadow:
+      0 0 0 1px var(--destructive),
+      0 0 0 4px var(--destructive-softer);
+  }
+  .composer > textarea {
+    display: block;
+    width: 100%;
+    min-height: 4.75rem;
+    padding: 0.875rem 1rem 0.5rem;
+    /* It grows with what you write, where the browser knows how. */
+    field-sizing: content;
+    resize: none;
+    background: none;
+    font-size: 1.125rem;
+    line-height: 1.375;
+    font-weight: 500;
+    letter-spacing: -0.014em;
+    outline: none;
+  }
+  .composer > textarea::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.8;
+  }
+
+  .composer-problem {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: var(--destructive);
+  }
+  .composer-problem:empty {
+    display: none;
+  }
+
+  /* A question somebody has asked, with everything that can become of it. Here the card itself is the box. */
+  .review-card {
+    margin: 0 1.25rem 1rem;
+    border-radius: 0.75rem;
+    box-shadow: var(--raised-edge);
+    outline: none;
+    transition:
+      opacity 150ms,
+      box-shadow 150ms;
+  }
+  .review-card:focus-visible,
+  .review-card:has(textarea:focus-visible) {
+    box-shadow:
+      var(--raised-edge),
+      0 0 0 3px var(--ring-soft);
+  }
+  .review-card[aria-busy="true"] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .review-card > .composer,
+  .review-card > .composer:focus-within {
+    background: none;
+    box-shadow: none;
+  }
+  .review-card > .composer > textarea {
+    min-height: 3.5rem;
+  }
+  .review-card > .composer-problem {
+    margin: 0 1rem 0.75rem;
+  }
+
+  .topic-select {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+  }
+  .topic-select > select {
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+    height: 2.25rem;
+    padding: 0 2rem 0 0.75rem;
+    field-sizing: content;
+    border-radius: 0.5rem;
+    background: var(--lens);
+    /* Any smaller, and iPhones zoom in on it. */
+    font-size: 1rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    outline: none;
+    transition: background-color 150ms;
+  }
+  .topic-select > select:hover {
+    background: var(--lens-edge);
+    transition: none;
+  }
+  .topic-select > select:focus-visible {
+    box-shadow: 0 0 0 3px var(--ring-soft);
+  }
+  .topic-select > select[aria-invalid] {
+    color: var(--destructive);
+  }
+  .topic-select option,
+  .topic-select optgroup {
+    background: Canvas;
+    color: CanvasText;
+  }
+  .topic-select > svg {
+    position: absolute;
+    right: 0.625rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+  @media (min-width: 64rem) and (pointer: fine) {
+    .topic-select > select {
+      height: 1.75rem;
+      padding-left: 0.625rem;
+      padding-right: 1.75rem;
+      font-size: 0.8125rem;
+    }
+    .topic-select > svg {
+      right: 0.5rem;
+    }
+  }
+}

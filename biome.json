@@ -8,7 +8,7 @@
   "linter": {
     "domains": { "react": "recommended" },
     "rules": {
-      "style": { "noNonNullAssertion": "off" },
+      "style": { "noNonNullAssertion": "off", "noDescendingSpecificity": "off" },
       "complexity": { "noImportantStyles": "off" }
     }
   }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react"
 import { play } from "@/lib/motion"
-import { SIDES, type Side } from "@/lib/reveal"
+import { placeAmong, SIDES, type Side } from "@/lib/reveal"
 import type { Choice } from "../../shared/protocol.ts"
 
 const PATHS: Record<Side, string> = {
@@ -30,7 +30,7 @@ export function Status({ choice }: { choice: Choice | null }) {
     play(disc!, { transform: (left) => `scale(${1 - left * 0.75})` }, "pop", { delay: 0.02 })
     play(glyph!, { strokeDashoffset: (left) => left }, "glide", { delay: 0.08 })
   }, [choice])
-  const side = choice === null ? null : SIDES[choice + 1]!
+  const side = choice === null ? null : SIDES[placeAmong(choice)]!
   return (
     <svg ref={icon} viewBox="0 0 18 18" className="status" data-side={side ?? undefined} fill="none" aria-hidden>
       <circle className="ring" cx="9" cy="9" r="7.25" />

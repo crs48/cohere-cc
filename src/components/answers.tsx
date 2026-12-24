@@ -2,15 +2,14 @@ import { type CSSProperties, useLayoutEffect, useRef } from "react"
 import { Glyph } from "@/components/glyph"
 import { answer } from "@/lib/answering"
 import { shares } from "@/lib/numbers"
-import { clipOf, perform, SIDES, segments } from "@/lib/reveal"
+import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
-import type { Choice } from "../../shared/protocol.ts"
 
-const LABELS = { disagree: "Disagree", pass: "Pass", agree: "Agree" }
-const KEYS = { disagree: "D", pass: "S", agree: "A" }
+const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
+const KEYS = { agree: "A", pass: "S", disagree: "D" }
 
 /**
- * Disagree, pass, agree, and once you have chosen, how everybody else chose. They are the same
+ * Agree, pass, disagree, and once you have chosen, how everybody else chose. They are the same
  * three buttons all along, so changing your mind is one more tap in a place you know. While you
  * are on another question they cannot be seen, but whoever listens to the page still finds them.
  */
@@ -42,8 +41,8 @@ export function Answers({ id, open }: { id: string; open: boolean }) {
             />
           ))}
       </span>
-      {SIDES.map((side, i) => {
-        const choice = (i - 1) as Choice
+      {SIDES.map((side) => {
+        const choice = choiceOf(side)
         return (
           <button
             key={side}

@@ -10,25 +10,25 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
   {
     title: "Answer",
     keys: [
-      { keys: [["A"], ["→"]], does: "Agree" },
-      { keys: [["D"], ["←"]], does: "Disagree" },
+      { keys: [["A"]], does: "Agree" },
       { keys: [["S"]], does: "Pass" },
+      { keys: [["D"]], does: "Disagree" },
       { keys: [["Z"]], does: "Back to your last answer" },
     ],
   },
   {
     title: "Move",
     keys: [
-      { keys: [["J"], ["↓"]], does: "Next question" },
-      { keys: [["K"], ["↑"]], does: "Previous question" },
-      { keys: [["Enter"], ["O"]], does: "Open the question" },
+      { keys: [["J"], ["↓"]], does: "Next" },
+      { keys: [["K"], ["↑"]], does: "Previous" },
+      { keys: [["Enter"], ["O"]], does: "Open" },
       { keys: [["Esc"]], does: "Go back" },
     ],
   },
   {
     title: "Go anywhere",
     keys: [
-      { keys: [["⌘", "K"]], does: "Find questions, topics and commands" },
+      { keys: [["⌘", "K"]], does: "Find anything" },
       { keys: [["/"]], does: "Search questions" },
       { keys: [["C"]], does: "Ask a question" },
       { keys: [["G", "Q"]], does: "Questions" },
@@ -44,11 +44,14 @@ const PLACES: Record<string, string> = { q: "/", t: "/topics", y: "/you" }
 const SEQUENCE_MS = 1200
 let going = Number.NEGATIVE_INFINITY
 
-const CHOICES: Record<string, Choice> = { a: 1, arrowright: 1, s: 0, d: -1, arrowleft: -1 }
+const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
 const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 /** What "/" does here. Pages that have a search of their own say so. */
 export const search: { open: (() => void) | null } = { open: null }
+
+/** Goes through whatever a page has instead of questions. */
+export const walk: { step: ((by: 1 | -1, hurried: boolean) => void) | null } = { step: null }
 
 /** Where the keys mean something else. The list of shortcuts is there to try them out, so it lets them through. */
 const BUSY = "input, textarea, select, [role=dialog]:not([data-shortcuts]), [role=alertdialog]"
@@ -127,6 +130,10 @@ function go(to: string): true {
 }
 
 function step(by: 1 | -1, hurried: boolean): boolean {
+  if (walk.step) {
+    walk.step(by, hurried)
+    return true
+  }
   const all = questions()
   if (all.length === 0) return false
   used("keys")

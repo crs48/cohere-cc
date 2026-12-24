@@ -28,7 +28,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
   }
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: it has a link in it, which does the same for the keyboard
+    // Its text is a link, which does the same for the keyboard.
     <li
       className="question-row"
       data-question={id}

@@ -1,3 +1,8 @@
+import { useLayoutEffect, useRef } from "react"
+import { play } from "@/lib/motion"
+import { roll } from "@/lib/reveal"
+import { cn } from "@/lib/utils"
+
 /** How far you have got with a topic: a ring that closes, and a tick once there is nothing left. */
 export function Ring({ part, className }: { part: number; className?: string }) {
   const done = part >= 1
@@ -17,5 +22,39 @@ export function Ring({ part, className }: { part: number; className?: string }) 
       />
       <path d="M4.6 7.2 6.3 8.9 9.5 5.3" pathLength={1} className="progress-tick" />
     </svg>
+  )
+}
+
+/** A part of a whole. When it comes into being, it fills up. */
+export function Meter({ part, delay = 0, className }: { part: number; delay?: number; className?: string }) {
+  const fill = useRef<HTMLSpanElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only once
+  useLayoutEffect(() => {
+    play(fill.current!, { transform: (left) => `translateX(${-100 * left}%)` }, "glide", { delay })
+  }, [])
+  return (
+    <span className={cn("block h-1 overflow-hidden rounded-full bg-lens-edge", className)} aria-hidden>
+      <span
+        ref={fill}
+        className="block h-full rounded-full bg-foreground transition-[width] duration-300"
+        style={{ width: `${part * 100}%` }}
+      />
+    </span>
+  )
+}
+
+/** A percentage. It counts up when it comes into being, and goes on from there when it changes. */
+export function Percent({ value }: { value: number }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const last = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (last.current !== value) roll(box.current!, last.current, value, 0.08)
+    last.current = value
+  }, [value])
+  return (
+    <span ref={box} className="share">
+      <span className="value">{`${value}%`}</span>
+      <span className="roll" aria-hidden />
+    </span>
   )
 }

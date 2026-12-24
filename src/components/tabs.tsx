@@ -44,6 +44,7 @@ export function useSlidingPill(
   container: RefObject<HTMLElement | null>,
   current: string,
   feel: Feel | null = "glide",
+  { scrolls = true } = {},
 ): void {
   const last = useRef<{ current: string; seen: () => Spot }>(undefined)
   useLayoutEffect(() => {
@@ -55,7 +56,7 @@ export function useSlidingPill(
     const moved = last.current?.current !== current
     if (!moved && isMoving(pill)) return
     const from = last.current?.seen()
-    const [x, y] = moved ? reveal(box, pill) : [0, 0]
+    const [x, y] = moved && scrolls ? reveal(box, pill) : [0, 0]
     const spot = spotOf(pill, box)
     let seen = () => spot
     if (moved && from && feel) {

@@ -1,0 +1,97 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Keys } from "@/components/kbd"
+import { play } from "@/lib/motion"
+import { type Look, usePresence } from "@/lib/presence"
+
+const LOOK: Look = {
+  opacity: (out) => 1 - out,
+  transform: (out) => `translateY(${out * -4}px) scale(${1 - out * 0.04})`,
+}
+/** A mouse that rests on a button for this long wants to know what it does. */
+const REST_MS = 420
+/** And whoever has just read what one of them does gets to know about the next one at once. */
+const WARM_MS = 350
+const MARGIN = 8
+
+/**
+ * What a button without words does, and the key that does the same. Any element can say so with
+ * `data-tip` and `data-keys`.
+ */
+export function Tips() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const last = useRef(anchor)
+  if (anchor) last.current = anchor
+  const place = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const present = usePresence(anchor !== null, card, LOOK)
+
+  useEffect(() => {
+    let on: HTMLElement | null = null
+    let timer = 0
+    let closed = Number.NEGATIVE_INFINITY
+    const show = (next: HTMLElement | null) => {
+      if (on && !next) closed = performance.now()
+      on = next
+      setAnchor(next)
+    }
+    const over = ({ pointerType, target }: PointerEvent) => {
+      if (pointerType !== "mouse") return
+      const next = (target as Element).closest<HTMLElement>("[data-tip]")
+      clearTimeout(timer)
+      if (next === on) return
+      if (!next) show(null)
+      else if (on || performance.now() - closed < WARM_MS) show(next)
+      else timer = window.setTimeout(show, REST_MS, next)
+    }
+    const away = () => {
+      clearTimeout(timer)
+      if (on) show(null)
+      // Somebody who has pressed it knows what it does.
+      closed = Number.NEGATIVE_INFINITY
+    }
+    // The mouse may have been waiting there since before this was loaded.
+    const here = matchMedia("(hover: hover)").matches && document.querySelector<HTMLElement>("[data-tip]:hover")
+    if (here) timer = window.setTimeout(show, REST_MS, here)
+    const passive = { passive: true, capture: true }
+    addEventListener("pointerover", over, passive)
+    document.documentElement.addEventListener("pointerleave", away)
+    for (const type of ["pointerdown", "keydown", "scroll"]) addEventListener(type, away, passive)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener("pointerover", over, passive)
+      document.documentElement.removeEventListener("pointerleave", away)
+      for (const type of ["pointerdown", "keydown", "scroll"]) removeEventListener(type, away, passive)
+    }
+  }, [])
+
+  const spot = useRef<{ left: number; top: number }>(null)
+  useLayoutEffect(() => {
+    if (!present) spot.current = null
+    if (!anchor || !place.current) return
+    const [at, { offsetWidth: width, offsetHeight: height }] = [anchor.getBoundingClientRect(), place.current]
+    const left = Math.max(MARGIN, Math.min(at.left + (at.width - width) / 2, innerWidth - width - MARGIN))
+    const top = at.bottom + 6 + height > innerHeight - MARGIN ? at.top - 6 - height : at.bottom + 6
+    const before = spot.current
+    spot.current = { left, top }
+    place.current.style.left = `${left}px`
+    place.current.style.top = `${top}px`
+    // From one button to the next it is the same one that goes along.
+    if (!before) return
+    const [x, y] = [before.left - left, before.top - top]
+    play(place.current, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, "swift")
+  }, [anchor, present])
+
+  if (!present || !last.current) return null
+  const { tip, keys } = last.current.dataset
+  return (
+    <div ref={place} aria-hidden className="pointer-events-none fixed z-60">
+      <div
+        ref={card}
+        className="floating flex h-7 origin-top items-center gap-2 rounded-md px-2 text-xs font-medium whitespace-nowrap"
+      >
+        {tip}
+        {keys && <Keys of={keys.split(" ")} />}
+      </div>
+    </div>
+  )
+}
