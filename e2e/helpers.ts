@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -17,7 +17,7 @@ import {
 } from "../shared/protocol.ts"
 import { REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 import { type Somebody, startBluesky } from "../tests/bluesky.ts"
-import { handleOf, type SignedIn, signIn } from "../tests/helpers.ts"
+import { handleOf, newKey, type SignedIn, signIn } from "../tests/helpers.ts"
 
 const DATABASE = process.env.TEST_DATABASE_URL ?? "postgres://cohere:cohere@127.0.0.1:54329/cohere"
 /** What the owners type in to approve questions. Made up for each run. */
@@ -221,6 +221,46 @@ export async function enter(context: BrowserContext, account = newAccount()): Pr
   const cookies = account.cookie.split("; ").map((each) => each.split("=") as [string, string])
   await context.addCookies(cookies.map(([name, value]) => ({ name, value, url: address })))
   return account
+}
+
+/**
+ * Lets this browser have answered something when nobody had to sign in: in the storage that the site had then,
+ * and on the server. Returns the key that they are kept under there, and the answers.
+ */
+export async function fromBefore(page: Page, given: Record<string, Choice>) {
+  const key = newKey()
+  const at = Date.UTC(2026, 5, 1)
+  const answers = Object.entries(given)
+    .sort()
+    .map(([id, choice]): VoteRow => [id, choice, at])
+  const hash = createHash("sha256").update(key).digest("hex")
+  const [user] = await database`insert into users (key_hash) values (${hash}) returning id`
+  for (const [id, choice] of answers)
+    await database`
+      insert into votes (user_id, question_id, choice, answered_at)
+      values (${user!.id}, ${id}, ${choice}, ${new Date(at)})`
+  await page.evaluate(
+    ({ key, answers }) =>
+      new Promise<void>((done) => {
+        const opening = indexedDB.open("cohere", 1)
+        opening.onupgradeneeded = () => {
+          for (const store of ["topics", "questions", "stats", "votes", "asked", "meta"])
+            opening.result.createObjectStore(store)
+        }
+        opening.onsuccess = () => {
+          const saving = opening.result.transaction(["votes", "meta"], "readwrite")
+          saving.objectStore("meta").put(key, "key")
+          for (const [questionId, choice, at] of answers)
+            saving.objectStore("votes").put({ questionId, choice, at, counted: choice, dirty: false }, questionId)
+          saving.oncomplete = () => {
+            opening.result.close()
+            done()
+          }
+        }
+      }),
+    { key, answers },
+  )
+  return { key, answers }
 }
 
 const api = async <T = SyncResponse>(path: string, init: RequestInit = {}): Promise<T> => {

@@ -1,42 +1,149 @@
-import { expect, type Page } from "@playwright/test"
-import { PROTOCOL, PROTOCOL_HEADER } from "../shared/protocol.ts"
-import { newDid } from "../tests/helpers.ts"
-import { choose, idsOf, installed, rows, tally, test } from "./helpers.ts"
+import { join } from "node:path"
+import { expect, type JSHandle, type Page } from "@playwright/test"
+import { build, type Rolldown } from "vite"
+import { handleOf, newDid } from "../tests/helpers.ts"
+import { button, choose, enter, fromBefore, growOld, idsOf, installed, question, rows, tally, test } from "./helpers.ts"
+
+type SignIn = typeof import("../src/lib/signin.ts")
+type Client = typeof import("../src/sync/client.ts")
 
 test.use({ visitor: true })
 
-/** Leaves for Bluesky, the way a button on the page does it. */
-const leave = (page: Page) =>
-  page.evaluate(
-    async (headers) => {
-      const body = JSON.stringify({ back: location.pathname, agreed: "test" })
-      const response = await fetch("/api/signin", { method: "POST", headers, body })
-      location.assign(((await response.json()) as { url: string }).url)
-    },
-    { [PROTOCOL_HEADER]: String(PROTOCOL), "content-type": "application/json" },
-  )
-/** Who is signed in, going by the cookie that the page can read. */
-const who = async (page: Page) => (await page.context().cookies()).find(({ name }) => name === "cohere_who")?.value
+/**
+ * Brings a part of the site into a page. What no screen uses yet is not in the files that get built, so there
+ * is nothing to press either. To the page, this is like another tab. Once the screens are there, it can go.
+ */
+async function bring<T>(page: Page, file: string): Promise<JSHandle<T>> {
+  const root = join(import.meta.dirname, "..")
+  const made = await build({
+    root,
+    // Without the project's own, which would put files of the site where the server is looking for them.
+    configFile: false,
+    logLevel: "warn",
+    resolve: { alias: { "@": join(root, "src") } },
+    define: { "process.env.NODE_ENV": '"production"' },
+    build: { write: false, lib: { entry: join(root, file), name: "part", formats: ["iife"] } },
+  })
+  const [{ output }] = made as [Rolldown.RolldownOutput]
+  return page.evaluateHandle(`${output[0].code}\npart`) as Promise<JSHandle<T>>
+}
 
-test("somebody comes from Bluesky, and what they answer is theirs", async ({ page, site, bluesky }) => {
+/** Leaves for Bluesky. */
+async function leave(page: Page, how: Parameters<SignIn["signIn"]>[0] = {}): Promise<void> {
+  const signin = await bring<SignIn>(page, "src/lib/signin.ts")
+  // It is busy until the page is gone, and then there is nobody left to hear from it.
+  await signin.evaluate((signin, how) => void signin.signIn(how), how)
+}
+const authorize = (page: Page, handle: string) => page.getByRole("button", { name: `Authorize as ${handle}` }).click()
+
+/** Has an account at Bluesky, once a test says so there, and none here. */
+const newcomer = () => {
   const did = newDid()
-  bluesky.people.push({ did, handle: `${did.slice(-8)}.test` })
-  await page.goto("/topics")
+  return { did, handle: handleOf(did) }
+}
+
+/** Who is signed in, going by the cookie that the page can read. */
+async function who(page: Page): Promise<string> {
+  const cookie = (await page.context().cookies()).find(({ name }) => name === "cohere_who")
+  return decodeURIComponent(cookie?.value ?? "nobody")
+}
+
+test("whoever signs in is back where they were, and what they tapped before that counts", async ({ page, bluesky }) => {
+  const [ann, bob] = [newcomer(), newcomer()]
+  bluesky.people.push(ann, bob)
+  await page.goto("/t/privacy?show=all")
+  const [id] = (await idsOf(rows(page))) as [string]
+  const agree = button(question(page, id), "Agree")
+  const [before, ...others] = (await tally(id)) as [number, number, number]
+  // From now on this browser has every page already, and no server puts anything into it.
   await installed(page)
 
-  await leave(page)
-  await page.getByRole("button", { name: "Deny access" }).click()
-  await expect(page).toHaveURL(`${site}/topics?signin=cancelled`)
-  expect(await who(page)).toBeUndefined()
+  await leave(page, { handle: ann.handle, answer: { id, choice: 1 } })
+  await authorize(page, ann.handle)
+  await expect(page).toHaveURL("/t/privacy?show=all")
+  await expect(agree).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => tally(id)).toEqual([before + 1, ...others])
+  expect(await who(page)).toMatch(new RegExp(`^${ann.did}#\\d+$`))
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("cohere:handle"))).toBe(ann.handle)
 
+  // She leaves, and somebody else takes her place, who has said nothing yet.
+  const signin = await bring<SignIn>(page, "src/lib/signin.ts")
+  const client = await bring<Client>(page, "src/sync/client.ts")
+  await signin.evaluate((signin, { engine }) => void signin.signOut(engine), client)
+  await expect(page).toHaveURL("/")
+  expect(await who(page)).toBe("nobody")
+  await page.goto("/t/privacy?show=all")
+  await expect(agree).toHaveAttribute("aria-pressed", "false")
   await leave(page)
-  await page.getByRole("button", { name: `Authorize as ${did.slice(-8)}.test` }).click()
-  await expect(page).toHaveURL(`${site}/topics`)
-  expect(decodeURIComponent((await who(page))!)).toMatch(new RegExp(`^${did}#\\d+$`))
+  await authorize(page, bob.handle)
+  await expect(page).toHaveURL("/t/privacy?show=all")
+  await expect(agree).toHaveAttribute("aria-pressed", "false")
+  expect(await who(page)).toMatch(new RegExp(`^${bob.did}#\\d+$`))
+  expect(await tally(id)).toEqual([before + 1, ...others])
+})
 
-  await page.goto("/")
+test("whoever thinks better of it is back as well, on an old phone too, and has said nothing", async ({ page }) => {
+  await growOld(page)
+  await page.goto("/t/voting?show=all")
   const [id] = (await idsOf(rows(page))) as [string]
   const before = await tally(id)
-  await choose(rows(page).first(), "Agree")
-  await expect.poll(() => tally(id)).toEqual([before[0]! + 1, before[1], before[2]])
+  await leave(page, { answer: { id, choice: -1 } })
+  await page.getByRole("button", { name: "Deny access" }).click()
+  await expect(page).toHaveURL("/t/voting?show=all")
+  await expect(button(question(page, id), "Disagree")).toHaveAttribute("aria-pressed", "false")
+  expect(await who(page)).toBe("nobody")
+  expect(await page.evaluate(() => sessionStorage.getItem("cohere:waiting"))).toBe(null)
+  expect(await tally(id)).toEqual(before)
+})
+
+test("an answer stays with whoever gave it, if somebody else signs in on another tab", async ({ page, context }) => {
+  const ann = await enter(context)
+  await page.goto("/t/home-habits?show=all")
+  const [one, two] = (await idsOf(rows(page))) as [string, string]
+  const [first, second] = [button(question(page, one), "Agree"), button(question(page, two), "Disagree")]
+  await choose(question(page, one), "Agree")
+  await expect.poll(() => tally(one)).toEqual([1, 0, 0])
+
+  // Her page is still open, and only notices when it has something to send.
+  await enter(context)
+  await choose(question(page, two), "Disagree")
+  await expect(first).toHaveAttribute("aria-pressed", "false")
+  await expect(second).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(two)).toEqual([0, 0, 0])
+
+  // It has not been lost either. It waits in this browser until she is back.
+  await enter(context, ann)
+  await page.reload()
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await expect(second).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => tally(two)).toEqual([0, 0, 1])
+})
+
+test("what a browser has answered without a name gets one only if somebody says so", async ({ page, context }) => {
+  await page.goto("/t/food-drink?show=all")
+  const [one, two] = (await idsOf(rows(page))) as [string, string]
+  const old = await fromBefore(page, { [one]: 1, [two]: -1 })
+  await enter(context)
+  await page.reload()
+  const [first, second] = [button(question(page, one), "Agree"), button(question(page, two), "Disagree")]
+  await expect(first).toBeVisible()
+  const client = await bring<Client>(page, "src/sync/client.ts")
+  expect(await client.evaluate(({ before }) => before())).toEqual(old)
+  await expect(first).toHaveAttribute("aria-pressed", "false")
+  expect([await tally(one), await tally(two)]).toEqual([
+    [1, 0, 0],
+    [0, 0, 1],
+  ])
+
+  await client.evaluate(({ adopt }) => adopt())
+  await expect(first).toHaveAttribute("aria-pressed", "true")
+  await expect(second).toHaveAttribute("aria-pressed", "true")
+  expect(await client.evaluate(({ before }) => before())).toBe(null)
+  expect(await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name))).not.toContain("cohere")
+  await expect
+    .poll(async () => [await tally(one), await tally(two)])
+    .toEqual([
+      [1, 0, 0],
+      [0, 0, 1],
+    ])
 })
