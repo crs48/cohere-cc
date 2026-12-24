@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState } from "react"
-import { Header } from "@/components/chrome"
+import { Header, Title } from "@/components/chrome"
 import { QuestionRow } from "@/components/question-row"
 import {
   AlertDialog,
@@ -36,9 +36,9 @@ export function You() {
 
   return (
     <>
-      <Header />
+      <Header title={<Title>You</Title>} />
       <div className="px-4 pt-1 lg:px-5">
-        <h1 className="text-2xl font-bold tracking-tight">You</h1>
+        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] lg:hidden">You</h1>
         {all.answered === 0 ? (
           <div className="py-8">
             <p className="mb-5 text-pretty text-muted-foreground">
@@ -56,7 +56,7 @@ export function You() {
       {all.answered > 0 && <ByArea summary={summary} />}
       {apart.length > 0 && (
         <Section title="Where you stand apart">
-          <ol>
+          <ol className="question-list">
             {apart.map((id) => (
               <QuestionRow key={id} id={id} />
             ))}

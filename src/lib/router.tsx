@@ -19,11 +19,18 @@ const newKey = () => Math.random().toString(36).slice(2)
 history.scrollRestoration = "manual"
 let place = read()
 
+/** What the browser keeps for us with every entry. `depth` is how many of ours come before it. */
+interface Entry {
+  key?: string
+  depth?: number
+}
+const depth = (): number => (history.state as Entry | null)?.depth ?? 0
+
 function read(): Place {
-  let key = (history.state as { key?: string } | null)?.key
+  let key = (history.state as Entry | null)?.key
   if (!key) {
     key = newKey()
-    history.replaceState({ key }, "")
+    history.replaceState({ key, depth: 0 }, "")
   }
   return { key, path: location.pathname, query: new URLSearchParams(location.search) }
 }
@@ -43,10 +50,20 @@ addEventListener("popstate", () => {
 export function navigate(to: string, { replace = false } = {}): string {
   keep()
   // Going where you already are starts the page afresh, without a second entry in the history.
-  if (replace || to === location.pathname + location.search) history.replaceState({ key: newKey() }, "", to)
-  else history.pushState({ key: newKey() }, "", to)
+  if (replace || to === location.pathname + location.search)
+    history.replaceState({ key: newKey(), depth: depth() }, "", to)
+  else history.pushState({ key: newKey(), depth: depth() + 1 }, "", to)
   move()
   return place.key
+}
+
+/** Whether there is somewhere on this site to go back to. */
+export const canGoBack = (): boolean => depth() > 0
+
+/** Back to where you came from. Whoever has followed a link from elsewhere goes to `otherwise`. */
+export function back(otherwise: string): void {
+  if (canGoBack()) history.back()
+  else navigate(otherwise)
 }
 
 let timer = 0

@@ -31,7 +31,7 @@ export function QuestionList({
 
   return (
     <>
-      <ol>
+      <ol className="question-list">
         {ids.slice(0, shown).map((id) => (
           <QuestionRow key={id} id={id} within={within} />
         ))}

@@ -1,0 +1,113 @@
+/*
+ * On a wide screen the page is a sheet with rounded corners. The window itself scrolls, as
+ * browsers do best, and this lies over it like a passe-partout: it covers whatever is outside.
+ */
+@layer components {
+  .frame {
+    display: none;
+  }
+  @media (min-width: 64rem) {
+    .frame {
+      --beside: max(0px, (100% - 90rem) / 2);
+      display: block;
+      position: fixed;
+      z-index: 30;
+      inset: 0.5rem calc(var(--beside) + 0.5rem) 0.5rem calc(var(--beside) + 15.25rem);
+      border-radius: 0.75rem;
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 0 0 100vmax var(--frame);
+      pointer-events: none;
+    }
+  }
+
+  /* One of a few, with a highlight that goes to the one you pick. */
+  .pill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--lens);
+    pointer-events: none;
+  }
+}
+
+/* A ring that closes as you go through a topic. */
+@layer components {
+  .progress-track {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+    opacity: 0.55;
+  }
+  .progress-part {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    transition:
+      stroke-dashoffset 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 150ms;
+  }
+  .progress-tick {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 250ms 250ms;
+  }
+  [data-done] > .progress-tick {
+    stroke-dashoffset: 0;
+  }
+
+  /* What reacts to a mouse does so at once, and takes its time to let go. */
+  .tab,
+  .nav-item {
+    color: var(--muted-foreground);
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+  .tab:hover,
+  .nav-item:hover {
+    color: var(--foreground);
+    transition: none;
+  }
+  .tab[aria-current],
+  .nav-item[aria-current] {
+    color: var(--foreground);
+  }
+  .tab > .pill {
+    z-index: -1;
+  }
+  @media (hover: hover) {
+    .nav-item:hover {
+      background: var(--lens);
+    }
+  }
+  .nav-item[aria-current] {
+    background: var(--lens);
+  }
+}
+
+@layer components {
+  .toolbar {
+    border-bottom: 1px solid transparent;
+    transition: border-color 150ms;
+  }
+  .toolbar[data-stuck] {
+    border-color: var(--border);
+  }
+}
+
+@layer components {
+  /* What a part of a page is called. */
+  .section-title {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.875rem 1.25rem 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+}

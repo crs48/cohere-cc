@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { askPath, explain } from "@/lib/asking"
 import { notify } from "@/lib/notice"
 import { navigate } from "@/lib/router"
@@ -46,3 +46,20 @@ export const useConnection = () => useWatched("connection", () => store.connecti
 
 /** Draw this component again whenever something changes in the whole of a subject. */
 export const useSubject = (subject: Subject): number => useWatched(subject, () => store.revision(subject))
+
+const LATER_MS = 180
+/** The same, a moment later: for what an answer should not have to wait for. */
+export function useSubjectLater(subject: Subject): void {
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    let timer = 0
+    const stop = store.watch(subject, () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => redraw((n) => n + 1), LATER_MS)
+    })
+    return () => {
+      stop()
+      clearTimeout(timer)
+    }
+  }, [subject])
+}
