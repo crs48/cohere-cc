@@ -139,7 +139,7 @@ describe("answering", () => {
     const { store, engine, state } = browser()
     await engine.flush()
     state.requests = 0
-    state.network = async () => new Response(null, { status: 429, headers: { "retry-after": "0.1" } })
+    state.network = async () => new Response(null, { status: 429, headers: { "retry-after": "0.5" } })
     engine.answer(ids[0], 1)
     await until(() => state.requests === 1, "it has been turned away")
     state.network = online
