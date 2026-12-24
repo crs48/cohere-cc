@@ -101,6 +101,9 @@ const without = (id: string) => answered.splice(0, answered.length, ...answered.
 /** What a list leads to once there is nothing left in it. */
 export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
 
+/** The server may have signed somebody out whose page this still is. What they do there does not count any more. */
+const isNobody = (): boolean => store.who === null || store.connection.signedOut
+
 interface Given {
   /** The question has been pulled aside. */
   pulled?: boolean
@@ -113,7 +116,7 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
   const here = placeOf(id)
   if (!here) return "glide"
   // An answer needs somebody whose answer it is.
-  if (!store.who) {
+  if (isNobody()) {
     asking.set({ answer: { id, choice } })
     return "glide"
   }
@@ -191,6 +194,10 @@ function resultOf(id: string, choice: Choice): string {
 export function takeBack(id: string): void {
   const here = placeOf(id)
   if (!here || store.view(id).choice === null) return
+  if (isNobody()) {
+    asking.set({})
+    return
+  }
   without(id)
   firsts.delete(id)
   const change = () => {
