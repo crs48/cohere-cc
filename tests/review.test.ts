@@ -237,12 +237,10 @@ describe("publishing", () => {
       return { publishing }
     })
     assert.deepEqual(await publishing.publishing, { done: "live", already: false })
-    // They were out of reach when they gave it.
+    // They were out of reach when they gave it, a minute ago.
     const second = await ask("Is this about what I have asked, two?", null)
-    const at = Date.now()
-    await until(() => Date.now() > at, "it is later")
     await publish(second.id)
-    assert.equal(choiceIn(await second.author.push([[second.id, -1, at]]), second.id), null)
+    assert.equal(choiceIn(await second.author.push([[second.id, -1, Date.now() - 60_000]]), second.id), null)
     for (const { id } of [first, second])
       assert.deepEqual([await answersTo(id), await tallyOf(id)], [[null], [0, 0, 0]])
     assert.equal(await countMismatches(server.sql), 0)
