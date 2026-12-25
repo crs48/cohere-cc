@@ -12,7 +12,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker(), precompress()],
   resolve: { alias: { "@": join(root, "src") } },
   build: { assetsInlineLimit: 0 },
-  server: { port: 5173, strictPort: true, proxy: { "/api": "http://127.0.0.1:3001" } },
+  // Bluesky sends people back to this address, but never to "localhost".
+  server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: { "/api": "http://127.0.0.1:3001" } },
 })
 
 const built = (directory: string): string[] =>

@@ -7,7 +7,7 @@
     <title>Cohere</title>
     <!--/meta-->
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121316" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101113" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -17,31 +17,80 @@
       rel="preload"
       as="font"
       type="font/woff2"
-      href="./node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2"
+      href="./node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
       crossorigin
     />
   </head>
   <body>
     <div id="root">
-      <!-- What you see if loading takes more than a moment. It has the shape of the real page. -->
-      <div class="skeleton mx-auto max-w-2xl" aria-hidden="true">
-        <div class="flex h-14 items-center gap-2 px-4 text-[1.3125rem] font-extrabold tracking-[-0.035em]">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="3.4" stroke-linecap="round" class="size-6.5" aria-hidden="true">
-            <path d="M2.7 9.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-agree" />
-            <path d="M2.7 16.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-disagree" />
-          </svg>
-          Cohere
-        </div>
-        <div class="h-42 border-b"></div>
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-      </div>
+      <!--
+        What you see until the app is there. The words are the real ones, and everything else has the
+        shape and the place of what is going to be there. The server says which page it is.
+      -->
       <noscript>
+        <style>
+          .skeleton {
+            display: none;
+          }
+        </style>
         <p class="mx-auto max-w-2xl p-4">Cohere needs JavaScript. Please turn it on and load the page again.</p>
       </noscript>
+      <div class="skeleton" data-page="home" aria-hidden="true">
+        <div class="flex">
+          <div class="relative z-40 hidden w-61 shrink-0 px-5 lg:block">
+            <div class="flex h-14 items-center gap-[calc(1.625rem-1.24em)] text-md font-semibold tracking-[-0.03em]">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="size-[1.24em] fill-none" stroke-width="3.4" stroke-linecap="round">
+                <path d="M2.7 9.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-agree" />
+                <path d="M2.7 16.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-disagree" />
+              </svg>
+              Cohere
+            </div>
+            <div class="skeleton-nav"><i></i><i></i><i></i><i></i></div>
+            <div class="skeleton-nav mt-6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="min-w-0 flex-1 lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:bg-background">
+            <div class="flex h-14 items-center px-list lg:h-12 lg:border-b">
+              <div class="flex h-14 items-center gap-[0.38em] text-lg font-semibold tracking-[-0.03em] lg:hidden">
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="size-[1.24em] fill-none" stroke-width="3.4" stroke-linecap="round">
+                  <path d="M2.7 9.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-agree" />
+                  <path d="M2.7 16.3c3.1-4.1 6.2-4.1 9.3 0s6.2 4.1 9.3 0" class="stroke-disagree" />
+                </svg>
+                Cohere
+              </div>
+              <p class="hidden truncate text-2sm font-medium lg:block lg:in-data-[page=question]:hidden"><!--heading--></p>
+            </div>
+            <p class="hidden px-list pt-0.5 pb-4 text-xl leading-7 font-semibold text-balance in-data-[page=home]:block low:hidden lg:pt-6 lg:pb-5">
+              <span class="max-lg:block">Agree, disagree or pass, </span>
+              <span class="text-muted-foreground">and see where everyone stands.</span>
+            </p>
+            <p class="hidden px-5 pt-1 text-2xl leading-8 font-semibold in-data-[page=page]:max-lg:block in-data-[page=topic]:max-lg:block in-data-[page=topic]:pt-8 in-data-[page=topic]:pb-2.5"><!--heading--></p>
+            <div class="hidden px-list pt-1 pb-8 in-data-[page=question]:block lg:pt-9 lg:pb-10">
+              <div class="lg:max-w-[39.5rem]">
+                <p class="mt-10 mb-6 text-2xl leading-[1.25] font-semibold text-balance lg:mt-7 lg:text-[1.75rem]"><!--heading--></p>
+                <div class="skeleton-answers"><i></i><i></i><i></i></div>
+              </div>
+            </div>
+            <div class="in-data-[page=page]:hidden in-data-[page=question]:hidden">
+              <div class="skeleton-chips"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="skeleton-toolbar"><i></i><i></i><i></i><i></i></div>
+              <div class="skeleton-rows">
+                <div class="skeleton-row" data-open><i></i><i></i><div class="skeleton-answers"><i></i><i></i><i></i></div></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+                <div class="skeleton-row"><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="frame"></div>
+        <div class="skeleton-tabs"><i></i><i></i><i></i><i></i></div>
+      </div>
     </div>
     <!--snapshot-->
     <script type="module" src="/src/main.tsx"></script>

@@ -1,63 +1,104 @@
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
-@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/inter";
 @import "./components/ui/shadcn.css";
+@import "./styles/form.css";
+@import "./styles/frame.css";
+@import "./styles/overlay.css";
+@import "./styles/passage.css";
+@import "./styles/question.css";
+@import "./styles/sit.css";
 
 @source "../index.html";
 @source "./**/*.{ts,tsx}";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
+/* A phone held sideways. There is room for the question you are on and little else. */
+@custom-variant low (@media (max-height: 26rem));
 
 /* Stands in while the real font loads. Same width and height, so nothing jumps when it arrives. */
 @font-face {
-  font-family: "Schibsted Fallback";
-  font-weight: 400 500;
+  font-family: "Inter Fallback";
+  font-weight: 400 550;
   src: local("Arial"), local("Roboto");
-  size-adjust: 105%;
-  ascent-override: 93.3%;
-  descent-override: 24.8%;
+  size-adjust: 108%;
+  ascent-override: 89.7%;
+  descent-override: 22.3%;
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Schibsted Fallback";
-  font-weight: 600 900;
+  font-family: "Inter Fallback";
+  font-weight: 551 900;
   src: local("Arial Bold"), local("Roboto Bold");
-  size-adjust: 101.4%;
-  ascent-override: 96.6%;
-  descent-override: 25.6%;
+  size-adjust: 101%;
+  ascent-override: 95.9%;
+  descent-override: 23.9%;
   line-gap-override: 0%;
 }
 
 /*
- * The interface is ink on paper. Orange and blue belong to the answers and are used for
- * nothing else, so wherever there is colour, somebody has an opinion. The two were picked
- * to stay apart for people who are colour-blind, in light and in dark.
+ * The interface is quiet: greys, one typeface, thin lines. Orange and blue belong to the answers
+ * and are used for nothing else, so wherever there is colour, somebody has an opinion. The two
+ * were picked to stay apart for people who are colour-blind, in light and in dark.
  */
 :root {
   color-scheme: light dark;
   --disagree: #ea6420;
-  --pass: #8b919b;
+  --pass: #878d97;
   --agree: #257de0;
+  /* Below white words they have to be darker. */
+  --disagree-deep: #c84e12;
+  --pass-deep: #6e747f;
+  --agree-deep: #2173d6;
+  /* A hint of them, on what the mouse is over. */
+  --disagree-wash: rgb(234 100 32 / 0.07);
+  --pass-wash: rgb(110 116 127 / 0.08);
+  --agree-wash: rgb(37 125 224 / 0.07);
+  --disagree-edge: rgb(234 100 32 / 0.45);
+  --pass-edge: rgb(110 116 127 / 0.45);
+  --agree-edge: rgb(37 125 224 / 0.45);
 
+  /* How much room a list leaves on both sides of it. */
+  --aside: 0px;
+
+  /* On a wide screen the page is a sheet that lies on this. */
+  --frame: #f6f6f7;
   --background: #ffffff;
-  --foreground: #15171c;
+  --foreground: #17181b;
   --popover: #ffffff;
-  --popover-foreground: #15171c;
-  --primary: #15171c;
+  --popover-foreground: #17181b;
+  --primary: #17181b;
   --primary-foreground: #ffffff;
-  --secondary: #f2f3f5;
-  --secondary-foreground: #15171c;
-  --muted: #f2f3f5;
-  --muted-foreground: #5d636e;
-  --accent: #f2f3f5;
-  --accent-foreground: #15171c;
-  --destructive: #b92d17;
+  --secondary: #f5f5f6;
+  --secondary-foreground: #17181b;
+  --muted: #f5f5f6;
+  --muted-foreground: #676b74;
+  --accent: #f5f5f6;
+  --accent-foreground: #17181b;
+  --destructive: #b22b16;
   --destructive-soft: #f8eae8;
   --destructive-softer: #f1d5d1;
-  --border: #e5e7eb;
-  --input: #cfd3da;
+  --border: #ebebee;
+  --input: #d6d7dc;
   --ring: #6b7280;
-  --radius: 0.625rem;
+  --ring-soft: rgb(107 114 128 / 0.8);
+  --radius: 0.5rem;
+
+  /* The question you are on, and what stands out from it. Whatever has an edge has it on the inside, or it would be larger than its neighbours. */
+  --lens: rgb(20 24 34 / 0.042);
+  --lens-soft: rgb(20 24 34 / 0.022);
+  --lens-edge: rgb(20 24 34 / 0.09);
+  --lens-ring: #80868f;
+  --found: rgb(20 24 34 / 0.08);
+  /* Between what is said and what is only added to it. */
+  --stronger: #50545d;
+  --raised: #ffffff;
+  --field: #ffffff;
+  --raised-hover: #f8f8f9;
+  --raised-edge: inset 0 0 0 1px rgb(20 24 34 / 0.12), 0 1px 2px rgb(20 24 34 / 0.06);
+  --faint: #a3a7b0;
+  --floating-edge: 0 0 0 1px rgb(20 24 34 / 0.08), 0 3px 10px rgb(20 24 34 / 0.06), 0 12px 32px rgb(20 24 34 / 0.12);
+  --veil: rgb(20 24 34 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -65,34 +106,73 @@
     --disagree: #e76624;
     --pass: #767c86;
     --agree: #338ced;
+    --disagree-wash: rgb(231 102 36 / 0.16);
+    --pass-wash: rgb(144 150 160 / 0.14);
+    --agree-wash: rgb(51 140 237 / 0.16);
+    --disagree-edge: rgb(231 102 36 / 0.6);
+    --pass-edge: rgb(144 150 160 / 0.5);
+    --agree-edge: rgb(51 140 237 / 0.6);
 
-    --background: #121316;
-    --foreground: #eceef2;
-    --popover: #1b1d21;
-    --popover-foreground: #eceef2;
-    --primary: #eceef2;
-    --primary-foreground: #15171c;
-    --secondary: #212329;
-    --secondary-foreground: #eceef2;
-    --muted: #212329;
-    --muted-foreground: #9ba1ac;
-    --accent: #212329;
-    --accent-foreground: #eceef2;
-    --destructive: #ff8068;
+    --frame: #08090a;
+    --background: #101113;
+    --foreground: #eeeff2;
+    --popover: #1a1b1e;
+    --popover-foreground: #eeeff2;
+    --primary: #eeeff2;
+    --primary-foreground: #17181b;
+    --secondary: #1d1e20;
+    --secondary-foreground: #eeeff2;
+    --muted: #1d1e20;
+    --muted-foreground: #9096a0;
+    --accent: #1d1e20;
+    --accent-foreground: #eeeff2;
+    --destructive: #ff8a73;
     --destructive-soft: #412926;
     --destructive-softer: #59342f;
-    --border: #272a30;
-    --input: #3c4048;
-    --ring: #9ba1ac;
+    --border: #202226;
+    --input: #35373d;
+    --ring: #9096a0;
+    --ring-soft: rgb(144 150 160 / 0.72);
+
+    --lens: rgb(255 255 255 / 0.055);
+    --lens-soft: rgb(255 255 255 / 0.03);
+    --lens-edge: rgb(255 255 255 / 0.1);
+    --lens-ring: #6b717b;
+    --found: rgb(255 255 255 / 0.15);
+    --stronger: #b4b8c0;
+    --raised: #2a2c31;
+    --field: #17181b;
+    --raised-hover: #303238;
+    --raised-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.35);
+    --faint: #626771;
+    --floating-edge: 0 0 0 1px rgb(255 255 255 / 0.09), 0 4px 12px rgb(0 0 0 / 0.4), 0 24px 64px rgb(0 0 0 / 0.55);
+    --veil: rgb(0 0 0 / 0.42);
   }
 }
 
+/* A line gets no longer than this, however wide the window is, or your eyes would have too far to go from a question to its answers. */
+@media (min-width: 64rem) {
+  :root {
+    --aside: max(0px, (100% - 74.25rem) / 2);
+  }
+}
+@utility px-list {
+  padding-inline: calc(1.25rem + var(--aside));
+}
+
 @theme inline {
-  --font-sans: "Schibsted Grotesk Variable", "Schibsted Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --color-disagree: var(--disagree);
   --color-pass: var(--pass);
   --color-agree: var(--agree);
+  --color-frame: var(--frame);
+  --color-lens: var(--lens);
+  --color-lens-soft: var(--lens-soft);
+  --color-lens-edge: var(--lens-edge);
+  --color-raised: var(--raised);
+  --color-raised-hover: var(--raised-hover);
+  --color-faint: var(--faint);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-popover: var(--popover);
@@ -111,6 +191,17 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ring-soft: var(--ring-soft);
+  /* Two sizes in between the usual ones, and how close the letters are in each: the larger they are, the closer. */
+  --text-2sm: 0.8125rem;
+  --text-2sm--letter-spacing: -0.006em;
+  --text-sm--letter-spacing: -0.008em;
+  --text-md: 0.9375rem;
+  --text-md--letter-spacing: -0.011em;
+  --text-base--letter-spacing: -0.011em;
+  --text-lg--letter-spacing: -0.014em;
+  --text-xl--letter-spacing: -0.018em;
+  --text-2xl--letter-spacing: -0.021em;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -122,10 +213,15 @@
     @apply border-border outline-ring/50;
   }
   html {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased lg:bg-frame;
     -webkit-text-size-adjust: 100%;
     overflow-wrap: break-word;
     -webkit-tap-highlight-color: transparent;
+    /*
+     * The page scrolls exactly as far as it is told to (see src/lib/glide.ts). A browser that holds on to something
+     * while everything is on its way elsewhere would end up somewhere in between.
+     */
+    overflow-anchor: none;
   }
   button,
   a,
@@ -140,103 +236,251 @@
 }
 
 /*
- * The three answers. Before you choose they are buttons; afterwards the same three buttons
- * are the legend of the result, in the same place and at the same height. So nothing on the
- * page moves, and changing your mind is one more tap in a spot you already know.
+ * What is not there yet, in the shape and the place it is going to have (see index.html). Whatever
+ * is grey here lets through what is below it, so that it can be seen on the highlight as well.
  */
 @layer components {
-  .answers {
-    @apply relative grid min-h-11 grid-cols-[repeat(3,minmax(min-content,1fr))] gap-2;
+  .skeleton-row,
+  .skeleton-nav > i,
+  .skeleton-toolbar,
+  .skeleton-tabs {
+    position: relative;
   }
-  .answer {
-    --tint: var(--pass);
-    @apply flex items-center justify-center rounded-lg border border-input text-[0.9375rem] font-medium outline-none select-none;
-    @apply focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50;
+  .skeleton-row::before,
+  .skeleton-row::after,
+  .skeleton-row > i,
+  .skeleton-nav > i::before,
+  .skeleton-nav > i::after,
+  .skeleton-toolbar > i,
+  .skeleton-tabs > i {
+    border-radius: 99px;
+    background: var(--lens);
+    content: "";
   }
-  .answer[data-choice="disagree"] {
-    --tint: var(--disagree);
-  }
-  .answer[data-choice="agree"] {
-    --tint: var(--agree);
-  }
-  @media (hover: hover) {
-    .answer:hover {
-      border-color: var(--tint);
-      background: color-mix(in oklab, var(--tint) 8%, transparent);
-    }
-  }
-  /* The answer to a tap is immediate: this needs no script at all. */
-  .answer:active {
-    border-color: var(--tint);
-    background: color-mix(in oklab, var(--tint) 22%, transparent);
-  }
-
-  /* As wide as what they say, so that with large text the number goes above the word before anything overlaps. */
-  .answers[data-answered] {
-    @apply grid-cols-[repeat(3,auto)];
-  }
-  .answers[data-answered] .answer {
-    @apply rounded-md border-transparent bg-transparent pt-4 text-left text-[0.8125rem] leading-[1.15] font-normal text-muted-foreground tabular-nums;
-  }
-  .answers[data-answered] .answer:first-of-type {
-    @apply justify-start;
-  }
-  .answers[data-answered] .answer:last-of-type {
-    @apply justify-end;
-  }
-  .answers[data-answered] .answer[aria-pressed="true"] {
-    @apply font-semibold text-foreground;
-  }
-  @media (hover: hover) {
-    .answers[data-answered] .answer:hover {
-      @apply text-foreground;
-    }
-  }
-  .answer-dot {
-    /* Not part of the height, so that all three numbers stand on the same line, and as high as the numbers are. */
-    @apply relative -top-[0.075em] -my-1 mr-1.5 inline-block size-2 rounded-full align-middle;
-    background: var(--tint);
+  .skeleton-row::before,
+  .skeleton-row::after,
+  .skeleton-row > i,
+  .skeleton-nav > i::before,
+  .skeleton-nav > i::after {
+    position: absolute;
   }
 
-  .bar {
-    @apply pointer-events-none absolute inset-x-0 top-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full;
+  /* A question: a circle, what it says, and where it belongs. The first one shows its answers. */
+  .skeleton-rows {
+    padding: 0.25rem var(--aside);
+    -webkit-mask-image: linear-gradient(#000 40%, transparent);
+    mask-image: linear-gradient(#000 40%, transparent);
   }
-  .bar > span {
-    @apply min-w-0.5 basis-0;
-    transition: flex-grow 300ms ease-out;
-  }
-  .bar[data-fresh] {
-    animation: reveal 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-
-  /* What happens in a row stays in that row. It keeps long lists quick. */
-  .question-row {
-    contain: content;
-  }
-  /* While the list glides to the next question, a second tap must not answer or open it unread. */
-  html[data-gliding] .question-row {
-    pointer-events: none;
-  }
-
-  /* The shape of a question: where it belongs, what it says, and three answers. */
   .skeleton-row {
-    @apply h-38 border-b;
-    background:
-      linear-gradient(var(--muted) 0 0) 1rem 1.125rem / 8rem 0.75rem no-repeat,
-      linear-gradient(var(--muted) 0 0) 1rem 2.75rem / 72% 1.125rem no-repeat,
-      linear-gradient(
-        90deg,
-        var(--muted) 0 calc(100% / 3 - 0.33rem),
-        transparent 0 calc(100% / 3 + 0.17rem),
-        var(--muted) 0 calc(200% / 3 - 0.17rem),
-        transparent 0 calc(200% / 3 + 0.33rem),
-        var(--muted) 0
-      )
-      1rem 5.5rem / calc(100% - 2rem) 2.75rem no-repeat;
+    height: 5.8125rem;
   }
+  /* It is a little narrower, as the highlight is, and everything on it has its place all the same. */
+  .skeleton-row[data-open] {
+    height: 9.1875rem;
+    margin-inline: 0.5rem;
+    padding: 5.6875rem 0.75rem 0;
+    border-radius: 0.75rem;
+    background: var(--lens);
+  }
+  .skeleton-row[data-open]::before {
+    margin-left: -0.5rem;
+    border-color: var(--lens-edge);
+  }
+  .skeleton-row[data-open]::after,
+  .skeleton-row[data-open] > i {
+    margin-left: -0.5rem;
+  }
+  .skeleton-row:not([data-open]) + .skeleton-row {
+    background: linear-gradient(var(--border), var(--border)) 3.125rem 0 / calc(100% - 4.375rem) 1px no-repeat;
+  }
+  .skeleton-row::before {
+    inset: 1rem auto auto 1.25rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 0.125rem solid var(--lens);
+    background: none;
+  }
+  .skeleton-row > i {
+    inset: 1.1875rem auto auto 3.125rem;
+    width: 72%;
+    height: 0.75rem;
+  }
+  .skeleton-row > i + i {
+    top: 2.5625rem;
+    width: 38%;
+  }
+  .skeleton-row::after {
+    inset: 4.0625rem auto auto 3.125rem;
+    width: 8rem;
+    height: 0.625rem;
+    opacity: 0.7;
+  }
+  .skeleton-row:nth-child(3n + 2) > i + i {
+    width: 54%;
+  }
+  .skeleton-row:nth-child(3n) > i + i {
+    width: 27%;
+  }
+  .skeleton-answers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+  .skeleton-answers > i {
+    height: 2.75rem;
+    border-radius: 0.625rem;
+    box-shadow: inset 0 0 0 1px var(--lens-edge);
+  }
+
+  .skeleton-chips {
+    display: flex;
+    gap: 0.375rem;
+    padding: 0 1.25rem 0.25rem;
+    overflow: hidden;
+  }
+  .skeleton-chips > i {
+    flex: none;
+    width: 7rem;
+    height: 2rem;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .skeleton-chips > :nth-child(3n + 1) {
+    width: 9rem;
+  }
+  .skeleton-chips > :nth-child(3n) {
+    width: 5rem;
+  }
+  .skeleton-toolbar {
+    display: flex;
+    height: 3rem;
+    align-items: center;
+    gap: 1.125rem;
+    padding-inline: calc(1.25rem + var(--aside));
+  }
+  .skeleton-toolbar > i {
+    width: 3rem;
+    height: 0.625rem;
+  }
+  .skeleton-toolbar > :last-child {
+    width: 5.5rem;
+    margin-left: auto;
+  }
+  .skeleton-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    place-items: center;
+    height: calc(3.25rem + 1px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: var(--background);
+  }
+  .skeleton-tabs > i {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  @media (max-height: 26rem) {
+    .skeleton-tabs {
+      height: calc(2.25rem + 1px + env(safe-area-inset-bottom));
+    }
+  }
+
+  .skeleton-nav > i {
+    display: block;
+    height: 1.9375rem;
+  }
+  .skeleton-nav > i::before {
+    top: 0.4375rem;
+    width: 1rem;
+    height: 1rem;
+  }
+  .skeleton-nav > i::after {
+    top: 0.625rem;
+    left: 1.625rem;
+    width: 5.5rem;
+    height: 0.625rem;
+  }
+  .skeleton-nav > :nth-child(3n + 2)::after {
+    width: 7rem;
+  }
+  .skeleton-nav > :nth-child(4n + 3)::after {
+    width: 4.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    .skeleton-tabs,
+    .skeleton-chips {
+      display: none;
+    }
+    .skeleton-toolbar {
+      height: 2.75rem;
+    }
+    .skeleton-row,
+    .skeleton-row[data-open] {
+      height: 3rem;
+      padding: 0;
+    }
+    .skeleton-row[data-open] {
+      border-radius: 0.5rem;
+    }
+    .skeleton-row[data-open]::after {
+      display: none;
+    }
+    .skeleton-row:not([data-open]) + .skeleton-row {
+      background-position-x: 3rem;
+      background-size: calc(100% - 4.25rem) 1px;
+    }
+    .skeleton-row::before {
+      width: 1rem;
+      height: 1rem;
+    }
+    .skeleton-row > i {
+      inset: 1.125rem auto auto 3rem;
+      width: 44%;
+    }
+    .skeleton-row > i + i {
+      display: none;
+    }
+    .skeleton-row::after {
+      inset: 1.1875rem 1.25rem auto auto;
+      width: 9rem;
+    }
+    .skeleton-row:nth-child(3n + 2) > i {
+      width: 36%;
+    }
+    .skeleton-row:nth-child(3n) > i {
+      width: 51%;
+    }
+    .skeleton-row:nth-child(4n + 2)::after {
+      width: 7rem;
+    }
+    .skeleton-row .skeleton-answers {
+      position: absolute;
+      inset: 0.5625rem 0.75rem auto auto;
+      grid-template-columns: 5.875rem 5.375rem 7rem;
+      gap: 0.375rem;
+    }
+    .skeleton-row .skeleton-answers > i {
+      height: 1.875rem;
+      border-radius: 0.4375rem;
+    }
+  }
+
   /* Most of the time everything is there before you would notice, and a flash of grey would only distract. */
-  .skeleton {
+  .skeleton-rows,
+  .skeleton-answers,
+  .skeleton-chips,
+  .skeleton-toolbar,
+  .skeleton-nav,
+  .skeleton-tabs {
     animation: appear 200ms 300ms both;
+  }
+  .skeleton-row > i,
+  .skeleton-row::before,
+  .skeleton-row::after {
+    animation: breathe 1s 700ms infinite alternate ease-in-out;
   }
 }
 
@@ -246,20 +490,18 @@
   }
 }
 
-@keyframes reveal {
-  from {
-    clip-path: inset(0 100% 0 0 round 999px);
-  }
+@keyframes breathe {
   to {
-    clip-path: inset(0 0 0 0 round 999px);
+    opacity: 0.5;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Not even for an instant: while something is changing, it is measured as it was before. */
   *,
   ::before,
   ::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

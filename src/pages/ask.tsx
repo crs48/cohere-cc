@@ -1,14 +1,29 @@
-import { type FormEvent, useDeferredValue, useEffect, useId, useMemo, useState } from "react"
-import { Header } from "@/components/chrome"
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { Column, Header, PageTitle, Title } from "@/components/chrome"
+import { Composer } from "@/components/composer"
+import { Keys } from "@/components/kbd"
+import { QuestionRow } from "@/components/question-row"
+import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select"
-import { Textarea } from "@/components/ui/textarea"
-import { childrenOf, similar, simplify } from "@/lib/arrange"
+import { similar, simplify } from "@/lib/arrange"
 import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
+import { useIsCovered } from "@/lib/keyboard"
+import { useMakingRoom } from "@/lib/making-room"
 import { Link, navigate, usePlace } from "@/lib/router"
+import { asking } from "@/lib/signin"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { engine, store, useSubject } from "@/sync/client"
-import { bodyLength, checkBody, MAX_BODY, tidyBody } from "../../shared/ask.ts"
+import { checkBody, tidyBody } from "../../shared/ask.ts"
 
 export function Ask() {
   const { key, query } = usePlace()
@@ -21,112 +36,114 @@ export function Ask() {
   // Looked up each time, because the topics can arrive after this page, and one can go while you write.
   const topicId = leafTopic(wanted)
   const [tried, setTried] = useState(false)
+  const [newId] = useState(newQuestionId)
   const id = useId()
 
   const body = tidyBody(text)
-  const left = MAX_BODY - bodyLength(body)
   const typed = useDeferredValue(body)
-  const close = useMemo(() => similar(store.questions.values(), typed), [typed])
-  const taken = close.some((question) => simplify(question.body) === simplify(body))
-  const problem = checkBody(body) ?? (taken ? "duplicate" : null)
+  const close = useMemo(() => {
+    const waiting = [...store.asked.values()].filter(({ status }) => status !== "rejected")
+    return similar([...store.questions.values(), ...waiting.map(({ question }) => question)], typed)
+  }, [typed])
+  // As long as you write on a phone, its keyboard lies over the list of them. So the first one is above the field.
+  const closest = useIsCovered() ? close[0] : undefined
+  const same = close.find((question) => simplify(question.body) === simplify(body))
+  const problem = checkBody(body) ?? (same ? "duplicate" : null)
+  const explained = same && store.asked.has(same.id) ? "You have asked that already." : problem && explain(problem)
+  const [rest, list] = [useRef<HTMLDivElement>(null), useRef<HTMLOListElement>(null)]
+  useMakingRoom(rest)
+  useMakingRoom(list)
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault()
     setTried(true)
     if (problem || !topicId) return
-    const question = { id: newQuestionId(), topicId, body, createdAt: Date.now() }
-    engine.ask(question)
-    navigate(`/q/${question.id}`, { replace: true })
+    const question = { id: newId, topicId, body, createdAt: Date.now() }
+    // Whoever is not signed in finds it where it belongs when they are back.
+    if (!engine.ask(question)) return asking.set({ question })
+    navigate(`/q/${newId}`, { replace: true })
   }
 
   return (
     <>
-      <Header />
-      <form onSubmit={submit} className="px-4 pt-1 pb-6 lg:px-5" noValidate>
-        <h1 className="mb-1 text-2xl font-bold tracking-tight">Ask a question</h1>
-        <p id={`${id}-hint`} className="mb-4 text-sm text-pretty text-muted-foreground">
-          Write something people can agree or disagree with. Keep it short, fair and about one thing.
-        </p>
-        <label htmlFor={id} className="sr-only">
-          Your question
-        </label>
-        <Textarea
-          id={id}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") submit(event)
-          }}
-          placeholder="Every city should have a day without cars."
-          rows={3}
-          autoFocus
-          enterKeyHint="done"
-          aria-describedby={`${id}-hint ${id}-problem`}
-          aria-invalid={(tried && problem !== null) || left < 0 || undefined}
-          className="min-h-24 text-lg leading-snug md:text-lg"
-        />
-        <div className="mt-1.5 flex min-h-5 justify-between gap-4 text-[0.8125rem]">
-          <p id={`${id}-problem`} role="alert" className="text-destructive">
-            {(tried || problem === "duplicate" || problem === "link") && problem && explain(problem)}
-          </p>
-          <p className={left < 0 ? "text-destructive" : "text-muted-foreground"}>
-            <span className="tabular-nums">{left}</span> <span className="sr-only">characters </span>left
-          </p>
-        </div>
-
-        <label htmlFor={`${id}-topic`} className="mt-3 mb-1.5 block text-sm font-medium">
-          Topic
-        </label>
-        <NativeSelect
-          id={`${id}-topic`}
-          value={topicId}
-          onChange={(event) => setWanted(event.target.value)}
-          aria-invalid={(tried && !topicId) || undefined}
-          aria-describedby={`${id}-topic-problem`}
-          className="w-full [&_select]:h-11 [&_select]:text-base"
-        >
-          <NativeSelectOption value="" disabled>
-            Pick a topic
-          </NativeSelectOption>
-          {childrenOf(store.topics, null).map((area) => (
-            <NativeSelectOptGroup key={area.id} label={area.name}>
-              {childrenOf(store.topics, area.id).map((topic) => (
-                <NativeSelectOption key={topic.id} value={topic.id}>
-                  {topic.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelectOptGroup>
-          ))}
-        </NativeSelect>
-        {tried && !topicId && (
-          <p id={`${id}-topic-problem`} role="alert" className="mt-1.5 text-[0.8125rem] text-destructive">
-            Pick a topic for it.
-          </p>
-        )}
-
-        <Button type="submit" size="lg" className="mt-5 h-12 w-full text-base">
-          Ask everyone
-        </Button>
-      </form>
-      {close.length > 0 && (
-        <section className="border-t px-4 py-4 lg:px-5">
-          <h2 className="mb-1 text-sm font-semibold">Already here</h2>
-          <ul>
-            {close.map((question) => (
-              <li key={question.id}>
-                <Link to={`/q/${question.id}`} className="block py-2 text-[0.9375rem] hover:underline">
-                  {question.body}
+      <Header title={<Title>Ask a question</Title>} />
+      <Column>
+        <form onSubmit={submit} data-moves data-rise className="pt-1 pb-8 lg:pt-9" noValidate>
+          <div className="px-5 lg:max-w-2xl">
+            <PageTitle>Ask a question</PageTitle>
+            <p
+              id={`${id}-hint`}
+              className="mt-1 mb-4 text-sm text-pretty text-muted-foreground max-sm:min-h-10 lg:mt-0 lg:text-2sm"
+            >
+              {closest ? (
+                <Link to={`/q/${closest.id}`} className="animate-in fade-in line-clamp-2">
+                  <span>Already here: </span>
+                  <span className="font-medium text-foreground">{closest.body}</span>
                 </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              ) : (
+                "Write something people can agree or disagree with. Keep it short, fair and about one thing."
+              )}
+            </p>
+            <Composer
+              label="Your question"
+              text={text}
+              onText={setText}
+              topicId={topicId}
+              onTopic={setWanted}
+              onEnter={submit}
+              placeholder="Cities should have days without cars."
+              autoFocus
+              // What you have written becomes the heading of its page.
+              data-shared={`q/${newId}`}
+              describedBy={`${id}-hint`}
+              isWrong={tried && problem !== null}
+              isTopicMissing={tried && !topicId}
+              problem={(tried || problem === "duplicate" || problem === "link") && explained}
+              enterKeyHint="send"
+            >
+              {/* It lights up as soon as there is something to send. Until then it is only there. */}
+              <Button
+                type="submit"
+                size="lg"
+                variant={body ? "default" : "outline"}
+                aria-describedby={`${id}-after`}
+                className={cn(
+                  "roomy relative px-3.5 text-md lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-2sm",
+                  !body && "text-muted-foreground",
+                )}
+              >
+                <span>{store.review ? "Send it in" : "Ask everyone"}</span>
+                <span className="contents max-lg:hidden" aria-hidden>
+                  <Keys of={["Enter"]} className={body ? "on-primary" : undefined} />
+                </span>
+              </Button>
+            </Composer>
+          </div>
+          <div ref={rest}>
+            {close.length > 0 && (
+              // Whoever wanted to ask one of these can answer it right here.
+              <section key="close" data-key="close" className="pt-3 pb-1">
+                <h2 className="section-title">Already here</h2>
+                <ol ref={list} className="question-list">
+                  {close.map((question) => (
+                    <QuestionRow key={question.id} id={question.id} />
+                  ))}
+                </ol>
+              </section>
+            )}
+            <p
+              key="after"
+              data-key="after"
+              id={`${id}-after`}
+              className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-2sm"
+            >
+              {store.review
+                ? "We read every question before others get to see it. We may change its words or join it with one like it, and we can’t promise to use it. If we do, your name is shown with it."
+                : "Your name is shown with it."}
+            </p>
+          </div>
+        </form>
+      </Column>
     </>
   )
-}
-
-/** Questions belong to the topics at the bottom of the tree. */
-function leafTopic(id: string): string {
-  return store.topics.has(id) && childrenOf(store.topics, id).length === 0 ? id : ""
 }

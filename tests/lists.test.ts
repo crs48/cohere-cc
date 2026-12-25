@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import type { Question, StatsRow, Topic } from "../shared/protocol.ts"
-import { arrange, childrenOf, similar, trail, type Wanted } from "../src/lib/arrange.ts"
-import { coherence, formatCount, plural, shares, withMajority } from "../src/lib/numbers.ts"
+import { arrange, childrenOf, lookingFor, similar, trail, type Wanted } from "../src/lib/arrange.ts"
+import { coherence, formatCount, percent, plural, shareOf, shares, withMajority } from "../src/lib/numbers.ts"
+import { countTopics, summarize } from "../src/lib/summary.ts"
 import { Store, type Vote } from "../src/sync/store.ts"
 
 const topic = (id: string, parentId: string | null, position = 0): Topic => ({
@@ -31,15 +32,15 @@ function fixture(): Store {
       question("q4", "food", "Should tips be part of the price?", 2),
     ],
     stats: [
-      ["q1", 1, 0, 0, 9, 1],
-      ["q2", 5, 5, 0, 1, 1],
-      ["q3", 3, 0, 0, null, 1],
-      ["q4", 0, 0, 0, null, 0],
+      ["q1", 1, 0, 0, 9, 1, null, null],
+      ["q2", 5, 5, 0, 1, 1, null, null],
+      ["q3", 3, 0, 0, null, 1, null, null],
+      ["q4", 0, 0, 0, null, 0, null, null],
     ] satisfies StatsRow[],
     votes: [vote("q3")],
     asked: [],
     meta: null,
-    key: null,
+    who: null,
   })
   return store
 }
@@ -51,14 +52,14 @@ describe("lists", () => {
 
   test("sort by popular, trending and new", () => {
     assert.deepEqual(list({}), ["q2", "q3", "q1", "q4"])
-    assert.deepEqual(list({ sort: "trending" }).slice(0, 2), ["q1", "q2"])
+    assert.deepEqual(list({ sort: "trending" }), ["q1", "q2", "q3", "q4"])
     assert.deepEqual(list({ sort: "new" }), ["q2", "q3", "q4", "q1"])
   })
   test("trending is what gets more answers than usual, not what always gets many", () => {
     const own = fixture()
     // Both numbers are answers: those from the last day or two, and all there ever were.
     const has = (id: string, lately: number, all: number) =>
-      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1])
+      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1, null, null])
     has("q1", 150, 1000)
     has("q2", 25, 30)
     has("q3", 1, 1)
@@ -68,9 +69,59 @@ describe("lists", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
   })
+  test("only what you want to come back to, whatever you have answered, and wherever that is", () => {
+    const own = fixture()
+    const marked = (wanted: Partial<Wanted> = {}) => arrange(own, { ...everything, show: "revisit", ...wanted }).ids
+    assert.deepEqual(marked(), [])
+    // There is nothing to come back to before there is an answer.
+    own.mark("q2", { revisit: true }, 5)
+    assert.deepEqual(marked(), [])
+    own.answer("q2", 0, 6)
+    own.answer("q4", 1, 7)
+    for (const id of ["q2", "q3", "q4"]) own.mark(id, { revisit: true }, 8)
+    own.mark("q3", { care: 1 }, 9)
+    assert.deepEqual(marked(), ["q2", "q3", "q4"])
+    assert.deepEqual(marked({ topicId: "food" }), ["q3", "q4"])
+    assert.deepEqual(marked({ search: "soup" }), ["q3"])
+    // It stays when somebody changes their mind, and goes when they take their answer back.
+    own.answer("q3", -1, 10)
+    own.answer("q2", null, 10)
+    own.mark("q4", { revisit: false }, 10)
+    assert.deepEqual(marked(), ["q3"])
+  })
+  test("the question somebody comes back to is in its place, though they answered it long ago", () => {
+    assert.deepEqual(list({ show: "unanswered", also: "q3" }), ["q2", "q3", "q1", "q4"])
+    assert.deepEqual(list({ show: "unanswered", topicId: "chips", also: "q3" }), ["q2"])
+  })
+  test("an answer that you have taken back is none, wherever they are counted", () => {
+    const own = fixture()
+    own.answer("q2", -1, 2)
+    const counts = () => [
+      own.answered,
+      arrange(own, { ...everything, show: "answered" }).ids,
+      arrange(own, { ...everything, show: "unanswered" }).ids,
+      countTopics(own).byTopic.get("tech"),
+      summarize(own).all.answered,
+    ]
+    assert.deepEqual(counts(), [2, ["q2", "q3"], ["q1", "q4"], { questions: 2, answered: 1 }, 2])
+    own.answer("q2", null, 3)
+    assert.deepEqual(counts(), [1, ["q3"], ["q2", "q1", "q4"], { questions: 2, answered: 0 }, 1])
+  })
   test("a topic includes everything below it", () => {
     assert.deepEqual(list({ topicId: "tech" }), ["q2", "q1"])
     assert.deepEqual(list({ topicId: "chips" }), ["q2"])
+  })
+  test("the starter questions and what visitors have asked are two sets", () => {
+    const own = fixture()
+    own.questions.set("u_1", question("u_1", "chips", "Do visitors like chips?", 5))
+    own.questions.set("u_2", question("u_2", "food", "Is a visitor always hungry?", 0))
+    const from = (wanted: Partial<Wanted>) => arrange(own, { ...everything, sort: "new", ...wanted }).ids
+    assert.deepEqual(from({}), ["u_1", "q2", "q3", "q4", "q1", "u_2"])
+    assert.deepEqual(from({ from: "visitors" }), ["u_1", "u_2"])
+    assert.deepEqual(from({ from: "starter" }), ["q2", "q3", "q4", "q1"])
+    assert.deepEqual(from({ from: "visitors", topicId: "tech" }), ["u_1"])
+    assert.deepEqual(from({ from: "visitors", search: "hungry" }), ["u_2"])
+    assert.deepEqual(from({ from: "starter", search: "visitor" }), [])
   })
   test("search looks at the start of words, in questions and topic names, and forgives accents", () => {
     assert.deepEqual(list({ search: "art" }), ["q1"])
@@ -82,7 +133,7 @@ describe("lists", () => {
   test("search knows the forms of a word and what a topic is about, and settles for the best there is", () => {
     const store = new Store()
     store.hydrate({
-      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ stats: [], votes: [], asked: [], meta: null, who: null },
       topics: [
         { ...topic("fairness", null), description: "Crime, prison, and who deserves a second chance" },
         { ...topic("streets", null), description: "Traffic, and getting from here to there" },
@@ -126,7 +177,7 @@ describe("lists", () => {
   test("search copes with how people write", () => {
     const store = new Store()
     store.hydrate({
-      ...{ stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ stats: [], votes: [], asked: [], meta: null, who: null },
       topics: [topic("any", null)],
       questions: [
         question("health", "any", "Healthcare should be free."),
@@ -161,10 +212,22 @@ describe("lists", () => {
     assert.deepEqual(find("four days w"), ["work"])
     assert.deepEqual(find("e-bikes"), [], "not everything that begins with an e")
   })
+  test("what was found shows why", () => {
+    const marked = (search: string, word: string) => word.slice(0, lookingFor(search)(word))
+    assert.equal(marked("vacc", "Vaccines"), "Vacc")
+    assert.equal(marked("vaccinated", "vaccine"), "vaccine")
+    assert.equal(marked("health care", "healthcare"), "healthcare")
+    assert.equal(marked("kids", "kid"), "kid")
+    assert.equal(marked("neighbor", "neighbor’s"), "neighbor")
+    assert.equal(marked("cafe", "café"), "café")
+    assert.equal(marked("is it ever okay to lie", "is"), "")
+    assert.equal(marked("art", "party"), "")
+    assert.equal(marked("", "party"), "")
+  })
   test("a shuffle is repeatable, complete and different each time", () => {
     const big = new Store()
     big.hydrate({
-      ...{ topics: [], stats: [], votes: [], asked: [], meta: null, key: null },
+      ...{ topics: [], stats: [], votes: [], asked: [], meta: null, who: null },
       questions: Array.from({ length: 200 }, (_, i) => question(`q${i}`, "ai", `Number ${i}?`)),
     })
     const shuffle = (seed: number) => arrange(big, { ...everything, sort: "shuffle", seed }).ids
@@ -205,6 +268,19 @@ describe("lists", () => {
     )
     assert.deepEqual(similar(all, "is it"), [])
   })
+  test("the rarer a word, the more it says about what is similar", () => {
+    const everyday = Array.from({ length: 30 }, (_, i) =>
+      question(`c${i}`, "any", `Cities should spend more on project number${i}.`),
+    )
+    const all = [
+      ...everyday,
+      question("fireworks", "any", "Fireworks are not worth what they cost our cities."),
+      question("doctors", "any", "AI will be a better doctor than people are."),
+    ]
+    const found = (text: string) => similar(all, text).map(({ id }) => id)
+    assert.deepEqual(found("Cities should spend less on fireworks"), ["fireworks"])
+    assert.deepEqual(found("Doctors should use AI"), ["doctors"], "short, but it says a lot")
+  })
 })
 
 describe("numbers", () => {
@@ -222,9 +298,24 @@ describe("numbers", () => {
     for (let i = 0; i < 2000; i++) {
       const counts = tally(i % 7, (i * 13) % 31, (i * 7) % 101)
       const { agree, pass, disagree } = shares(counts)
-      assert.equal(agree + pass + disagree, counts.total === 0 ? 0 : 100)
+      // Less than one of them counts as nothing here, and more than 99 as all.
+      const whole = [agree, pass, disagree].map((share) => (share < 1 ? 0 : Math.ceil(share)))
+      assert.equal(whole[0]! + whole[1]! + whole[2]!, counts.total === 0 ? 0 : 100)
       assert.ok(Math.min(agree, pass, disagree) >= 0)
     }
+  })
+  test("nobody gets lost in a percentage", () => {
+    const said = (agree: number, pass: number, disagree: number) =>
+      Object.values(shares(tally(agree, pass, disagree))).map(percent)
+    assert.deepEqual(said(2, 1, 997), ["<1%", "<1%", ">99%"])
+    assert.deepEqual(said(0, 1, 999), ["0%", "<1%", ">99%"])
+    assert.deepEqual(said(0, 0, 1000), ["0%", "0%", "100%"])
+    assert.deepEqual(said(1, 0, 149), ["1%", "0%", "99%"])
+    assert.equal(percent(shareOf(199 / 200)), ">99%")
+    assert.equal(percent(shareOf(1 / 300)), "<1%")
+    assert.equal(percent(shareOf(1)), "100%")
+    assert.equal(percent(shareOf(0)), "0%")
+    assert.equal(percent(shareOf(0.584)), "58%")
   })
   test("counts read naturally", () => {
     assert.equal(formatCount(1204), "1,204")

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net"
 import { after, before, test } from "node:test"
 import { serve } from "@hono/node-server"
 import { startLive } from "../server/live.ts"
-import type { LiveMessage } from "../shared/protocol.ts"
+import { type LiveMessage, PROTOCOL } from "../shared/protocol.ts"
 import { addQuestions, newEpoch, person, startServer, type TestServer, until } from "./helpers.ts"
 
 let server: TestServer
@@ -25,7 +25,7 @@ after(async () => {
 
 async function listen() {
   const controller = new AbortController()
-  const response = await fetch(`${address}/api/live?protocol=1`, { signal: controller.signal })
+  const response = await fetch(`${address}/api/live?protocol=${PROTOCOL}`, { signal: controller.signal })
   const messages: LiveMessage[] = []
   let ended = false
   const reading = (async () => {
@@ -161,6 +161,6 @@ test("closing the server ends every stream, so pages reconnect to the next one",
   const page = await listen()
   await server.live.close()
   await until(page.ended, "the stream has ended")
-  const refused = await fetch(`${address}/api/live?protocol=1`)
+  const refused = await fetch(`${address}/api/live?protocol=${PROTOCOL}`)
   assert.equal(refused.status, 503)
 })

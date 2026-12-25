@@ -1,18 +1,26 @@
+import { askedByVisitor } from "../../shared/ask.ts"
 import type { Question, Topic } from "../../shared/protocol.ts"
 import type { Store } from "../sync/store.ts"
 
 export const SORTS = ["popular", "trending", "new", "shuffle"] as const
-export const SHOWS = ["unanswered", "all", "answered"] as const
+export const SHOWS = ["unanswered", "all", "answered", "revisit"] as const
+/** The questions the site began with, and those that people have asked since. */
+export const FROMS = ["starter", "visitors"] as const
 export type Sort = (typeof SORTS)[number]
 export type Show = (typeof SHOWS)[number]
+export type From = (typeof FROMS)[number]
 
 export interface Wanted {
   topicId: string | null
+  /** Both, if it is left out. */
+  from?: From | undefined
   sort: Sort
   show: Show
   search: string
   /** Shuffles with the same seed come out the same. */
   seed: number
+  /** A question that belongs in the list whether or not it has been answered. */
+  also?: string | null
 }
 
 export interface Arranged {
@@ -22,26 +30,34 @@ export interface Arranged {
   close: boolean
 }
 
-export function arrange(store: Store, { topicId, sort, show, search, seed }: Wanted): Arranged {
+export function arrange(store: Store, { topicId, from, sort, show, search, seed, also }: Wanted): Arranged {
   const all = [...store.questions.values()]
   // Your own that nobody else can see yet.
   for (const { question, status } of store.asked.values())
     if (status !== "rejected" && !store.questions.has(question.id)) all.push(question)
 
   const inTopic = topicId === null ? null : withDescendants(store.topics, topicId)
-  const here = inTopic ? all.filter((question) => inTopic.has(question.topicId)) : all
+  const here = all.filter(
+    ({ id, topicId }) => (!inTopic || inTopic.has(topicId)) && (!from || askedByVisitor(id) === (from === "visitors")),
+  )
+  const isWanted = ({ id }: Question): boolean => {
+    if (show === "all" || id === also) return true
+    return show === "revisit" ? store.view(id).revisit : store.isAnswered(id) === (show === "answered")
+  }
   // What a search finds does not depend on what you have answered.
   const { matches, close } = find(search, here, store.topics)
-  const chosen = here.filter(
-    (question) =>
-      (!matches || matches.has(question)) && (show === "all" || store.votes.has(question.id) === (show === "answered")),
-  )
+  const chosen = here.filter((question) => (!matches || matches.has(question)) && isWanted(question))
 
   const rank: Record<Sort, (question: Question) => number> = {
     popular: ({ id }) => store.view(id).total,
     // Not how many answers it gets these days, or it would be the popular ones again, but how many
-    // of all its answers are from these days. A handful is not enough to come first.
-    trending: ({ id }) => (store.stats.get(id)?.[4] ?? Number.NEGATIVE_INFINITY) - Math.log2(store.view(id).total + 20),
+    // of all its answers are from these days. A handful is not enough to come first, and does not even have
+    // a score. The most popular of those come first, but only after everything that has one.
+    trending: ({ id }) => {
+      const heat = store.stats.get(id)?.[4]
+      const { total } = store.view(id)
+      return heat == null ? total - 1e9 : heat - Math.log2(total + 20)
+    },
     new: ({ createdAt }) => createdAt,
     shuffle: () => 0,
   }
@@ -74,10 +90,8 @@ interface Found {
  * most, then the names of their topics, then what their topic is about.
  */
 function find(search: string, questions: Question[], topics: Map<string, Topic>): Found {
-  const typed = wordsOf(search)
-  if (typed.length === 0) return { matches: null, close: false }
-  const telling = typed.filter(({ word }) => !COMMON.has(word))
-  const wanted = withNeighbours(telling.length > 0 ? telling : typed)
+  const wanted = wishesIn(search)
+  if (wanted.length === 0) return { matches: null, close: false }
 
   const about = new Map<string, Word[][]>()
   const aboutTopic = (id: string) => {
@@ -127,12 +141,17 @@ const wordsOf = (text: string): Word[] =>
     .map(rootOf)
 
 /** Taking a question apart is most of the work, and whoever is typing needs all of them again with every letter. */
-const taken = new WeakMap<Question, Word[]>()
-function wordsIn(question: Question): Word[] {
-  const words = taken.get(question) ?? wordsOf(question.body)
-  taken.set(question, words)
-  return words
+function once<T extends object | string>(take: (question: Question) => T): (question: Question) => T {
+  const taken = new WeakMap<Question, T>()
+  return (question) => {
+    const known = taken.get(question) ?? take(question)
+    taken.set(question, known)
+    return known
+  }
 }
+const wordsIn = once((question) => wordsOf(question.body))
+const keywordsIn = once((question) => keywords(wordsIn(question)))
+const simplified = once((question) => simplify(question.body))
 
 /** Takes off the ending. Good enough for English. */
 function rootOf(word: string): Word {
@@ -157,21 +176,47 @@ interface Wish extends Word {
   /** Written as one with the word before it, or the one after it: "health care" is also "healthcare". */
   joined: Word[]
 }
+/** What somebody is looking for, without the words that say nothing about it, unless there are no others. */
+function wishesIn(search: string): Wish[] {
+  const typed = wordsOf(search)
+  const telling = typed.filter(({ word }) => !COMMON.has(word))
+  return withNeighbours(telling.length > 0 ? telling : typed)
+}
 function withNeighbours(words: Word[]): Wish[] {
   const pairs = words.slice(1).map(({ word }, i) => rootOf(words[i]!.word + word))
   return words.map((each, i) => ({ ...each, joined: [pairs[i - 1], pairs[i]].filter((pair) => pair !== undefined) }))
+}
+
+const isWish = (wish: Wish, each: Word): boolean => isSame(wish, each) || wish.joined.some((both) => isSame(both, each))
+/** "loneliness" and "lonely". */
+function isRelative(wish: Wish, each: Word): boolean {
+  const [short, long] = wish.start.length < each.start.length ? [wish.start, each.start] : [each.start, wish.start]
+  return short.length > 4 && long.startsWith(short)
 }
 
 /** 2 if the word is there, in whatever form. 1 if there is one that begins with it, or the other way round. */
 function closest(wish: Wish, words: Word[]): number {
   let best = 0
   for (const each of words) {
-    if (isSame(wish, each) || wish.joined.some((both) => isSame(both, each))) return 2
-    // "art" finds "artist" but not "party", and "loneliness" finds "lonely".
-    const [short, long] = wish.start.length < each.start.length ? [wish.start, each.start] : [each.start, wish.start]
-    if (each.word.startsWith(wish.word) || (short.length > 4 && long.startsWith(short))) best = 1
+    if (isWish(wish, each)) return 2
+    // "art" finds "artist" but not "party".
+    if (each.word.startsWith(wish.word) || isRelative(wish, each)) best = 1
   }
   return best
+}
+
+/** Says of any word how many of its first letters are what somebody is looking for. */
+export function lookingFor(search: string): (word: string) => number {
+  const wanted = wishesIn(search)
+  return (text) => {
+    const each = wordsOf(text)[0]
+    if (!each) return 0
+    const letters = wanted.map((wish) => {
+      if (each.word.startsWith(wish.word)) return wish.word.length
+      return isWish(wish, each) || isRelative(wish, each) ? text.length : 0
+    })
+    return Math.max(0, ...letters)
+  }
 }
 
 /** From the area down to the topic itself. */
@@ -216,31 +261,42 @@ function hash(text: string): number {
 const COMMON = new Set(
   [
     "a b c d e f g h i j k l m n o p q r s t u v w x y z about all am an and any are as at be been but by can could",
-    "did do does ever for from had has have he her him his how if in into is it its just me more most my no not of ok",
+    "did do does ever every for from had has have he her him his how if in into is it its just me more most my no not of ok",
     "okay on or our own really she should so some than that the their them there they this to too us was we were what",
     "when where which who why will with would you your arent cant couldnt didnt doesnt dont hasnt havent im isnt ive",
     "shouldnt wasnt werent wont wouldnt",
   ].flatMap((line) => line.split(" ")),
 )
-const keywords = (words: Word[]): Set<string> =>
-  new Set(words.filter(({ word }) => word.length > 2 && !COMMON.has(word)).map(({ root }) => root))
+/** Short, but they say a lot. */
+const SHORT = new Set(["ai", "eu", "tv", "un"])
+const saysSomething = ({ word }: Word): boolean => (word.length > 2 || SHORT.has(word)) && !COMMON.has(word)
+const keywords = (words: Word[]): Set<string> => new Set(words.filter(saysSomething).map(({ root }) => root))
 
-/** Questions that may already say what somebody is typing, the closest first. */
+/** Questions that may already say what somebody is typing, the closest first. The rarer a word, the more it counts. */
 export function similar(questions: Iterable<Question>, text: string, limit = 3): Question[] {
   const typed = keywords(wordsOf(text))
   if (typed.size === 0) return []
+  const all = [...questions]
+  const often = new Map<string, number>()
+  for (const question of all) for (const word of keywordsIn(question)) often.set(word, (often.get(word) ?? 0) + 1)
+  const weigh = (words: Iterable<string>): number => {
+    let sum = 0
+    for (const word of words) sum += Math.log(1 + all.length / (often.get(word) ?? 1))
+    return sum
+  }
   const same = simplify(text)
+  const sought = weigh(typed)
   const matches: { question: Question; score: number }[] = []
-  for (const question of questions) {
-    if (simplify(question.body) === same) {
+  for (const question of all) {
+    if (simplified(question) === same) {
       matches.push({ question, score: 2 })
       continue
     }
-    const words = keywords(wordsIn(question))
-    let shared = 0
-    for (const word of typed) if (words.has(word)) shared++
-    const score = shared / Math.min(typed.size, words.size || 1)
-    if (shared >= 2 && score >= 0.5) matches.push({ question, score })
+    const words = keywordsIn(question)
+    const shared = [...typed].filter((word) => words.has(word))
+    if (shared.length < 2) continue
+    const score = weigh(shared) / Math.min(sought, weigh(words))
+    if (score >= 0.4) matches.push({ question, score })
   }
   return matches
     .sort((a, b) => b.score - a.score)
