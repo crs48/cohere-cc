@@ -51,7 +51,7 @@ export function coherence({ agree, disagree }: Tally): number | null {
 }
 
 /** Whether you are on the side most people took. Null if you passed, it is a tie, or it is too soon to say. */
-export function withMajority({ choice, agree, disagree }: View): boolean | null {
+export function withMajority({ choice, agree, disagree }: Tally & Pick<View, "choice">): boolean | null {
   if (!choice || agree + disagree < ENOUGH || agree === disagree) return null
   return agree > disagree === (choice === 1)
 }

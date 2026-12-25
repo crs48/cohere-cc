@@ -6,6 +6,7 @@ import {
   countMismatches,
   heldUp,
   person,
+  said,
   signIn,
   startServer,
   type TestServer,
@@ -33,11 +34,14 @@ function random(seed: number) {
   }
 }
 
+/** Any answer, or anything between a little and a lot. */
+const oneOf = (next: () => number) => (Math.floor(next() * 3) - 1) as Choice
+
 test("a crowd answering the same questions at once is counted exactly", async () => {
   const ids = await addQuestions(server.sql, 40, "crowd")
   const next = random(1)
   const people = Array.from({ length: 60 }, () => person(server.app))
-  const lastAnswer = new Map<string, Choice>()
+  const lastAnswer = new Map<string, Choice | null>()
 
   await Promise.all(
     people.map(async (someone, n) => {
@@ -45,7 +49,7 @@ test("a crowd answering the same questions at once is counted exactly", async ()
         const batch = [...ids]
           .sort(() => next() - 0.5)
           .slice(0, 5 + Math.floor(next() * 30))
-          .map((id): [string, Choice, number] => [id, (Math.floor(next() * 3) - 1) as Choice, Date.now() + round * 10])
+          .map((id) => said(id, oneOf(next), Date.now() + round * 10, oneOf(next), next() < 0.2))
         for (const [id, choice] of batch) lastAnswer.set(`${n}/${id}`, choice)
         await someone.push(batch)
       }
@@ -67,9 +71,7 @@ test("people deleting their answers while others answer never deadlock", async (
     Array.from({ length: 40 }, async (_, n) => {
       let someone = person(server.app)
       for (let round = 0; round < 3; round++) {
-        await someone.push(
-          [...ids].sort(() => next() - 0.5).map((id): [string, Choice, number] => [id, 1, Date.now() + round]),
-        )
+        await someone.push([...ids].sort(() => next() - 0.5).map((id) => said(id, 1, Date.now() + round)))
         if (n % 2 === 0) {
           assert.equal((await someone.forget()).status, 200)
           someone = person(server.app)
@@ -94,7 +96,7 @@ test("when somebody deletes everything, nothing that was still on its way is lef
       Array.from({ length: 30 }, async (_, n) => {
         const someone = person(server.app)
         const send = (id: string) =>
-          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [[id, 1, Date.now()]], questions: [] })
+          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [said(id, 1)], questions: [] })
         // Half of them have never answered anything before.
         if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
         const replies = await Promise.all([...ids.slice(0, 6).map(send), someone.forget(), ...ids.slice(6).map(send)])
@@ -141,7 +143,7 @@ test("the tallies and your own answers in a reply are from the same instant", as
   let changing = true
   const change = (async () => {
     let at = Date.now()
-    for (let i = 0; i < 150; i++) await ann.push([[id, i % 2 === 0 ? -1 : 1, ++at]])
+    for (let i = 0; i < 150; i++) await ann.push([said(id, i % 2 === 0 ? -1 : 1, ++at)])
     changing = false
   })()
   let checked = 0

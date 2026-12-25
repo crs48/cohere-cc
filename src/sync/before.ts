@@ -1,7 +1,7 @@
 import { deleteDB, openDB } from "idb"
 import { OLD_KEY_HEADER, type VoteRow } from "../../shared/protocol.ts"
 import { atMost, type Engine } from "./engine.ts"
-import type { Vote } from "./store.ts"
+import { rowOf, type Vote } from "./store.ts"
 
 /** What this browser has answered without a name, and the key that says whose answers these are. */
 export interface Before {
@@ -29,7 +29,7 @@ export function createBefore(engine: Engine, name = "cohere") {
         const tx = database.transaction(["votes", "meta"])
         const votes: Vote[] = await tx.objectStore("votes").getAll()
         const key: string | undefined = await tx.objectStore("meta").get("key")
-        const answers = votes.map(({ questionId, choice, at }): VoteRow => [questionId, choice, at])
+        const answers = votes.map(rowOf)
         return answers.length > 0 ? { key: key ?? "", answers } : null
       } finally {
         // As long as it is open, nobody can delete it.

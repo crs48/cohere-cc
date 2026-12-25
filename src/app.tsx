@@ -3,6 +3,8 @@ import { Sidebar, TabBar } from "@/components/chrome"
 import { Messages, Spoken } from "@/components/messages"
 import { Nowhere } from "@/components/nowhere"
 import { SignIn } from "@/components/sign-in"
+import { Sit } from "@/components/sit"
+import { Tips } from "@/components/tips"
 import { focusOn, goOn, onHand } from "@/lib/answering"
 import { isWide } from "@/lib/cursor"
 import { listStart, stop as stopGlide } from "@/lib/glide"
@@ -68,7 +70,9 @@ export function App() {
       <TabBar />
       <Messages />
       <Spoken />
+      <Tips />
       <Overlays />
+      <Sit />
       <SignIn />
     </>
   )

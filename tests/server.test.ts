@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test"
 import { migrate } from "../server/migrate.ts"
 import { network, oneByOne, rateLimit } from "../server/ratelimit.ts"
 import { tidyBody } from "../shared/ask.ts"
-import { type Choice, PROTOCOL, type SyncResponse, whoIs } from "../shared/protocol.ts"
+import { PROTOCOL, type SyncResponse, whoIs } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
@@ -11,6 +11,7 @@ import {
   newQuestion,
   person,
   root,
+  said,
   startServer,
   type TestServer,
   until,
@@ -196,7 +197,7 @@ describe("sync", () => {
     assert.equal(voteFor(first, q3)?.[1], -1)
 
     await bob.push({ [q1]: 1 })
-    const changed = await ann.push([[q1, -1, Date.now() + 5]])
+    const changed = await ann.push([said(q1, -1, Date.now() + 5)])
     assert.deepEqual(statsFor(changed, q1)?.slice(1, 4), [1, 0, 1])
     assert.equal(voteFor(changed, q1)?.[1], -1)
     assert.equal(await countMismatches(server.sql), 0)
@@ -205,7 +206,7 @@ describe("sync", () => {
   test("sending the same batch again counts nobody twice", async () => {
     const ids = await addQuestions(server.sql, 5, "retry")
     const ann = person(server.app)
-    const batch = ids.map((id): [string, Choice, number] => [id, 1, Date.now()])
+    const batch = ids.map((id) => said(id, 1))
     await Promise.all(Array.from({ length: 6 }, () => ann.push(batch)))
     const response = await ann.push(batch)
     for (const id of ids) assert.deepEqual(statsFor(response, id)?.slice(1, 4), [1, 0, 0])
@@ -217,14 +218,10 @@ describe("sync", () => {
     const [id] = (await addQuestions(server.sql, 1, "late")) as [string]
     const ann = person(server.app)
     const now = Date.now()
-    await ann.push([[id, 1, now]])
-    const late = await ann.push([[id, -1, now - 1000]])
+    await ann.push([said(id, 1, now)])
+    const late = await ann.push([said(id, -1, now - 1000)])
     assert.equal(voteFor(late, id)?.[1], 1, "the reply says what the server has")
-    const twice = await ann.push([
-      [id, 0, now + 1],
-      [id, -1, now + 3],
-      [id, 1, now + 2],
-    ])
+    const twice = await ann.push([said(id, 0, now + 1), said(id, -1, now + 3), said(id, 1, now + 2)])
     assert.equal(voteFor(twice, id)?.[1], -1, "the newest in a batch wins, whatever the order")
   })
 
@@ -232,19 +229,19 @@ describe("sync", () => {
     const [id] = (await addQuestions(server.sql, 1, "fast")) as [string]
     const ann = person(server.app)
     const inAMinute = Date.now() + 60_000
-    await ann.push([[id, 1, inAMinute]])
-    await ann.push([[id, -1, inAMinute + 5]])
-    const late = await ann.push([[id, 1, inAMinute]])
+    await ann.push([said(id, 1, inAMinute)])
+    await ann.push([said(id, -1, inAMinute + 5)])
+    const late = await ann.push([said(id, 1, inAMinute)])
     assert.equal(voteFor(late, id)?.[1], -1)
   })
 
   test("a clock that is years ahead does not lock anybody out of changing their mind", async () => {
     const [id] = (await addQuestions(server.sql, 1, "clock")) as [string]
     const ann = person(server.app)
-    const first = await ann.push([[id, 1, Date.now() + 3 * 365 * 86_400_000]])
+    const first = await ann.push([said(id, 1, Date.now() + 3 * 365 * 86_400_000)])
     const at = voteFor(first, id)![2]
     assert.ok(at <= Date.now() + 86_400_000 + 60_000, "no more than a day ahead, by the clock of the database")
-    const second = await ann.push([[id, -1, Math.max(Date.now(), at + 1)]])
+    const second = await ann.push([said(id, -1, Math.max(Date.now(), at + 1))])
     assert.equal(voteFor(second, id)?.[1], -1)
   })
 
@@ -300,8 +297,8 @@ describe("sync", () => {
     for (const each of [ann, bob]) await each.push({ [id]: 1 })
     await server.sql`update questions set status = 'hidden' where id = ${id}`
     // Their phones have been without a connection since before that.
-    assert.equal(voteFor(await ann.push([[id, null, Date.now() + 5]]), id)?.[1], null)
-    assert.equal(voteFor(await bob.push([[id, -1, Date.now() + 5]]), id)?.[1], -1)
+    assert.equal(voteFor(await ann.push([said(id, null, Date.now() + 5)]), id)?.[1], null)
+    assert.equal(voteFor(await bob.push([said(id, -1, Date.now() + 5)]), id)?.[1], -1)
 
     await server.sql`update questions set status = 'live' where id = ${id}`
     assert.deepEqual(statsFor(await person(server.app, null).sync(), id)?.slice(1, 4), [0, 0, 1])
@@ -350,7 +347,7 @@ describe("asking questions", () => {
     const bob = person(server.app)
     await bob.sync()
     const question = newQuestion("  Is  this a\nbrand new question? ")
-    const response = await ann.push([[question.id, 1, Date.now()]], [question])
+    const response = await ann.push([said(question.id, 1)], [question])
     assert.deepEqual(response.asked, [{ id: question.id, status: "live" }])
     assert.equal(voteFor(response, question.id)?.[1], 1)
     const seen = (await bob.sync()).questions.find((q) => q.id === question.id)
@@ -455,7 +452,7 @@ describe("asking questions", () => {
     const ann = person(app)
     const bob = person(app)
     const question = newQuestion("Does somebody check this first?")
-    const response = await ann.push([[question.id, 1, Date.now()]], [question])
+    const response = await ann.push([said(question.id, 1)], [question])
     assert.deepEqual(response.asked, [{ id: question.id, status: "review" }])
     assert.deepEqual(statsFor(response, question.id)?.slice(1, 4), [1, 0, 0])
     const guess = await bob.push({ [question.id]: -1 })
@@ -517,12 +514,12 @@ describe("requests that should not work", () => {
     const [id] = (await addQuestions(server.sql, 1, "mixed")) as [string]
     const ann = person(server.app)
     const votes = [
-      [id, 1, Date.now()],
-      [id, 7, Date.now()],
-      ["../../etc", 1, 1],
+      said(id, 1),
+      [id, 7, Date.now(), 0, false],
+      said("../../etc", 1, 1),
       "junk",
       null,
-      ["missing-question", 1, 1],
+      said("missing-question", 1, 1),
     ]
     const response = await ann.raw({ epoch: null, since: 0, votesSince: 0, votes, questions: [{ id: "bad" }, null] })
     assert.equal(response.status, 200)

@@ -6,6 +6,7 @@ import { createInterface } from "node:readline"
 import { type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test"
 import postgres from "postgres"
 import {
+  type Care,
   type Choice,
   PROTOCOL,
   PROTOCOL_HEADER,
@@ -196,16 +197,23 @@ export async function choose(row: Locator, name: Answer): Promise<void> {
   await press(button(row, name))
 }
 
-/** Which questions the list shows: a menu on a phone, and three tabs where there is more room. */
-type Shown = "Unanswered" | "All" | "Answered"
+/** Which questions the list shows: a menu on a phone, and four tabs where there is more room. */
+type Shown = "Unanswered" | "All" | "Answered" | "Revisit"
 const showMenu = (page: Page) => page.locator("label", { hasText: "Show" }).getByRole("combobox")
 const showTabs = (page: Page) => page.getByRole("navigation", { name: "Show" })
+/** Which of the two there is can only be told once the page has been drawn. */
+async function hasMenu(page: Page): Promise<boolean> {
+  await showMenu(page).or(showTabs(page)).filter({ visible: true }).first().waitFor()
+  return showMenu(page).isVisible()
+}
 export async function show(page: Page, what: Shown): Promise<void> {
-  if (await showMenu(page).isVisible()) await showMenu(page).selectOption(what)
+  if (await hasMenu(page)) await showMenu(page).selectOption(what)
   else await showTabs(page).getByRole("link", { name: what, exact: true }).click()
+  // Nobody taps on a question while it is still coming in.
+  await still(page)
 }
 export async function expectShown(page: Page, what: Shown): Promise<void> {
-  if (await showMenu(page).isVisible()) await expect(showMenu(page)).toHaveValue(what.toLowerCase())
+  if (await hasMenu(page)) await expect(showMenu(page)).toHaveValue(what.toLowerCase())
   else await expect(showTabs(page).locator("[aria-current]")).toHaveText(what)
 }
 
@@ -268,7 +276,7 @@ export async function fromBefore(page: Page, given: Record<string, Choice>) {
   const at = Date.UTC(2026, 5, 1)
   const answers = Object.entries(given)
     .sort()
-    .map(([id, choice]): VoteRow => [id, choice, at])
+    .map(([id, choice]): VoteRow => [id, choice, at, 0, false])
   const hash = createHash("sha256").update(key).digest("hex")
   const [user] = await database`insert into users (key_hash) values (${hash}) returning id`
   for (const [id, choice] of answers)
@@ -321,9 +329,9 @@ export function somebody() {
     return api("push", { method: "POST", headers: { [WHO_HEADER]: who, cookie }, body: JSON.stringify(body) })
   }
   return {
-    async answer(...answers: [questionId: string, choice: Choice][]): Promise<void> {
+    async answer(...answers: [questionId: string, choice: Choice, care?: Care][]): Promise<void> {
       await push(
-        answers.map(([id, choice]) => [id, choice, Date.now()]),
+        answers.map(([id, choice, care = 0]) => [id, choice, Date.now(), care, false]),
         [],
       )
     },
@@ -346,6 +354,14 @@ export function somebody() {
 export async function tally(id: string): Promise<number[]> {
   const { stats } = await api("sync")
   return stats.find((each) => each[0] === id)!.slice(1, 4) as number[]
+}
+
+/** What the server has from whoever is signed in here: their answers, with what goes along with them. */
+export async function saved(page: Page): Promise<VoteRow[]> {
+  const cookies = await page.context().cookies()
+  const who = decodeURIComponent(cookies.find(({ name }) => name === "cohere_who")!.value)
+  const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ")
+  return (await api("sync", { headers: { [WHO_HEADER]: who, cookie } })).votes
 }
 
 /** The copy that this browser keeps for whoever is signed in. */

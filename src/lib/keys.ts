@@ -1,11 +1,14 @@
 import type { Choice } from "../../shared/protocol.ts"
-import { answer, goTo, goToEnd, idOf, lastAnswered, onHand, questions, undo, wayOn } from "./answering"
+import { answer, goTo, goToEnd, idOf, isOpen, lastAnswered, onHand, questions, undo, wayOn } from "./answering"
 import { askPath } from "./asking"
+import { care, revisit } from "./caring"
 import { cursor, used } from "./cursor"
 import { overlay } from "./overlay"
 import { listEnd, placeOf } from "./parts"
+import { openUp } from "./pull-out"
 import { giveWay } from "./reveal"
 import { back, navigate } from "./router"
+import { sitting } from "./sitting"
 
 /** What the keys do, as it says in the list of shortcuts. */
 export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string }[] }[] = [
@@ -15,8 +18,13 @@ export const SHORTCUTS: { title: string; keys: { keys: string[][]; does: string 
       { keys: [["A"]], does: "Agree" },
       { keys: [["S"]], does: "Pass" },
       { keys: [["D"]], does: "Disagree" },
+      { keys: [["W"]], does: "Care a lot, or a little" },
+      { keys: [["R"]], does: "Revisit later" },
+      { keys: [["M"]], does: "Sit with it" },
+      { keys: [["⇧", "A"]], does: "Agree and care a lot" },
+      { keys: [["⇧", "S"]], does: "Pass and revisit" },
       { keys: [["Z"]], does: "Back to your last answer" },
-      { keys: [["⌘", "Z"]], does: "Take it back" },
+      { keys: [["⌫"], ["⌘", "Z"]], does: "Take it back" },
     ],
   },
   {
@@ -48,7 +56,7 @@ const PLACES: Record<string, string> = { q: "/", t: "/topics", p: "/people", y: 
 const SEQUENCE_MS = 1200
 let going = Number.NEGATIVE_INFINITY
 
-const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
+export const CHOICES: Record<string, Choice> = { a: 1, s: 0, d: -1 }
 const STEPS: Record<string, 1 | -1> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 /** What "/" does here. Pages that have a search of their own say so. Closing it returns whether there was one. */
@@ -69,7 +77,8 @@ export function listenToKeys(): void {
   addEventListener("focusin", noticeTyping)
   addEventListener("focusout", noticeTyping)
   addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return
+    // Whoever sits with a question has nothing else in front of them (see src/components/sit.tsx).
+    if (event.defaultPrevented || event.isComposing || sitting.get()) return
     const key = event.key.toLowerCase()
     if (key === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       event.preventDefault()
@@ -117,15 +126,15 @@ function typeAhead(key: string): boolean {
 }
 
 /** Returns whether the key did something. */
-function press(key: string, { repeat, target }: KeyboardEvent): boolean {
+function press(key: string, { repeat, target, shiftKey }: KeyboardEvent): boolean {
   const after = performance.now() - going < SEQUENCE_MS
   going = Number.NEGATIVE_INFINITY
   if (after && PLACES[key]) return go(PLACES[key])
 
   if (key in STEPS) return step(STEPS[key]!, repeat)
-  // A key that is held down must not go on and answer everything there is.
-  if (repeat) return key in CHOICES
-  if (key in CHOICES) return choose(CHOICES[key]!)
+  // A key that is held down must not go on and answer everything there is, or take it all back.
+  if (repeat) return key in CHOICES || key === "backspace"
+  if (key in CHOICES) return choose(CHOICES[key]!, shiftKey)
   switch (key) {
     case "g":
       going = performance.now()
@@ -139,11 +148,29 @@ function press(key: string, { repeat, target }: KeyboardEvent): boolean {
       if (!here?.matches(".question-row")) return false
       return isOnIt(here) ? go(`/q/${idOf(here)}`) : true
     }
+    case "w":
+      return sayMore(care)
+    case "r":
+      return sayMore(revisit)
+    case "m": {
+      const here = isAtEnd() ? null : onHand()
+      if (!here) return false
+      if (!isOnIt(here)) return true
+      used("keys")
+      openUp(idOf(here))
+      return true
+    }
     case "z": {
       const [last, here] = [lastAnswered(), onHand()]
       used("keys")
       if (last) goTo(placeOf(last)!)
       else if (here) giveWay(here, -1)
+      return true
+    }
+    case "backspace": {
+      used("keys")
+      const here = undo() ? null : onHand()
+      if (here) giveWay(here, -1)
       return true
     }
     case "/":
@@ -218,7 +245,8 @@ export function step(by: 1 | -1, hurried = false): boolean {
 /** Whether the keys are on what comes after the last question. */
 const isAtEnd = (): boolean => listEnd()?.contains(document.activeElement) ?? false
 
-function choose(choice: Choice): boolean {
+/** With the shift key, an answer comes with what is said most often about it. */
+function choose(choice: Choice, withMore: boolean): boolean {
   if (isAtEnd()) {
     giveWay(wayOn()!, 1)
     return true
@@ -227,6 +255,17 @@ function choose(choice: Choice): boolean {
   if (!here) return false
   if (!isOnIt(here)) return true
   used("keys")
-  answer(idOf(here), choice)
+  answer(idOf(here), choice, withMore ? { marks: choice === 0 ? { revisit: true } : { care: 1 } } : {})
+  return true
+}
+
+/** It is about the question you are on, or about the last one you have answered, if you have gone on from there. */
+function sayMore(what: (id: string) => void): boolean {
+  const here = isAtEnd() ? null : onHand()
+  if (here && !isOnIt(here)) return true
+  used("keys")
+  const id = here && !isOpen(here) ? idOf(here) : lastAnswered()
+  if (id) what(id)
+  else if (here) giveWay(here, -1)
   return true
 }

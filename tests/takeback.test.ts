@@ -7,6 +7,7 @@ import {
   countMismatches,
   newEpoch,
   person,
+  said,
   signIn,
   startServer,
   type TestServer,
@@ -43,12 +44,12 @@ test("an answer that is taken back counts nowhere, and the row stays", async () 
   await bob.push({ [id]: -1 })
   about(await scoreOf(id), 1)
 
-  const reply = await ann.push([[id, null, Date.now() + 1]])
+  const reply = await ann.push([said(id, null, Date.now() + 1)])
   assert.deepEqual(statsOf(reply, id), [0, 0, 1])
   assert.equal(voteOn(reply, id)?.[1], null)
   about(await scoreOf(id), 0)
 
-  const last = await bob.push([[id, null, Date.now() + 1]])
+  const last = await bob.push([said(id, null, Date.now() + 1)])
   assert.deepEqual(statsOf(last, id), [0, 0, 0])
   assert.equal(await scoreOf(id), null, "nobody has answered, so it is not trending")
   const rows = await server.sql`select choice from votes where question_id = ${id}`
@@ -60,17 +61,13 @@ test("the newest word wins, whichever arrives first", async () => {
   const ann = person(server.app)
   const now = Date.now()
   // The answer comes late, after she has taken it back.
-  await ann.push([[first, null, now]])
-  assert.equal(voteOn(await ann.push([[first, 1, now - 1]]), first)?.[1], null)
+  await ann.push([said(first, null, now)])
+  assert.equal(voteOn(await ann.push([said(first, 1, now - 1)]), first)?.[1], null)
   // She has answered again since she took it back.
-  await ann.push([[second, 1, now]])
-  assert.equal(voteOn(await ann.push([[second, null, now - 1]]), second)?.[1], 1)
+  await ann.push([said(second, 1, now)])
+  assert.equal(voteOn(await ann.push([said(second, null, now - 1)]), second)?.[1], 1)
   // All of it at once.
-  const reply = await ann.push([
-    [third, 1, now],
-    [third, null, now + 2],
-    [third, -1, now + 1],
-  ])
+  const reply = await ann.push([said(third, 1, now), said(third, null, now + 2), said(third, -1, now + 1)])
   assert.equal(voteOn(reply, third)?.[1], null)
   const seen = await person(server.app, null).sync()
   assert.deepEqual(statsOf(seen, first), [0, 0, 0])
@@ -84,7 +81,7 @@ test("sending it twice takes nothing away twice, and deleting everything afterwa
   await bob.push({ [id]: 1 })
   await ann.push({ [id]: 1 })
   const at = Date.now() + 1
-  for (let i = 0; i < 3; i++) await ann.push([[id, null, at]])
+  for (let i = 0; i < 3; i++) await ann.push([said(id, null, at)])
   assert.deepEqual(statsOf(await bob.push({ [id]: 1 }), id), [1, 0, 0])
   await ann.forget()
   assert.deepEqual(statsOf(await person(server.app, null).sync(), id), [1, 0, 0])
@@ -97,11 +94,11 @@ test("answering and taking back, over and over, leads no question to the top", a
   await bob.push({ [id]: 0 })
   let at = Date.now()
   for (let i = 0; i < 20; i++) {
-    await ann.push([[id, 1, ++at]])
-    await ann.push([[id, null, ++at]])
+    await ann.push([said(id, 1, ++at)])
+    await ann.push([said(id, null, ++at)])
   }
   about(await scoreOf(id), 0)
-  const reply = await ann.push([[id, -1, ++at]])
+  const reply = await ann.push([said(id, -1, ++at)])
   assert.deepEqual(statsOf(reply, id), [0, 1, 1], "and answering again is as good as the first time")
   about(await scoreOf(id), 1)
 })
@@ -112,7 +109,7 @@ test("other devices hear of it, also after a restart of the database", async () 
   const laptop = person(server.app, signIn(server.sql, phone.account!))
   await phone.push({ [id]: 1 })
   assert.equal(voteOn(await laptop.sync(), id)?.[1], 1)
-  await phone.push([[id, null, Date.now() + 1]])
+  await phone.push([said(id, null, Date.now() + 1)])
   const news = await laptop.sync()
   assert.equal(news.reset, false)
   assert.equal(voteOn(news, id)?.[1], null)
@@ -227,10 +224,7 @@ test("a browser that still shows the answer lets go of it, unless it has a newer
 
   laptop.state.network = offline
   const at = Date.now() + 1
-  await phone.push([
-    [id, null, at],
-    [other, null, at],
-  ])
+  await phone.push([said(id, null, at), said(other, null, at)])
   // On the laptop she changes her mind later than that, without a connection.
   await until(() => Date.now() > at, "it is later")
   laptop.engine.answer(other, -1)

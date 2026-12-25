@@ -1,5 +1,6 @@
 import {
   ArrowDownWideNarrow,
+  Bookmark as BookmarkIcon,
   CircleDashed,
   CircleUserRound,
   Clock,
@@ -23,19 +24,23 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Avatar } from "@/components/avatar"
+import { Bars, Bookmark } from "@/components/caring"
 import { Glyph, Status } from "@/components/glyph"
 import { Ring } from "@/components/progress"
+import { Drop } from "@/components/sit-sign"
 import { store } from "@/sync/client"
 import type { Neighbor } from "../../shared/people.ts"
-import type { Choice, Topic } from "../../shared/protocol.ts"
+import type { Care, Choice, Topic } from "../../shared/protocol.ts"
 import { answer, goTo, lastAnswered, lastGiven, takeBack, undo } from "./answering"
 import { arrange, childrenOf, type Show, type Sort, simplify, trail } from "./arrange"
 import { askPath } from "./asking"
+import { care, revisit } from "./caring"
 import { leave } from "./leave"
 import { percent } from "./numbers"
 import { overlay } from "./overlay"
 import { placeOf } from "./parts"
 import { arrangePeople, type Matched, nameOf, pageOf, relationOf } from "./people"
+import { openUp } from "./pull-out"
 import { placeAmong, SIDES } from "./reveal"
 import { reviewKey } from "./review"
 import { navigate, type Place } from "./router"
@@ -123,7 +128,7 @@ const drawn = (Icon: LucideIcon) => <Icon strokeWidth={1.75} />
 const go = (to: string, options?: { replace: boolean }) => () => void navigate(to, options)
 
 function forQuestion(id: string, place: Place): Group {
-  const { choice } = store.view(id)
+  const { choice, care: much, revisit: isMarked } = store.view(id)
   const say = (value: Choice, name: string, key: string): Command => ({
     id: `answer-${value}`,
     name,
@@ -131,6 +136,16 @@ function forQuestion(id: string, place: Place): Group {
     keys: [key],
     on: choice === value,
     run: () => answer(id, value),
+  })
+  // If it is that already, it is what it was at first again.
+  const caring = (value: Care, name: string, keys?: string[]): Command => ({
+    id: `care-${value}`,
+    name,
+    also: "important matters priority",
+    icon: <Bars care={value} />,
+    ...(keys && { keys }),
+    on: much === value,
+    run: () => care(id, much === value ? 0 : value),
   })
   return {
     name: "This question",
@@ -149,9 +164,27 @@ function forQuestion(id: string, place: Place): Group {
       say(1, "Agree", "A"),
       say(0, "Pass", "S"),
       say(-1, "Disagree", "D"),
+      {
+        id: "sit",
+        name: "Sit with it",
+        also: "meditate meditation timer gong think time not sure",
+        icon: <Drop />,
+        keys: ["M"],
+        run: () => openUp(id),
+      },
+      ...(choice ? [caring(1, "I care a lot about this", ["W"]), caring(-1, "I care a little about this")] : []),
       ...(choice === null
         ? []
         : [
+            {
+              id: "revisit",
+              name: "Revisit this later",
+              also: "bookmark save mark come back again",
+              icon: <Bookmark filled={isMarked} />,
+              keys: ["R"],
+              on: isMarked,
+              run: () => revisit(id),
+            },
             {
               id: "take-back",
               name: "Take back my answer",
@@ -200,7 +233,7 @@ function PLACES(): Group {
           ]
         : []),
       ...(lastGiven()
-        ? [{ id: "undo", name: "Undo your last answer", icon: drawn(RotateCcw), keys: ["⌘", "Z"], run: undo }]
+        ? [{ id: "undo", name: "Undo your last answer", icon: drawn(RotateCcw), keys: ["⌫"], run: undo }]
         : []),
       { ...ask(""), name: "Ask a question", also: "new write create", keys: ["C"] },
     ],
@@ -217,6 +250,7 @@ const SHOWINGS: [Show, string, LucideIcon][] = [
   ["unanswered", "Only unanswered", CircleDashed],
   ["all", "All, answered or not", ListChecks],
   ["answered", "Only answered", SquareCheck],
+  ["revisit", "Only what I want to revisit", BookmarkIcon],
 ]
 
 /** The same list in another order, or another part of it. */

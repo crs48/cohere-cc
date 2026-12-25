@@ -58,20 +58,24 @@ const count = await sql.begin(async (tx) => {
         insert into follows (follower, subject) select id, unnest(follows) from people join line using (did)
       ),
       -- Some questions reach nearly everybody and some hardly anybody. Some unite people, and some divide
-      -- one end of the line from the other. Some are the talk of the day, and some were a while ago.
+      -- one end of the line from the other. Some are the talk of the day, and some were a while ago. And some
+      -- leave most people cold.
       nature as materialized (
         select id, 0.02 + 0.95 * random() ^ 2 as reach, random() as lean, 2 * random() - 1 as pull,
-               0.02 + 0.3 * random() ^ 2 as pass, 12 * random() as age
+               0.02 + 0.3 * random() ^ 2 as pass, 12 * random() as age, 0.7 * random() ^ 2 as fire
         from questions where status = 'live'
       )
-    insert into votes (user_id, question_id, choice, answered_at, day)
+    insert into votes (user_id, question_id, choice, answered_at, day, care)
     select people.id, nature.id,
       case when dice.a < pass then 0 when dice.b < lean + pull * side then 1 else -1 end,
-      now() - age * interval '1 day', today() - age
+      now() - age * interval '1 day', today() - age,
+      case when dice.a < pass then 0 when dice.d < fire then 1 when dice.d > 0.9 then -1 else 0 end
     from nature
     cross join people join line using (did)
     -- These look at both the person and the question. Otherwise Postgres rolls them only once for either.
-    cross join lateral (select random() a, random() b, random() c where people.id > 0 and nature.id > '') dice
+    cross join lateral (
+      select random() a, random() b, random() c, random() d where people.id > 0 and nature.id > ''
+    ) dice
     where dice.c < reach
     on conflict do nothing`
   return count

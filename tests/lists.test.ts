@@ -32,10 +32,10 @@ function fixture(): Store {
       question("q4", "food", "Should tips be part of the price?", 2),
     ],
     stats: [
-      ["q1", 1, 0, 0, 9, 1],
-      ["q2", 5, 5, 0, 1, 1],
-      ["q3", 3, 0, 0, null, 1],
-      ["q4", 0, 0, 0, null, 0],
+      ["q1", 1, 0, 0, 9, 1, null, null],
+      ["q2", 5, 5, 0, 1, 1, null, null],
+      ["q3", 3, 0, 0, null, 1, null, null],
+      ["q4", 0, 0, 0, null, 0, null, null],
     ] satisfies StatsRow[],
     votes: [vote("q3")],
     asked: [],
@@ -59,7 +59,7 @@ describe("lists", () => {
     const own = fixture()
     // Both numbers are answers: those from the last day or two, and all there ever were.
     const has = (id: string, lately: number, all: number) =>
-      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1])
+      own.stats.set(id, [id, all, 0, 0, 300 + Math.log2(lately), 1, null, null])
     has("q1", 150, 1000)
     has("q2", 25, 30)
     has("q3", 1, 1)
@@ -68,6 +68,26 @@ describe("lists", () => {
   test("only what you have not answered, or only what you have", () => {
     assert.deepEqual(list({ show: "unanswered" }), ["q2", "q1", "q4"])
     assert.deepEqual(list({ show: "answered" }), ["q3"])
+  })
+  test("only what you want to come back to, whatever you have answered, and wherever that is", () => {
+    const own = fixture()
+    const marked = (wanted: Partial<Wanted> = {}) => arrange(own, { ...everything, show: "revisit", ...wanted }).ids
+    assert.deepEqual(marked(), [])
+    // There is nothing to come back to before there is an answer.
+    own.mark("q2", { revisit: true }, 5)
+    assert.deepEqual(marked(), [])
+    own.answer("q2", 0, 6)
+    own.answer("q4", 1, 7)
+    for (const id of ["q2", "q3", "q4"]) own.mark(id, { revisit: true }, 8)
+    own.mark("q3", { care: 1 }, 9)
+    assert.deepEqual(marked(), ["q2", "q3", "q4"])
+    assert.deepEqual(marked({ topicId: "food" }), ["q3", "q4"])
+    assert.deepEqual(marked({ search: "soup" }), ["q3"])
+    // It stays when somebody changes their mind, and goes when they take their answer back.
+    own.answer("q3", -1, 10)
+    own.answer("q2", null, 10)
+    own.mark("q4", { revisit: false }, 10)
+    assert.deepEqual(marked(), ["q3"])
   })
   test("the question somebody comes back to is in its place, though they answered it long ago", () => {
     assert.deepEqual(list({ show: "unanswered", also: "q3" }), ["q2", "q3", "q1", "q4"])

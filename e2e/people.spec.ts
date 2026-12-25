@@ -89,7 +89,7 @@ type Opinions = Record<string, Choice>
 const all = (ids: string[], choice: Choice): Opinions => Object.fromEntries(ids.map((id) => [id, choice]))
 
 async function say(who: SignedIn, opinions: Opinions): Promise<void> {
-  const votes = Object.entries(opinions).map(([id, choice]): VoteRow => [id, choice, Date.now()])
+  const votes = Object.entries(opinions).map(([id, choice]): VoteRow => [id, choice, Date.now(), 0, false])
   await as<SyncResponse>(who, "push", { ...NOTHING, votes } satisfies PushRequest)
 }
 
@@ -549,7 +549,7 @@ const counts = (article: Locator, name: Answer, count: number): Promise<void> =>
 const takesBack = (page: Page): Locator => page.getByRole("button", { name: "Take back my answer" })
 /** What you have said about a question, if anything. A result that goes still fades for a moment beside the new one. */
 const expectAnswer = (within: Locator, name: Answer | null): Promise<void> =>
-  expect(within.getByRole("button", { pressed: true })).toHaveText(
+  expect(within.locator(".answer[aria-pressed=true]")).toHaveText(
     name ? [new RegExp(`% ${name}( \\d+ answers?)?$`)] : [],
   )
 

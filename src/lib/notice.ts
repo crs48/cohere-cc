@@ -18,6 +18,22 @@ export function say(text: string): void {
   }, 250)
 }
 
+/** A few words beside the button that somebody has just used, for a moment. */
+export const told = new Signal<{ by: HTMLElement; text: string } | null>(null)
+let telling: ReturnType<typeof setTimeout> | undefined
+
+export function tell(by: HTMLElement, text: string): void {
+  const { top, bottom } = by.getBoundingClientRect()
+  // With the keys, somebody can use one that is out of sight.
+  if (top < 0 || bottom > innerHeight) {
+    notify(text)
+    return
+  }
+  told.set({ by, text })
+  clearTimeout(telling)
+  telling = setTimeout(() => told.set(null), 1_600)
+}
+
 /** The one short message at the bottom of the screen. */
 export const notice = new Signal<Notice | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined

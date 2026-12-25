@@ -109,7 +109,7 @@
     color: var(--foreground);
     transition: none;
   }
-  .tab[aria-current],
+  .tab:is([aria-current], [aria-pressed="true"]),
   .nav-item[aria-current] {
     color: var(--foreground);
   }
@@ -127,7 +127,7 @@
     color: var(--foreground);
     transition: none;
   }
-  .tab:active:not([aria-current], .tab-bar > *) {
+  .tab:active:not([aria-current], [aria-pressed="true"], .tab-bar > *) {
     background: var(--lens);
   }
   .tab :is(svg, .me) {

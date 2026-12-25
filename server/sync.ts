@@ -1,4 +1,4 @@
-import type { Changes, Choice, LiveMessage, Person, SyncResponse, Topic } from "../shared/protocol.ts"
+import type { Care, Changes, Choice, LiveMessage, Person, SyncResponse, Topic } from "../shared/protocol.ts"
 import type { Sql, Transaction } from "./db.ts"
 import { type AskedRecord, mergedInto, whatBecameOf } from "./push.ts"
 
@@ -20,11 +20,15 @@ interface StatsRecord {
   disagree: number
   heat: number | null
   rev: number
+  agreeCare: number | null
+  disagreeCare: number | null
 }
 interface VoteRecord {
   questionId: string
   choice: Choice | null
   at: number
+  care: Care
+  revisit: boolean
 }
 interface RemovedRecord {
   kind: "topic" | "question"
@@ -68,7 +72,8 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
       userId === null
         ? []
         : tx<VoteRecord[]>`
-            select question_id as "questionId", choice, floor(extract(epoch from answered_at) * 1000)::float8 as at
+            select question_id as "questionId", choice, floor(extract(epoch from answered_at) * 1000)::float8 as at,
+                   care, revisit
             from votes
             where user_id = ${userId}::bigint
               and (changed_xid >= ${String(votesSince)}::xid8 or question_id = any(${touched}::text[]))`,
@@ -86,7 +91,7 @@ export async function pull(sql: Sql, request: PullRequest): Promise<Pulled> {
       ...changes,
       epoch,
       reset,
-      votes: votes.map((v) => [v.questionId, v.choice, v.at]),
+      votes: votes.map((v) => [v.questionId, v.choice, v.at, v.care, v.revisit]),
       votesCursor: horizon,
       asked: asked.map(whatBecameOf),
     }
@@ -137,7 +142,8 @@ async function readChanges(
     // A question that has just become visible needs its tallies too, however old they are.
     // One that is waiting for approval is only there for whoever asked it.
     tx<StatsRecord[]>`
-      select s.question_id as id, s.agree, s.pass, s.disagree, s.heat, s.rev
+      select s.question_id as id, s.agree, s.pass, s.disagree, s.heat, s.rev,
+             care_share(s.agree_care, s.agree) as "agreeCare", care_share(s.disagree_care, s.disagree) as "disagreeCare"
       from question_stats s join questions q on q.id = s.question_id
       where (q.status = 'live' and (s.changed_xid >= ${from}::xid8 or q.changed_xid >= ${from}::xid8))
          or (s.question_id = any(${touched}::text[])
@@ -159,6 +165,8 @@ async function readChanges(
       s.disagree,
       s.heat === null || s.agree + s.pass + s.disagree < ENOUGH_TO_TREND ? null : Math.round(s.heat * 1e4) / 1e4,
       s.rev,
+      s.agreeCare,
+      s.disagreeCare,
     ]),
     removedTopics: everything ? [] : [...topics.filter((t) => t.hidden).map((t) => t.id), ...gone("topic")],
     removedQuestions: everything ? [] : [...questions.filter((q) => !q.live).map((q) => q.id), ...gone("question")],

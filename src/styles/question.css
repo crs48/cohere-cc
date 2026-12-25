@@ -107,7 +107,7 @@
   }
 
   .meta {
-    grid-column: 2;
+    grid-area: 2 / 2;
     display: flex;
     flex-wrap: wrap;
     min-width: 0;
@@ -491,10 +491,11 @@
     .question-list {
       --edge: 1.25rem;
       --icon: 1rem;
+      --signs: 2rem;
       --lens-radius: 0.5rem;
     }
     .question-row .face {
-      grid-template-columns: var(--icon) minmax(0, 1fr) 19rem;
+      grid-template-columns: var(--icon) minmax(0, 1fr) var(--signs) 19rem;
       align-items: center;
       min-height: 3rem;
       padding-block: 0.5rem;
@@ -507,7 +508,8 @@
       line-height: 1.3125rem;
     }
     .question-row .meta {
-      grid-area: 1 / 3;
+      /* As long as there are no signs, their place is a part of it. */
+      grid-area: 1 / 3 / auto / span 2;
       justify-content: flex-end;
       margin: 0;
     }
@@ -522,7 +524,7 @@
     }
     .question-row .answers {
       --thick: 0.3125rem;
-      grid-area: 1 / 3;
+      grid-area: 1 / 4;
       gap: 0.375rem;
       margin: 0;
     }
@@ -604,6 +606,9 @@
   }
   /* A finger needs more room than a mouse, on a large screen as well. */
   @media (min-width: 64rem) and (pointer: coarse) {
+    .question-list {
+      --signs: 3rem;
+    }
     .question-row .face {
       min-height: 3.75rem;
     }
@@ -795,8 +800,7 @@
       align-content: center;
       padding-block: 0.375rem;
     }
-    .face:has(> .with) > .status,
-    .face:has(> .with) > .answers {
+    .face:has(> .with) > :is(.status, .answers, .signs) {
       grid-row: 1 / 3;
     }
     .question-row .with {
@@ -809,6 +813,138 @@
     /* Above the link that lies on the whole line, so that each number can say more about itself. */
     .question-row .with > span {
       position: relative;
+    }
+  }
+}
+
+/*
+ * What else there is to say about an answer: how much you care, and that you want to come back to it. On a phone it
+ * is at the end of the line below the question, and on a wide screen in front of the result, so nothing gets higher
+ * for it. It is grey as long as you have not said anything, and never has a colour: those are for answers.
+ */
+@layer components {
+  .signs {
+    --wide: 2.5rem;
+    --high: 2.75rem;
+    --sign: 1.125rem;
+    grid-area: 2 / 2;
+    justify-self: end;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    height: 1.125rem;
+    margin: 0.1875rem calc((var(--sign) - var(--wide)) / 2) 0 0;
+    pointer-events: none;
+  }
+  .sign {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--wide);
+    height: var(--high);
+    margin-block: calc((1.125rem - var(--high)) / 2);
+    color: var(--lens-ring);
+    outline: none;
+    pointer-events: auto;
+    transition: color 150ms;
+  }
+  .sign[data-set] {
+    color: var(--foreground);
+    transition: none;
+  }
+  .sign::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--high) - var(--sign)) / 2 - 0.25rem) calc((var(--wide) - var(--sign)) / 2 - 0.25rem);
+    border-radius: 0.375rem;
+    background: var(--lens);
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  .sign:active::before {
+    opacity: 1;
+    transition: none;
+  }
+  .sign:focus-visible::before {
+    background: none;
+    box-shadow: 0 0 0 2px var(--ring-soft);
+    opacity: 1;
+  }
+  .bars,
+  .bookmark {
+    flex: none;
+    width: var(--sign, 1.125rem);
+    height: var(--sign, 1.125rem);
+  }
+  .sign > svg {
+    position: relative;
+  }
+  /* The name of the topic makes room for them. */
+  .question-row[data-answered] .meta {
+    padding-right: 4.375rem;
+  }
+  /* One bar for a little. The others are still to be seen, or nobody would know that it is little. */
+  .bars > rect {
+    transition: opacity 150ms;
+  }
+  .bars[data-care="-1"] > rect + rect {
+    opacity: 0.28;
+  }
+  .bookmark > path {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    transition: fill 150ms;
+  }
+  .bookmark[data-filled] > path {
+    fill: currentColor;
+    transition: none;
+  }
+
+  @media (min-width: 64rem) {
+    .question-row .signs {
+      /* All of the room between a question and its result belongs to them. */
+      --wide: 1.75rem;
+      --high: 2rem;
+      --sign: 1rem;
+      grid-area: 1 / 3;
+      place-self: center end;
+      height: auto;
+      margin: 0 -0.5rem 0 -1rem;
+    }
+    .question-row .sign {
+      margin-block: 0;
+    }
+    .question-row[data-answered] .meta {
+      padding-right: 0;
+    }
+  }
+  /* With a mouse or keys, whatever has not been used only shows where you are, and where you have been last. */
+  @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+    .sign {
+      transition:
+        color 150ms,
+        opacity 150ms;
+    }
+    .question-row:not([data-current], [data-latest], :hover, :focus-within) .sign:not([data-set]) {
+      opacity: 0;
+    }
+  }
+  @media (min-width: 64rem) and (pointer: coarse) {
+    .question-row .signs {
+      --wide: 2.25rem;
+      --high: 2.75rem;
+      --sign: 1.125rem;
+    }
+  }
+  @media (hover: hover) {
+    .sign:hover {
+      color: var(--foreground);
+      transition: none;
+    }
+    .sign:hover::before {
+      opacity: 1;
     }
   }
 }

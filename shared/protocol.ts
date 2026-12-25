@@ -15,7 +15,7 @@
  */
 
 /** Raise this when an old browser tab could misread a new response. It will reload itself. */
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 
 export const PROTOCOL_HEADER = "x-cohere-protocol"
 
@@ -33,6 +33,9 @@ export const OLD_KEY_HEADER = "x-cohere-key"
 
 /** Disagree, pass, agree. */
 export type Choice = -1 | 0 | 1
+
+/** How much somebody cares about a question: a little, as much as about anything else, or a lot. */
+export type Care = -1 | 0 | 1
 
 export interface Topic {
   id: string
@@ -94,11 +97,26 @@ export type SignInProblem = "cancelled" | "failed" | "other-browser"
  * `heat` is log2 of the number of answers, where newer ones count for more: it doubles every day. There is
  * none while there are only a few of them. `rev` counts up on every change, so a late message is never applied
  * over a newer one. It begins anywhere, because it is nobody's business how many changes there were.
+ *
+ * The last two say how many of those who agree care a lot, and of those who disagree: in percent, in steps
+ * of ten, and only once there are enough of them that this says nothing about any one of them.
  */
-export type StatsRow = [id: string, agree: number, pass: number, disagree: number, heat: number | null, rev: number]
+export type StatsRow = [
+  id: string,
+  agree: number,
+  pass: number,
+  disagree: number,
+  heat: number | null,
+  rev: number,
+  agreeCare: number | null,
+  disagreeCare: number | null,
+]
 
-/** Without a choice, it is an answer that has been taken back. It counts nowhere. */
-export type VoteRow = [questionId: string, choice: Choice | null, at: number]
+/**
+ * Without a choice, it is an answer that has been taken back. It counts nowhere. `revisit` says that they want
+ * to come back to this question. That goes to nobody but them, and neither does how much they care.
+ */
+export type VoteRow = [questionId: string, choice: Choice | null, at: number, care: Care, revisit: boolean]
 
 /** Changes to what everybody sees. Rows are whole, so applying one twice does no harm. */
 export interface Changes {

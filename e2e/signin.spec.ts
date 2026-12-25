@@ -839,8 +839,9 @@ test("the keyboard alone is enough to sign in and out", async ({ page, isMobile,
     await expect(here).toBeFocused()
   }
 
-  await page.keyboard.press("a")
-  await expect(sheet(page, "Sign in to answer")).toContainText("You agree")
+  // With Shift it says how much they care as well, and that is not lost on the way either.
+  await page.keyboard.press("Shift+A")
+  await expect(sheet(page, "Sign in to answer")).toContainText("You agree, and you care a lot")
   await enterAt(sheet(page).getByRole("button", { name: "Type your handle" }))
   await page.keyboard.type(ann.handle)
   await page.keyboard.press("Enter")
@@ -848,6 +849,7 @@ test("the keyboard alone is enough to sign in and out", async ({ page, isMobile,
   await enterAt(yes)
   await expect(page).toHaveURL("/t/water?show=all")
   await expect(button(question(page, id), "Agree")).toHaveAttribute("aria-pressed", "true")
+  await expect(question(page, id).getByRole("button", { name: "How much you care: a lot" })).toBeAttached()
   await expect.poll(() => tally(id)).toEqual([before + 1, ...others])
 
   await run("Sign out")

@@ -30,7 +30,11 @@ export function Privacy() {
           </Part>
           <Part title="What they can’t see">
             <li>What you’ve passed on. It only counts in the total of a question, without your name.</li>
-            <li>When you answered, and what you’ve looked at.</li>
+            <li>
+              How much you care. People only see something like “40% of those who agree care a lot”. That is rounded,
+              and only there once ten people agree.
+            </li>
+            <li>What you want to revisit, when you answered, and what you’ve looked at.</li>
             <li>
               Anything of yours, if one of you has blocked the other on Bluesky. Then neither can open the other’s page.
             </li>
@@ -51,8 +55,8 @@ export function Privacy() {
           </Part>
           <Part title="What we can see">
             <li>
-              The people who run Cohere can see everything that is stored here. That includes what you’ve passed on and
-              when you answered.
+              The people who run Cohere can see everything that is stored here. That includes what you’ve passed on, how
+              much you care, what you want to revisit and when you answered.
             </li>
             <li>We don’t sell it or give it to anybody.</li>
           </Part>

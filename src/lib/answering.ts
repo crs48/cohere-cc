@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react"
 import { engine, store } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
+import type { Marks } from "../sync/store.ts"
 import { cursor, isWide, lastInput } from "./cursor"
 import { isOnItsWay, rearrange } from "./glide"
 import { type Feel, play } from "./motion"
@@ -102,29 +103,32 @@ const without = (id: string) => answered.splice(0, answered.length, ...answered.
 export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
 
 /** The server may have signed somebody out whose page this still is. What they do there does not count any more. */
-const isNobody = (): boolean => store.who === null || store.connection.signedOut
+export const isNobody = (): boolean => store.who === null || store.connection.signedOut
 
 interface Given {
   /** The question has been pulled aside. */
   pulled?: boolean
   /** What came up beside it then, if that is to become a part of the result. */
   label?: HTMLElement | undefined
+  /** What goes along with the answer right away. */
+  marks?: Partial<Marks> | undefined
 }
 
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
-export function answer(id: string, choice: Choice, { pulled = false, label }: Given = {}): Feel {
+export function answer(id: string, choice: Choice, { pulled = false, label, marks = {} }: Given = {}): Feel {
   const here = placeOf(id)
   if (!here) return "glide"
   // An answer needs somebody whose answer it is.
   if (isNobody()) {
-    asking.set({ answer: { id, choice } })
+    asking.set({ answer: { id, choice, marks } })
     return "glide"
   }
   const side = placeAmong(choice)
   const first = isOpen(here)
   if (store.view(id).choice === choice) {
+    engine.mark(id, marks)
     again(answersOf(here), side)
-    say(resultOf(id, choice))
+    say(resultOf(id, choice, marks))
     return "glide"
   }
   const isHurried = first && performance.now() - lastAt < HURRIED
@@ -144,6 +148,8 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
 
   const change = () => {
     engine.answer(id, choice)
+    engine.mark(id, marks)
+    setLatest(here)
     if (first) firsts.set(id, Date.now())
     if (first) cursor.set(next ? idOf(next) : isOver ? null : id)
   }
@@ -175,16 +181,31 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
     if (next) focusOn(next)
     else if (isOver) wayOn()!.focus({ preventScroll: true })
   }
-  say(resultOf(id, choice))
+  say(resultOf(id, choice, marks))
   return feel
+}
+
+/**
+ * The question you have answered last. More can be said about it, and with a mouse or the keys the signs for that
+ * are only to be seen there, and on the question you are on.
+ */
+let latest: HTMLElement | null = null
+function setLatest(place: HTMLElement): void {
+  latest?.removeAttribute("data-latest")
+  latest = place
+  place.dataset.latest = ""
 }
 
 const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
 
+/** What came with an answer, in words that go on from there. */
+export const alongWith = (marks: Partial<Marks> = {}): string =>
+  marks.care ? ", and you care a lot" : marks.revisit ? ", to revisit later" : ""
+
 /** What everybody else can see, in words. */
-function resultOf(id: string, choice: Choice): string {
+function resultOf(id: string, choice: Choice, marks: Partial<Marks>): string {
   const view = store.view(id)
-  const said = SAID[SIDES[placeAmong(choice)]!]
+  const said = `${SAID[SIDES[placeAmong(choice)]!]}${alongWith(marks)}`
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
   return `${said}. ${percent(agree)} agree, ${percent(pass)} pass, ${percent(disagree)} disagree.`
@@ -384,10 +405,19 @@ export const broughtBack = (): string | null => kept?.id ?? null
 
 function land(): void {
   if (!kept) return
-  const { id, choice } = kept
+  const { id, choice, marks } = kept
   kept = null
-  if (placeOf(id)) answer(id, choice)
-  else engine.answer(id, choice)
+  answerAnywhere(id, choice, marks)
+}
+
+/** The question may have gone from this page in the meantime. The answer counts all the same. */
+export function answerAnywhere(id: string, choice: Choice, marks: Partial<Marks> = {}): void {
+  if (placeOf(id)) {
+    answer(id, choice, { marks })
+    return
+  }
+  engine.answer(id, choice)
+  engine.mark(id, marks)
 }
 
 /** Not at the edge of the screen, so that there is something to see before it and after it. */

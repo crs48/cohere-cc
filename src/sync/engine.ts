@@ -14,7 +14,7 @@ import {
   whoIs,
 } from "../../shared/protocol.ts"
 import type { Local } from "./local.ts"
-import type { Accepted, Asked, Patch, Store, Vote } from "./store.ts"
+import { type Accepted, type Asked, type Marks, type Patch, rowOf, type Store, type Vote } from "./store.ts"
 
 export interface EngineOptions {
   store: Store
@@ -112,12 +112,17 @@ export class Engine {
    * is by now, and the page is about to load again.
    */
   answer(id: string, choice: Choice): boolean {
-    return this.#say(id, choice)
+    return this.#say(() => this.store.answer(id, choice, Date.now()))
   }
 
   /** From now on it is as if you had never answered this. */
   takeBack(id: string): boolean {
-    return this.#say(id, null)
+    return this.#say(() => this.store.answer(id, null, Date.now()))
+  }
+
+  /** How much you care about something you have answered, or that you want to come back to it. */
+  mark(id: string, marks: Partial<Marks>): boolean {
+    return this.#say(() => this.store.mark(id, marks, Date.now()))
   }
 
   /**
@@ -129,9 +134,9 @@ export class Engine {
     return isCurrent && this.store.who !== null && !this.store.connection.signedOut
   }
 
-  #say(id: string, choice: Choice | null): boolean {
+  #say(change: () => Patch | null): boolean {
     if (!this.#isTheirs()) return false
-    const patch = this.store.answer(id, choice, Date.now())
+    const patch = change()
     if (!patch) return true
     void this.#local.saveOwn(patch)
     this.#share(patch)
@@ -291,7 +296,7 @@ export class Engine {
       epoch,
       since: cursor,
       votesSince: votesCursor,
-      votes: votes.map((vote) => [vote.questionId, vote.choice, vote.at]),
+      votes: votes.map(rowOf),
       questions,
     }
     return { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }

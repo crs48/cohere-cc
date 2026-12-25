@@ -8,6 +8,7 @@ import { type Live, startLive } from "../server/live.ts"
 import { migrate } from "../server/migrate.ts"
 import { createRefresher, type Refresher } from "../server/refresh.ts"
 import {
+  type Care,
   type Choice,
   PROTOCOL,
   PROTOCOL_HEADER,
@@ -198,6 +199,15 @@ let addresses = 0
 /** Everybody has an address of their own, which only counts if the server is behind a proxy. */
 const newAddress = () => `10.${(++addresses >> 16) & 255}.${(addresses >> 8) & 255}.${addresses & 255}`
 
+/** An answer the way it travels. How much somebody cares and the rest go along with it. */
+export const said = (id: string, choice: Choice | null, at = Date.now(), care: Care = 0, revisit = false): VoteRow => [
+  id,
+  choice,
+  at,
+  care,
+  revisit,
+]
+
 /** The least a browser has to do: remember its cursors, say whose it is, and send requests. Null is a visitor. */
 export function person(app: Hono, account: SignedIn | null = signIn(databaseOf(app))) {
   const state = { epoch: null as string | null, since: 0, votesSince: 0 }
@@ -239,9 +249,7 @@ export function person(app: Hono, account: SignedIn | null = signIn(databaseOf(a
       return app.request("/api/me", { method: "DELETE", headers: headers() })
     },
     async push(votes: Record<string, Choice | null> | VoteRow[], questions: Question[] = []): Promise<SyncResponse> {
-      const rows = Array.isArray(votes)
-        ? votes
-        : Object.entries(votes).map(([id, choice]): VoteRow => [id, choice, Date.now()])
+      const rows = Array.isArray(votes) ? votes : Object.entries(votes).map(([id, choice]) => said(id, choice))
       const { epoch, since, votesSince } = state
       const response = await this.raw({ epoch, since, votesSince, votes: rows, questions } satisfies PushRequest)
       if (!response.ok) throw new Error(`push: ${response.status} ${await response.text()}`)
@@ -292,11 +300,14 @@ export async function countMismatches(sql: Sql): Promise<number> {
     select count(*)::int as wrong from question_stats s
     left join (
       select question_id, count(*) filter (where choice = 1)::int as agree,
-             count(*) filter (where choice = 0)::int as pass, count(*) filter (where choice = -1)::int as disagree
+             count(*) filter (where choice = 0)::int as pass, count(*) filter (where choice = -1)::int as disagree,
+             count(*) filter (where choice = 1 and care = 1)::int as agree_care,
+             count(*) filter (where choice = -1 and care = 1)::int as disagree_care
       from votes group by question_id
     ) v using (question_id)
-    where (s.agree, s.pass, s.disagree) is distinct from
-          (coalesce(v.agree, 0), coalesce(v.pass, 0), coalesce(v.disagree, 0))`
+    where (s.agree, s.pass, s.disagree, s.agree_care, s.disagree_care) is distinct from
+          (coalesce(v.agree, 0), coalesce(v.pass, 0), coalesce(v.disagree, 0),
+           coalesce(v.agree_care, 0), coalesce(v.disagree_care, 0))`
   return row!.wrong
 }
 

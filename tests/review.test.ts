@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, describe, test } from "node:test"
 import { migrate, seed } from "../server/migrate.ts"
-import type { Choice, SyncResponse } from "../shared/protocol.ts"
+import type { Choice, SyncResponse, VoteRow } from "../shared/protocol.ts"
 import {
   addQuestions,
   countMismatches,
@@ -14,6 +14,7 @@ import {
   owner as openReview,
   person,
   root,
+  said,
   startServer,
   type TestServer,
   until,
@@ -32,7 +33,7 @@ const owner = (app = server.app, key = KEY) => openReview(app, key)
 /** Somebody asks something, says what they think of it, and now it waits. */
 async function ask(body: string, choice: Choice | null = 1, author = person(server.app)) {
   const question = newQuestion(body)
-  const answer: [string, Choice, number][] = choice === null ? [] : [[question.id, choice, Date.now()]]
+  const answer: VoteRow[] = choice === null ? [] : [said(question.id, choice)]
   assert.deepEqual(newsOf(await author.push(answer, [question]), question.id), { id: question.id, status: "review" })
   return { author, id: question.id, question }
 }
@@ -209,7 +210,7 @@ describe("publishing", () => {
     ] as const) {
       const { author, id } = await ask(`is this said in the same words as ${name}`, choice)
       // Neither the answer of somebody whose clock is ahead gets in the way, nor what they say next.
-      await author.push([[id, choice, Date.now() + 60_000]])
+      await author.push([said(id, choice, Date.now() + 60_000)])
       const body = `Is this said in the same words as ${name}?`
       await owner().settle(id, { action: "publish", body, topicId: "topic-a" })
       const { stats } = await person(server.app, null).sync()
@@ -217,7 +218,7 @@ describe("publishing", () => {
       const news = await author.sync()
       if (choice !== 0) continue
       assert.equal(choiceIn(news, id), null, "they hear of it")
-      await author.push([[id, 0, news.votes.find((row) => row[0] === id)![2] + 1]])
+      await author.push([said(id, 0, news.votes.find((row) => row[0] === id)![2] + 1)])
       assert.deepEqual(await tallyOf(id), [0, 1, 0], "from now on it could be anybody's")
     }
     assert.equal(await countMismatches(server.sql), 0)
@@ -240,7 +241,7 @@ describe("publishing", () => {
     // They were out of reach when they gave it, a minute ago.
     const second = await ask("Is this about what I have asked, two?", null)
     await publish(second.id)
-    assert.equal(choiceIn(await second.author.push([[second.id, -1, Date.now() - 60_000]]), second.id), null)
+    assert.equal(choiceIn(await second.author.push([said(second.id, -1, Date.now() - 60_000)]), second.id), null)
     for (const { id } of [first, second])
       assert.deepEqual([await answersTo(id), await tallyOf(id)], [[null], [0, 0, 0]])
     assert.equal(await countMismatches(server.sql), 0)
@@ -381,7 +382,7 @@ describe("joining it with another question", () => {
     const [live] = (await addQuestions(server.sql, 1, "slow")) as [string]
     const { author, id } = await ask("What if I change my mind a moment later?", null)
     await owner().settle(id, { action: "merge", into: live })
-    const news = await author.push([[id, -1, Date.now() + 1]])
+    const news = await author.push([said(id, -1, Date.now() + 1)])
     assert.deepEqual(newsOf(news, id), { id, status: "rejected", problem: "duplicate", into: live })
     assert.deepEqual([await answersTo(live), await answersTo(id)], [[], []])
   })
@@ -493,8 +494,8 @@ describe("deciding", () => {
         const someone = person(server.app)
         for (let i = 0; i < 6; i++) {
           const question = newQuestion(`Is this question ${i} of person ${n} in the crowd?`)
-          await someone.push([[question.id, 1, Date.now()]], [question])
-          await someone.push([[question.id, -1, Date.now()], ...live.map((id): [string, Choice, number] => [id, 1, i])])
+          await someone.push([said(question.id, 1)], [question])
+          await someone.push([said(question.id, -1), ...live.map((id) => said(id, 1, i))])
         }
         if (n % 4 === 0) assert.equal((await someone.forget()).status, 200)
       }

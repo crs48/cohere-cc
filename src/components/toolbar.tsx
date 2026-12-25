@@ -15,7 +15,12 @@ export const SORT_NAMES: Record<Sort, string> = {
   new: "New",
   shuffle: "Shuffle",
 }
-export const SHOW_NAMES: Record<Show, string> = { unanswered: "Unanswered", all: "All", answered: "Answered" }
+export const SHOW_NAMES: Record<Show, string> = {
+  unanswered: "Unanswered",
+  all: "All",
+  answered: "Answered",
+  revisit: "Revisit",
+}
 
 /** The order of the list, which questions are in it, and whether there are new ones. */
 export function Toolbar({

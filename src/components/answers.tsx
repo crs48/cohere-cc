@@ -6,8 +6,8 @@ import { titleOf } from "@/lib/parts"
 import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
 
-const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
-const KEYS = { agree: "A", pass: "S", disagree: "D" }
+export const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
+export const KEYS = { agree: "A", pass: "S", disagree: "D" }
 
 /**
  * Agree, pass, disagree, and once you have chosen, how everybody else chose. They are the same
@@ -19,6 +19,7 @@ export function Answers({ id, open, exact = false }: { id: string; open: boolean
   const view = useView(id)
   const answered = view.choice !== null
   const share = shares(view)
+  const caring = { agree: view.agreeCare, pass: null, disagree: view.disagreeCare }
   const block = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => perform(block.current!, { open, view }), [open, view])
 
@@ -52,6 +53,8 @@ export function Answers({ id, open, exact = false }: { id: string; open: boolean
             className="answer"
             data-side={side}
             aria-pressed={view.choice === choice}
+            // Where a question has room for it, this is there to be read.
+            data-tip={answered && !exact && caring[side] ? `${caring[side]}% of them care a lot` : undefined}
             onClick={() => answer(id, choice)}
           >
             <span className="mark" aria-hidden>

@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { seed } from "../server/migrate.ts"
 import { askedByVisitor, checkBody, tidyBody } from "../shared/ask.ts"
-import { newQuestion, person, root, startServer, type TestServer } from "./helpers.ts"
+import { newQuestion, person, root, said, startServer, type TestServer } from "./helpers.ts"
 
 let server: TestServer
 before(async () => {
@@ -45,7 +45,7 @@ test("every starter question follows the rules everybody else has to follow", as
 test("somebody who already asked the same thing keeps their question", async () => {
   const first = (await readSeed())[0]!.topics[0]!.questions[0]!
   const theirs = newQuestion(first.body.toUpperCase())
-  await person(server.app).push([[theirs.id, 1, Date.now()]], [theirs])
+  await person(server.app).push([said(theirs.id, 1)], [theirs])
   await seed(server.sql, root)
   assert.equal(await live(first.id), undefined)
   assert.equal((await live(theirs.id))?.status, "live")
