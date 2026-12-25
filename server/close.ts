@@ -6,6 +6,10 @@ import { Server as Listener, type Socket } from "node:net"
  * one or the other. It waits for connections that browsers and proxies only keep for their next request. Or it
  * closes those, and with them the one of somebody who is slow to take the last part of a long page.
  *
+ * Somebody has their answer once the system has taken all of it from us. If the whole container ends right then,
+ * whoever reads slowly loses what was still on its way, unless there is a proxy in front, as on Railway. One that
+ * we tried took 200 KB off our hands at once, and the largest file here has 100.
+ *
  * It takes as long as whoever has to wait the longest for an answer, so there has to be a limit somewhere else.
  */
 export function closeGently(server: Server): () => Promise<void> {
