@@ -11,12 +11,15 @@ let soon = 0
 let asked = 0
 let drawn = 0
 
-/** The browser has enough to do as long as anything moves. An observer would look at every question in every picture. */
+/**
+ * The browser has enough to do as long as anything moves. An observer would look at every question in every picture. If it
+ * has gone on for too long already, a question may have changed only just now, and still has to be drawn.
+ */
 function lookOnceAtRest(): void {
   const now = performance.now()
   if (!soon) asked = now
   clearTimeout(soon)
-  soon = window.setTimeout(look, Math.min(AT_REST, asked + AT_LATEST - now))
+  soon = window.setTimeout(lookOnceDrawn, Math.min(AT_REST, asked + AT_LATEST - now))
 }
 
 /** Whatever is new has to be drawn once, or nobody would know how high it is. */

@@ -1,4 +1,9 @@
+import { Signal } from "./signal.ts"
+
 const HOUR = 60 * 60_000
+
+/** Somebody is sitting with a question. However new the next version is, the page waits until they are done. */
+export const undisturbed = new Signal(false)
 
 /**
  * The service worker keeps a copy of the app in the browser, so it opens at once and works
@@ -14,7 +19,7 @@ export function keepCopy(): void {
   let checked = Date.now()
 
   const switchOver = () => {
-    if (outdated && document.hidden) location.reload()
+    if (outdated && document.hidden && !undisturbed.get()) location.reload()
   }
   serviceWorker.addEventListener("controllerchange", () => {
     outdated = installed
@@ -57,8 +62,25 @@ export async function updateNow(): Promise<void> {
   } catch {
     // Then an ordinary reload has to do.
   }
+  await quiet()
   location.reload()
 }
+
+/**
+ * They are done, but the page is not, for so many milliseconds: what they have answered is saved, the circle goes back to
+ * its place, and so does the page in its history. A page that is on its way back there cannot be loaded again.
+ */
+const AFTERWARDS_MS = 600
+
+const quiet = (): Promise<void> =>
+  new Promise((done) => {
+    if (!undisturbed.get()) return done()
+    let soon: ReturnType<typeof setTimeout> | undefined
+    undisturbed.watch(() => {
+      clearTimeout(soon)
+      if (!undisturbed.get()) soon = setTimeout(done, AFTERWARDS_MS)
+    })
+  })
 
 /** Wait until a new worker has taken over, or has given up. */
 function settled(worker: ServiceWorker): Promise<void> {

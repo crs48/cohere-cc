@@ -12,6 +12,7 @@ import { listenToKeys } from "./lib/keys.ts"
 import { notify } from "./lib/notice.ts"
 import { navigate } from "./lib/router.tsx"
 import { asking, comeBack, readProblem, signInProblem } from "./lib/signin.ts"
+import { listenToTime } from "./lib/sitting.ts"
 import { listenToSwipes } from "./lib/swipe.ts"
 import { ignoreSecondTaps } from "./lib/twice.ts"
 import { keepCopy } from "./lib/updates.ts"
@@ -42,6 +43,7 @@ listenToKeys()
 listenToSwipes()
 ignoreSecondTaps()
 listenToAim()
+listenToTime()
 engine.start()
 circle.start(inPlace)
 keepCopy()

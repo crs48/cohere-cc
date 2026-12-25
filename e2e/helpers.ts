@@ -201,14 +201,19 @@ export async function choose(row: Locator, name: Answer): Promise<void> {
 type Shown = "Unanswered" | "All" | "Answered" | "Revisit"
 const showMenu = (page: Page) => page.locator("label", { hasText: "Show" }).getByRole("combobox")
 const showTabs = (page: Page) => page.getByRole("navigation", { name: "Show" })
+/** Which of the two there is can only be told once the page has been drawn. */
+async function hasMenu(page: Page): Promise<boolean> {
+  await showMenu(page).or(showTabs(page)).filter({ visible: true }).first().waitFor()
+  return showMenu(page).isVisible()
+}
 export async function show(page: Page, what: Shown): Promise<void> {
-  if (await showMenu(page).isVisible()) await showMenu(page).selectOption(what)
+  if (await hasMenu(page)) await showMenu(page).selectOption(what)
   else await showTabs(page).getByRole("link", { name: what, exact: true }).click()
   // Nobody taps on a question while it is still coming in.
   await still(page)
 }
 export async function expectShown(page: Page, what: Shown): Promise<void> {
-  if (await showMenu(page).isVisible()) await expect(showMenu(page)).toHaveValue(what.toLowerCase())
+  if (await hasMenu(page)) await expect(showMenu(page)).toHaveValue(what.toLowerCase())
   else await expect(showTabs(page).locator("[aria-current]")).toHaveText(what)
 }
 

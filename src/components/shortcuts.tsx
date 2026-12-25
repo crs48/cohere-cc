@@ -92,6 +92,7 @@ const NAMES: Record<string, string> = {
   ArrowUp: "↑",
   ArrowDown: "↓",
   Escape: "esc",
+  Backspace: "⌫",
   Meta: "⌘",
   Control: "⌘",
   Shift: "⇧",

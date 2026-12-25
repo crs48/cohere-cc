@@ -7,6 +7,7 @@
 @import "./styles/overlay.css";
 @import "./styles/passage.css";
 @import "./styles/question.css";
+@import "./styles/sit.css";
 
 @source "../index.html";
 @source "./**/*.{ts,tsx}";

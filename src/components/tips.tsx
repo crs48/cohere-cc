@@ -42,8 +42,9 @@ export function Tips() {
       on = next
       setAsked(next)
     }
-    const over = ({ pointerType, target }: PointerEvent) => {
-      if (pointerType !== "mouse") return
+    const over = ({ pointerType, buttons, target }: PointerEvent) => {
+      // Whoever holds a button down is in the middle of something.
+      if (pointerType !== "mouse" || buttons !== 0) return
       const next = (target as Element).closest<HTMLElement>("[data-tip]")
       clearTimeout(timer)
       if (next === on) return

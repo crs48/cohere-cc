@@ -6,8 +6,8 @@ import { titleOf } from "@/lib/parts"
 import { choiceOf, clipOf, perform, SIDES, segments } from "@/lib/reveal"
 import { useView } from "@/sync/client"
 
-const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
-const KEYS = { agree: "A", pass: "S", disagree: "D" }
+export const LABELS = { agree: "Agree", pass: "Pass", disagree: "Disagree" }
+export const KEYS = { agree: "A", pass: "S", disagree: "D" }
 
 /**
  * Agree, pass, disagree, and once you have chosen, how everybody else chose. They are the same

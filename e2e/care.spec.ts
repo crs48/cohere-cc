@@ -22,7 +22,7 @@ import {
 /** Its name also says how much that is. */
 const caring = (within: Locator): Locator => within.getByRole("button", { name: /^How much you care: / })
 const revisiting = (within: Locator): Locator => within.getByRole("button", { name: "Revisit later" })
-const signs = (within: Locator): Locator => within.locator(".sign")
+const signs = (within: Locator): Locator => within.locator(".sign:not([data-sign=sit])")
 const expectCare = (within: Locator, much: "a lot" | "a little" | "normal") =>
   expect(caring(within)).toHaveAccessibleName(`How much you care: ${much}`)
 const expectRevisit = (within: Locator, wanted: boolean) =>

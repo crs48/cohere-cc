@@ -8,6 +8,7 @@ import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
 import { Count, QuestionRow } from "@/components/question-row"
+import { SitButton } from "@/components/sit-sign"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
@@ -25,7 +26,8 @@ import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/c
 export function QuestionPage({ id }: { id: string }) {
   const { key } = usePlace()
   const question = useQuestion(id)
-  const answered = useView(id).choice !== null
+  const { choice } = useView(id)
+  const answered = choice !== null
   const { caughtUp, online } = useConnection()
   useSubject("catalogue")
   useTitle(question?.body)
@@ -85,6 +87,7 @@ export function QuestionPage({ id }: { id: string }) {
             {!waiting && <AroundYou id={id} />}
             {question.by && <AskedBy person={question.by} className="mt-6" />}
             {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
+            {!waiting && <Undecided id={id} shown={!choice} />}
             <TakeBack id={id} shown={answered} />
           </div>
           {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
@@ -100,6 +103,13 @@ const GONE: Look = { opacity: (out) => 1 - out }
 const Invitation = ({ shown }: { shown: boolean }) => (
   <Line shown={shown} className="mt-4">
     Answer to see where everyone else stands.
+  </Line>
+)
+
+/** Whoever has not answered, or has passed, may want to take some time for it. */
+const Undecided = ({ id, shown }: { id: string; shown: boolean }) => (
+  <Line shown={shown} className="mt-3 -mb-3">
+    <SitButton id={id} />
   </Line>
 )
 

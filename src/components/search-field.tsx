@@ -14,7 +14,7 @@ import type { Search } from "@/lib/searching"
  * field, and back again when you are done. On a phone the cross at the end is the plus that was
  * there before, turned by half a quarter.
  */
-export function SearchField({ search: { text, open, type, begin, close, button } }: { search: Search }) {
+export function SearchField({ search: { text, open, type, settle, begin, close, button } }: { search: Search }) {
   const field = useRef<HTMLElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [glass, cross] = [useRef<SVGSVGElement>(null), useRef<SVGSVGElement>(null)]
@@ -100,9 +100,12 @@ export function SearchField({ search: { text, open, type, begin, close, button }
               } else if (event.key === "Enter" || event.key === "ArrowDown") {
                 event.preventDefault()
                 event.currentTarget.blur()
-                // The first hit is highlighted already. On a phone, this only puts the keyboard away.
+                // On a phone, this only puts the keyboard away.
+                if (lastInput() === "touch") return
+                // Somebody who types fast is here before the first hit is, which is the one that is highlighted.
+                settle()
                 const here = cursor.id === null ? null : placeOf(cursor.id)
-                if (lastInput() === "touch" || !here) return
+                if (!here) return
                 used("keys")
                 if (event.key === "Enter") focusOn(here)
                 else step(1)

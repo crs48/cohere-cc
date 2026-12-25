@@ -405,8 +405,13 @@ export const broughtBack = (): string | null => kept?.id ?? null
 
 function land(): void {
   if (!kept) return
-  const { id, choice, marks = {} } = kept
+  const { id, choice, marks } = kept
   kept = null
+  answerAnywhere(id, choice, marks)
+}
+
+/** The question may have gone from this page in the meantime. The answer counts all the same. */
+export function answerAnywhere(id: string, choice: Choice, marks: Partial<Marks> = {}): void {
   if (placeOf(id)) {
     answer(id, choice, { marks })
     return
