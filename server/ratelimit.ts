@@ -34,17 +34,36 @@ export function network(ip: string): string {
   return [...groups, "0", "0", "0", "0"].slice(0, 4).join(":").toLowerCase()
 }
 
-/** Lets at most `most` jobs run at a time. The others wait for their turn. */
+/** Does the jobs of each caller one after the other, and none if there are `most` of them. Nobody else waits for that. */
+export function oneByOne(most: number) {
+  const queues = new Map<string, { last: Promise<unknown>; size: number }>()
+  return async <T>(caller: string, job: () => Promise<T>): Promise<T | null> => {
+    const queue = queues.get(caller) ?? { last: Promise.resolve(), size: 0 }
+    if (queue.size === most) return null
+    queues.set(caller, queue)
+    queue.size++
+    const work = queue.last.then(job)
+    queue.last = work.catch(() => {})
+    try {
+      return await work
+    } finally {
+      if (--queue.size === 0) queues.delete(caller)
+    }
+  }
+}
+
+/** Lets at most `most` jobs run at a time. The others wait for their turn, and those that are urgent have it first. */
 export function takeTurns(most: number) {
   let running = 0
-  const waiting: (() => void)[] = []
-  return async <T>(job: () => Promise<T>): Promise<T> => {
-    if (running === most) await new Promise<void>((go) => waiting.push(go))
+  const urgent: (() => void)[] = []
+  const others: (() => void)[] = []
+  return async <T>(job: () => Promise<T>, isUrgent = false): Promise<T> => {
+    if (running === most) await new Promise<void>((go) => (isUrgent ? urgent : others).push(go))
     else running++
     try {
       return await job()
     } finally {
-      const next = waiting.shift()
+      const next = urgent.shift() ?? others.shift()
       if (next) next()
       else running--
     }

@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { getConnInfo } from "@hono/node-server/conninfo"
@@ -8,19 +7,34 @@ import { bodyLimit } from "hono/body-limit"
 import { compress } from "hono/compress"
 import { HTTPException } from "hono/http-exception"
 import { secureHeaders } from "hono/secure-headers"
-import { PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
+import type { CircleResponse, PeopleResponse, Profile } from "../shared/people.ts"
+import { type Me, PROTOCOL, PROTOCOL_HEADER, type SyncResponse } from "../shared/protocol.ts"
+import { countBefore, forgetBefore } from "./before.ts"
+import type { Bluesky } from "./bluesky.ts"
+import { createPeople, readCircle } from "./circle.ts"
 import type { Sql } from "./db.ts"
-import { forget, type Identity, identify, register, remember } from "./identity.ts"
+import { forget } from "./forget.ts"
 import type { Live } from "./live.ts"
-import { createPages } from "./pages.ts"
+import { createPages, type Reader } from "./pages.ts"
+import { createBlocks, isDid, readProfile } from "./profiles.ts"
 import { addQuestions, parsePush, recordVotes } from "./push.ts"
-import { network, rateLimit } from "./ratelimit.ts"
+import { network, oneByOne, rateLimit } from "./ratelimit.ts"
+import { part, type Refresher } from "./refresh.ts"
 import { createReview } from "./review.ts"
+import { createSessions, signedOut } from "./sessions.ts"
+import { ABOUT_US, createSignIn, WAY_BACK } from "./signin.ts"
 import { pull } from "./sync.ts"
 
 export interface AppOptions {
   sql: Sql
   live: Live
+  bluesky: Bluesky
+  refresher: Refresher
+  /**
+   * Where people find the site: "https://example.com". Bluesky sends them back there, so it comes from the
+   * settings. Whoever sends a request can write any address into it.
+   */
+  origin: () => string
   /** The folder with the built website. Left out in development, where Vite serves it. */
   site?: string
   /** Hold new questions back until somebody approves them. That is what happens unless somebody says no. */
@@ -43,7 +57,7 @@ if (tried < 3) setTimeout(() => location.reload(), tried * 1000)
 `
 
 export function createApp(options: AppOptions) {
-  const { sql, live, site, reviewQuestions: review = true, reviewKey = null } = options
+  const { sql, live, bluesky, refresher, origin, site, reviewQuestions: review = true, reviewKey = null } = options
   const { behindProxy = false, contact = null } = options
   const app = new Hono()
 
@@ -52,7 +66,12 @@ export function createApp(options: AppOptions) {
   const work = rateLimit({ burst: 2_000, perSecond: 200 })
   const answers = rateLimit({ burst: 10_000, perSecond: 200 })
   const newPeople = rateLimit({ burst: 500, perSecond: 500 / 3600 })
+  const signIns = rateLimit({ burst: 30, perSecond: 30 / 600 })
   const newQuestions = rateLimit({ burst: 50, perSecond: 50 / 3600 })
+  // For each person, not for each address. Enough to look at everybody you know, but not at everybody there is.
+  const profiles = rateLimit({ burst: 100, perSecond: 12 / 3600 })
+  // Somebody with thousands of people around them keeps the database busy for a while. Their tabs wait for each other.
+  const inTurn = oneByOne(10)
 
   const caller = (c: Context): string => {
     const forwarded = behindProxy ? c.req.header("x-real-ip") : undefined
@@ -62,17 +81,23 @@ export function createApp(options: AppOptions) {
   const isSecure = (c: Context): boolean =>
     (behindProxy ? c.req.header("x-forwarded-proto") : undefined)?.startsWith("https") ??
     new URL(c.req.url).protocol === "https:"
-  const slowDown = (c: Context) => {
-    c.header("Retry-After", "10")
+  const slowDown = (c: Context, seconds = 10) => {
+    c.header("Retry-After", String(seconds))
     return c.json({ error: "slow down" }, 429)
   }
+  const sessions = createSessions(sql, isSecure)
+  const allowNew = (c: Context) => newPeople.take(caller(c))
+  const signIn = createSignIn({ sql, bluesky, refresher, sessions, origin, isSecure, allowNew })
+  const isBlocked = createBlocks(bluesky)
+  const readPeople = createPeople(sql)
 
   app.use(
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:"],
+        // The pictures of people come from there.
+        imgSrc: ["'self'", "data:", "https://cdn.bsky.app"],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
         formAction: ["'self'"],
@@ -96,6 +121,10 @@ export function createApp(options: AppOptions) {
 
   // ---------------------------------------------------------------- api
 
+  // Bluesky asks for the one, and sends browsers to the other. Neither knows of the header that the rest needs.
+  app.get(ABOUT_US, (c) => signIn.describe(c))
+  app.get(WAY_BACK, (c) => (work.take(caller(c)) ? signIn.finish(c) : slowDown(c)))
+
   const api = new Hono()
   api.use(compress())
   api.use(async (c, next) => {
@@ -108,22 +137,17 @@ export function createApp(options: AppOptions) {
     return next()
   })
 
-  /** They have deleted everything, and this page has yet to do the same. */
-  const gone = (c: Context) => c.json({ error: "forgotten" }, 410)
-
   api.get("/sync", async (c) => {
-    const { key, userId, fromCookie, forgotten } = await identify(c, sql)
-    if (forgotten) return gone(c)
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
     const pulled = await pull(sql, {
       epoch: c.req.query("epoch") ?? null,
       since: toCursor(c.req.query("since")),
       votesSince: toCursor(c.req.query("votesSince")),
-      userId,
+      userId: me?.id ?? null,
     })
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
-    // Somebody we know, whose browser has lost the cookie.
-    if (key && userId && !fromCookie) remember(c, key, isSecure(c))
-    return c.json({ ...pulled, key: userId ? key : null, contact, review } satisfies SyncResponse)
+    return c.json({ ...pulled, me, contact, review } satisfies SyncResponse)
   })
 
   api.post("/push", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
@@ -132,42 +156,103 @@ export function createApp(options: AppOptions) {
     if (!push) return c.json({ error: "invalid" }, 400)
     if (!answers.take(caller(c), push.votes.length)) return slowDown(c)
 
-    let { key, userId, forgotten } = await identify(c, sql)
-    if (forgotten) return gone(c)
-    if (!userId && push.votes.length + push.questions.length > 0) {
-      if (!newPeople.take(caller(c))) return slowDown(c)
-      key ??= randomBytes(24).toString("base64url")
-      userId = await register(sql, key)
-      if (!userId) return gone(c)
-    }
-
-    const asked = userId
-      ? await addQuestions(sql, userId, push.questions, {
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
+    if (!me && push.votes.length + push.questions.length > 0) return signedOut(c)
+    const asked = me
+      ? await addQuestions(sql, me.id, push.questions, {
           review,
           allow: () => newQuestions.take(caller(c)),
         })
       : []
-    if (userId) await recordVotes(sql, userId, push.votes)
+    if (me) await recordVotes(sql, me.id, push.votes)
 
     const touched = [...push.votes.map((vote) => vote[0]), ...push.questions.map((question) => question.id)]
-    const pulled = await pull(sql, { ...push, userId, touched })
+    const pulled = await pull(sql, { ...push, userId: me?.id ?? null, touched })
     if (pulled.reset) work.charge(caller(c), EVERYTHING - 1)
-    if (key && userId) remember(c, key, isSecure(c))
     // News of questions they asked earlier, besides what became of the ones they just sent.
     const earlier = pulled.asked.filter(({ id }) => !asked.some((each) => each.id === id))
-    return c.json({
-      ...pulled,
-      key: userId ? key : null,
-      asked: [...asked, ...earlier],
-      contact,
-      review,
-    } satisfies SyncResponse)
+    return c.json({ ...pulled, me, asked: [...asked, ...earlier], contact, review } satisfies SyncResponse)
   })
 
-  api.delete("/me", async (c) => {
-    // This leaves a line in the database, the same as somebody new.
-    if (!newPeople.take(caller(c))) return slowDown(c)
-    await forget(c, sql)
+  api.post("/signin", bodyLimit({ maxSize: 8 * 1024 }), (c) =>
+    signIns.take(caller(c)) ? signIn.start(c) : slowDown(c),
+  )
+  api.post("/signout", async (c) => {
+    await sessions.end(c)
+    return c.json({ ok: true })
+  })
+
+  /** What only somebody who is signed in can ask for. */
+  const forMe = (reply: (c: Context, me: Me) => Promise<Response>) => async (c: Context) => {
+    const me = await sessions.check(c)
+    if (me instanceof Response) return me
+    return me ? reply(c, me) : signedOut(c)
+  }
+
+  api.delete(
+    "/me",
+    forMe(async (c, me) => {
+      // This leaves a line in the database, the same as somebody new.
+      if (!allowNew(c)) return slowDown(c)
+      await forget(sql, [me.id])
+      await sessions.end(c)
+      return c.json({ ok: true })
+    }),
+  )
+
+  api.get(
+    "/circle",
+    forMe(async (c, me) => {
+      const since = toCursor(c.req.query("since"))
+      const refreshing = await refresher.refreshIfOld(me)
+      const circle = await inTurn(me.id, () => readCircle(sql, me, { epoch: c.req.query("epoch") ?? null, since }))
+      if (!circle) return slowDown(c, 2)
+      if (circle.reset) work.charge(caller(c), EVERYTHING - 1)
+      // Somebody opens the app. If a new list is on its way, they have to ask for everything once more.
+      const cursor = (since === 0 && refreshing) || !circle.ready ? 0 : circle.cursor
+      return c.json({ ...circle, cursor } satisfies CircleResponse)
+    }),
+  )
+  api.get(
+    "/people",
+    forMe(async (c, me) => {
+      work.charge(caller(c), EVERYTHING - 1)
+      await refresher.refreshIfOld(me)
+      const people = await inTurn(me.id, () => readPeople(me))
+      return people ? c.json(people satisfies PeopleResponse) : slowDown(c, 2)
+    }),
+  )
+  api.get(
+    "/people/:did",
+    forMe(async (c, me) => {
+      const did = c.req.param("did") ?? ""
+      const mine = did === me.did
+      if (!mine && !profiles.take(me.did)) return slowDown(c, 300)
+      const missing = () => c.json({ error: "not found" }, 404)
+      if (!isDid(did)) return missing()
+      // Whoever is blocked hears the same as if the other one were not here, and after the same time. So Bluesky
+      // is asked in any case.
+      const [profile, blocked] = await Promise.all([
+        readProfile(sql, me, did),
+        mine ? false : isBlocked(me.did, did).catch(() => "unknown"),
+      ])
+      if (blocked === "unknown") {
+        // Not all of it, or somebody could have us ask Bluesky as fast as they like.
+        profiles.charge(me.did, -0.9)
+        return c.json({ error: "unavailable" }, 503)
+      }
+      // If this fails, the next refresh of their lists does the same.
+      if (blocked) void part(sql, me.did, [did]).catch(() => {})
+      return profile && !blocked ? c.json(profile satisfies Profile) : missing()
+    }),
+  )
+
+  // What this browser said when nobody had to sign in.
+  api.get("/before", async (c) => c.json({ answers: await countBefore(c, sql) }))
+  api.delete("/before", async (c) => {
+    if (!allowNew(c)) return slowDown(c)
+    await forgetBefore(c, sql)
     return c.json({ ok: true })
   })
 
@@ -200,13 +285,13 @@ export function createApp(options: AppOptions) {
      * In a rush, or without the database, the page still comes, just without the questions in it.
      * The app shows what the browser has, and keeps asking for the rest.
      */
-    const page = (render: (c: Context, identity: Identity) => Promise<Response>) => async (c: Context) => {
+    const page = (render: (c: Context, reader: Reader) => Promise<Response>) => async (c: Context) => {
       if (!work.take(caller(c))) return pages.shell(c)
       try {
-        const identity = await identify(c, sql)
-        // Newcomers all get the same page, which is made once. Anybody else gets their own.
-        if (identity.userId) work.charge(caller(c), EVERYTHING - 1)
-        return await render(c, identity)
+        const me = await sessions.find(c)
+        // Visitors all get the same page, which is made once. Anybody else gets their own.
+        if (me) work.charge(caller(c), EVERYTHING - 1)
+        return await render(c, { me })
       } catch (error) {
         console.error("A page had to go without its questions:", (error as Error).message)
         return pages.shell(c)
@@ -216,11 +301,16 @@ export function createApp(options: AppOptions) {
     app.get("/topics", page(pages.named("Topics")))
     app.get("/ask", page(pages.named("Ask a question")))
     app.get("/you", page(pages.named("You")))
-    // For the owners. No link leads there, and it is of no use to anybody without the key.
-    app.get("/review", (c) => {
+    app.get("/people", page(pages.named("People")))
+    app.get("/privacy", page(pages.named("Privacy")))
+    const unlisted = (name: string) => (c: Context) => {
       c.header("X-Robots-Tag", "noindex")
-      return page(pages.named("Review"))(c)
-    })
+      return page(pages.named(name))(c)
+    }
+    // It says nothing about who that is, or whether they are here. Only somebody who is signed in gets to know.
+    app.get("/u/:did", unlisted("Profile"))
+    // For the owners. No link leads there, and it is of no use to anybody without the key.
+    app.get("/review", unlisted("Review"))
     app.get("/t/:id", page(pages.topic))
     app.get("/q/:id", page(pages.question))
     app.get("/shell", (c) => pages.shell(c))

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { QuestionRow } from "@/components/question-row"
+import { useMatching } from "@/lib/matching"
 
 const BATCH = 20
 
@@ -9,15 +10,21 @@ export function QuestionList({
   shown,
   onMore,
   within,
+  search,
 }: {
   ids: string[]
   shown: number
   onMore: (shown: number) => void
   within: string | null
+  search: string
 }) {
   const [end, setEnd] = useState<HTMLElement | null>(null)
+  const list = useRef<HTMLOListElement>(null)
   const more = useRef(() => {})
   more.current = () => onMore(shown + BATCH)
+  const rows = useMemo(() => ids.slice(0, shown), [ids, shown])
+  // It may be the topic that somebody was looking for.
+  useMatching("in-list", list, "h3 a, .meta a", search, rows)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new observer reports at once if the end is still in sight
   useEffect(() => {
@@ -31,8 +38,8 @@ export function QuestionList({
 
   return (
     <>
-      <ol>
-        {ids.slice(0, shown).map((id) => (
+      <ol ref={list} data-search={search || undefined} className="question-list">
+        {rows.map((id) => (
           <QuestionRow key={id} id={id} within={within} />
         ))}
       </ol>
@@ -43,9 +50,12 @@ export function QuestionList({
 
 export function SkeletonRows() {
   return (
-    <div className="skeleton" aria-hidden>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <div key={n} className="skeleton-row" />
+    <div className="skeleton-rows" aria-hidden>
+      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+        <div key={n} className="skeleton-row">
+          <i />
+          <i />
+        </div>
       ))}
     </div>
   )

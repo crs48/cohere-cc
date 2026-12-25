@@ -1,24 +1,17 @@
-import { type FormEvent, type ReactNode, useDeferredValue, useId, useMemo, useState } from "react"
-import { leafTopic, TopicSelect } from "@/components/topic-select"
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+import { type FormEvent, type KeyboardEvent, useDeferredValue, useMemo, useRef, useState } from "react"
+import { AskedBy } from "@/components/asked-by"
+import { Composer } from "@/components/composer"
+import { Confirm } from "@/components/confirm"
+import { leafTopic } from "@/components/topic-select"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
 import { similar, simplify } from "@/lib/arrange"
 import { explain } from "@/lib/asking"
+import { useMakingRoom } from "@/lib/making-room"
 import { type Notice, notify } from "@/lib/notice"
 import { settle } from "@/lib/review"
 import { navigate } from "@/lib/router"
 import { engine, store, useSubject } from "@/sync/client"
-import { bodyLength, checkBody, MAX_BODY, tidyBody } from "../../shared/ask.ts"
+import { checkBody, tidyBody } from "../../shared/ask.ts"
 import type { Question } from "../../shared/protocol.ts"
 import type { Settled, Verdict } from "../../shared/review.ts"
 
@@ -37,10 +30,10 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
   }
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const id = useId()
+  const list = useRef<HTMLUListElement>(null)
+  useMakingRoom(list)
 
   const body = tidyBody(text)
-  const left = MAX_BODY - bodyLength(body)
   const typed = useDeferredValue(body)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the questions live in the store
   const close = useMemo(() => similar(store.questions.values(), typed), [typed, catalogue])
@@ -67,7 +60,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
     }
     setBusy(false)
   }
-  const publish = (event: FormEvent) => {
+  const publish = (event: FormEvent | KeyboardEvent) => {
     event.preventDefault()
     const wrong = checkBody(body) ?? (isTaken ? "duplicate" : null)
     if (wrong) setProblem(describe(wrong))
@@ -76,124 +69,79 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
   }
 
   return (
-    <li className="border-t">
+    <li data-key={question.id}>
       <form
         id={question.id}
         tabIndex={-1}
         aria-label={question.body}
         aria-busy={busy}
         onSubmit={publish}
-        className="px-4 pt-4 pb-5 transition-opacity outline-none focus-visible:bg-muted/50 aria-busy:pointer-events-none aria-busy:opacity-50 lg:px-5"
+        className="review-card"
         noValidate
       >
-        <Textarea
-          aria-label="Question"
-          rows={3}
-          value={text}
-          onChange={(event) => change({ text: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return
-            // It is one line. And nobody should publish something by hitting one key too many.
+        {question.by && <AskedBy person={question.by} className="px-4 pt-3 -mb-1" />}
+        <Composer
+          label="Question"
+          text={text}
+          onText={(text) => change({ text })}
+          topicId={leafTopic(topicId)}
+          onTopic={(topicId) => change({ topicId })}
+          onEnter={(event) => {
+            // Nobody should publish something by hitting one key too many.
             event.preventDefault()
             if (event.metaKey || event.ctrlKey) publish(event)
           }}
-          aria-describedby={`${id}-problem`}
-          aria-invalid={left < 0 || undefined}
-          className="min-h-11 text-[1.0625rem] leading-snug font-medium md:text-[1.0625rem]"
-        />
-        <div className="mt-1.5 mb-2 flex min-h-5 justify-between gap-4 text-[0.8125rem]">
-          <p id={`${id}-problem`} role="alert" className="text-destructive">
-            {problem}
-          </p>
-          <p className={left < 0 ? "shrink-0 text-destructive" : "shrink-0 text-muted-foreground"}>
-            <span className="tabular-nums">{left}</span> <span className="sr-only">characters </span>left
-          </p>
-        </div>
-        <TopicSelect
-          aria-label="Topic"
-          value={leafTopic(topicId)}
-          onChange={(event) => change({ topicId: event.target.value })}
+          problem={problem}
         />
         {close.length > 0 && (
-          <div className="mt-4">
-            <h2 className="mb-1 text-sm font-semibold">Similar questions</h2>
-            <ul className="divide-y">
+          <div className="border-t px-4 pt-3 pb-1">
+            <h2 className="text-2sm font-medium text-muted-foreground">Similar questions</h2>
+            <ul ref={list}>
               {close.map((other) => (
-                <li key={other.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
-                  <p className="min-w-[min(10rem,100%)] flex-1 text-[0.9375rem] leading-snug text-pretty">
+                <li
+                  key={other.id}
+                  data-key={other.id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-2.5 last:border-b-0"
+                >
+                  <p className="min-w-[min(10rem,100%)] flex-1 text-md leading-snug text-pretty lg:text-sm">
                     {other.body}
                   </p>
                   <Confirm
-                    label="Same as this"
+                    trigger={
+                      <Button variant="outline" size="lg" className="lg:h-7 lg:text-2sm">
+                        Same as this
+                      </Button>
+                    }
                     title="Join the two?"
                     action="Join them"
-                    onConfirm={() => send({ action: "merge", into: other.id })}
+                    onConfirm={() => void send({ action: "merge", into: other.id })}
                   >
-                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and their answer moves there. This can’t be undone.`}
+                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and can answer that one. This can’t be undone.`}
                   </Confirm>
                 </li>
               ))}
             </ul>
           </div>
         )}
-        <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
-          <Button type="submit" size="lg" className="h-11 text-[0.9375rem]">
-            Publish
-          </Button>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 border-t p-2.5 lg:flex lg:justify-end">
           <Confirm
-            label="Decline"
+            trigger={
+              <Button variant="outline" size="lg" className="h-11 text-md lg:h-8 lg:px-3 lg:text-2sm">
+                Decline
+              </Button>
+            }
             title="Decline this question?"
             action="Decline it"
-            className="h-11 text-[0.9375rem]"
-            onConfirm={() => send({ action: "decline" })}
+            onConfirm={() => void send({ action: "decline" })}
           >
             {`Whoever asked “${question.body}” hears that it wasn’t approved, and nobody can ask it again in the same words. This can’t be undone.`}
           </Confirm>
+          <Button type="submit" size="lg" className="h-11 text-md lg:h-8 lg:px-3 lg:text-2sm">
+            Publish
+          </Button>
         </div>
       </form>
     </li>
-  )
-}
-
-function Confirm({
-  label,
-  title,
-  action,
-  className,
-  onConfirm,
-  children,
-}: {
-  label: string
-  title: string
-  action: string
-  className?: string
-  onConfirm: () => void
-  children: ReactNode
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger render={<Button variant="outline" size="lg" className={className} />}>
-        {label}
-      </AlertDialogTrigger>
-      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">{children}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button
-            onClick={() => {
-              setOpen(false)
-              onConfirm()
-            }}
-          >
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }
 

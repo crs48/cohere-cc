@@ -1,109 +1,170 @@
-import { ChevronLeft, Share } from "lucide-react"
-import { useMemo } from "react"
+import { Share } from "lucide-react"
+import { type ReactNode, useMemo, useRef } from "react"
 import { Answers } from "@/components/answers"
-import { Header } from "@/components/chrome"
+import { AroundYou } from "@/components/around"
+import { AskedBy } from "@/components/asked-by"
+import { Caring } from "@/components/caring"
+import { Column, Header } from "@/components/chrome"
+import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
-import { Count, QuestionRow, Trail } from "@/components/question-row"
+import { Count, QuestionRow } from "@/components/question-row"
+import { SitButton } from "@/components/sit-sign"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Waiting } from "@/components/waiting"
+import { TopicPath } from "@/components/where"
+import { takeBack, useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
-import { notify } from "@/lib/notice"
-import { formatCount, shares } from "@/lib/numbers"
-import { Link } from "@/lib/router"
+import { titleOf } from "@/lib/parts"
+import { type Look, usePresence } from "@/lib/presence"
+import { Link, usePlace } from "@/lib/router"
+import { shareQuestion } from "@/lib/sharing"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/client"
 
 /** One question on a page of its own, for sharing. */
 export function QuestionPage({ id }: { id: string }) {
+  const { key } = usePlace()
   const question = useQuestion(id)
+  const { choice } = useView(id)
+  const answered = choice !== null
   const { caughtUp, online } = useConnection()
   useSubject("catalogue")
   useTitle(question?.body)
+  const more = useMore(id, question?.topicId)
+  const all = useMemo(() => [id, ...more], [id, more])
+  // The keys are about this question, answered or not, until you go on to another one.
+  useStart(key, all, { atFirst: true })
 
+  if (!question && (caughtUp || !online)) {
+    return (
+      <Nowhere title="This question isn’t here">
+        {caughtUp ? "It may have been taken down." : "It will load when you are back online."}
+      </Nowhere>
+    )
+  }
+  if (!question) {
+    return (
+      <>
+        <Header back />
+        <SkeletonRows />
+      </>
+    )
+  }
+  const waiting = store.isWaiting(id)
   return (
     <>
-      <Header />
-      {question ? (
-        <>
-          <article className="px-4 pt-2 pb-6 lg:px-5">
-            <div className="mb-3 flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
-              <Trail topicId={question.topicId} within={null} />
+      <Header back title={<TopicPath topicId={question.topicId} inBar />}>
+        {!waiting && <ShareButton id={id} text={question.body} />}
+      </Header>
+      <Column>
+        <article
+          id="question"
+          data-question={id}
+          data-answered={answered || undefined}
+          className="px-5 pt-1 pb-8 lg:max-w-2xl lg:pt-9 lg:pb-10"
+        >
+          <div data-moves>
+            <div
+              data-rise
+              className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-2sm text-muted-foreground"
+            >
+              <span className="lg:hidden">
+                <TopicPath topicId={question.topicId} />
+              </span>
               <Count id={id} />
             </div>
-            <h1 className="mb-6 text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">
+            <h1
+              id={titleOf(id)}
+              tabIndex={-1}
+              data-shared={`q/${id}`}
+              className="mb-6 text-2xl leading-[1.25] font-semibold text-balance outline-none lg:text-[1.75rem]"
+            >
               {question.body}
             </h1>
-            <Answers id={id} />
-            {store.isWaiting(id) ? (
-              <Waiting id={id} />
-            ) : (
-              <>
-                <Breakdown id={id} />
-                <ShareButton id={id} text={question.body} />
-                {store.contact && <Report id={id} text={question.body} to={store.contact} />}
-              </>
-            )}
-          </article>
-          <More id={id} topicId={question.topicId} />
-        </>
-      ) : caughtUp || !online ? (
-        <div className="px-6 py-16 text-center">
-          <h1 className="mb-1 text-lg font-semibold">This question isn’t here</h1>
-          <p className="mb-5 text-muted-foreground">
-            {caughtUp ? "It may have been taken down." : "It will load when you are back online."}
-          </p>
-          <Link to="/" className={buttonVariants({ size: "lg" })}>
-            See all questions
-          </Link>
-        </div>
-      ) : (
-        <SkeletonRows />
-      )}
+            <Answers id={id} open exact={!waiting} />
+            <Caring id={id} />
+            {!waiting && <AroundYou id={id} />}
+            {question.by && <AskedBy person={question.by} className="mt-6" />}
+            {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
+            {!waiting && <Undecided id={id} shown={!choice} />}
+            <TakeBack id={id} shown={answered} />
+          </div>
+          {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
+        </article>
+        {more.length > 0 && <More ids={more} />}
+      </Column>
     </>
   )
 }
 
-/** The exact numbers behind the bar. */
-function Breakdown({ id }: { id: string }) {
-  const view = useView(id)
-  if (view.choice === null) {
-    return <p className="mt-4 text-sm text-muted-foreground">Answer to see where everyone else stands.</p>
-  }
-  const share = shares(view)
+const GONE: Look = { opacity: (out) => 1 - out }
+
+const Invitation = ({ shown }: { shown: boolean }) => (
+  <Line shown={shown} className="mt-4">
+    Answer to see where everyone else stands.
+  </Line>
+)
+
+/** Whoever has not answered, or has passed, may want to take some time for it. */
+const Undecided = ({ id, shown }: { id: string; shown: boolean }) => (
+  <Line shown={shown} className="mt-3 -mb-3">
+    <SitButton id={id} />
+  </Line>
+)
+
+/** Rarely needed, and so it is quiet. But whoever has second thoughts about something with their name on it has to find it. */
+const TakeBack = ({ id, shown }: { id: string; shown: boolean }) => (
+  <Line shown={shown} className="mt-5 -mb-3">
+    <button
+      type="button"
+      onClick={() => takeBack(id)}
+      className="-mx-2 inline-flex min-h-11 items-center rounded-lg px-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring-soft active:bg-lens lg:min-h-8 lg:rounded-md"
+    >
+      Take back my answer
+    </button>
+  </Line>
+)
+
+/** How far down something is in what it is a part of, to a fraction of a pixel. */
+const topOf = (element: HTMLElement): number =>
+  element.getBoundingClientRect().top - (element.offsetParent?.getBoundingClientRect().top ?? 0)
+
+/** It fades where it was once it is no longer true, and nothing waits for that. */
+function Line({ shown, className, children }: { shown: boolean; className: string; children: ReactNode }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  const was = useRef<number>(undefined)
+  // Until the answer has been drawn, it is where it was. After that, there are numbers in between.
+  if (shown) was.current = undefined
+  else if (line.current) was.current ??= topOf(line.current)
+  if (!usePresence(shown, line, GONE, { belongs: true })) return null
   return (
-    <table className="mt-5 w-full text-sm tabular-nums">
-      <caption className="sr-only">All answers</caption>
-      <tbody>
-        {(["disagree", "pass", "agree"] as const).map((name) => (
-          <tr key={name} className="border-t">
-            <th scope="row" className="py-2 text-left font-normal capitalize">
-              <span className="mr-2 inline-block size-2 rounded-full" style={{ background: `var(--${name})` }} />
-              {name}
-            </th>
-            <td className="py-2 text-right text-muted-foreground">{formatCount(view[name])}</td>
-            <td className="w-16 py-2 text-right font-medium">{`${share[name]}%`}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <p
+      ref={line}
+      data-rise
+      inert={!shown}
+      className={cn("text-2sm text-muted-foreground", shown ? className : "absolute")}
+      style={shown ? undefined : { top: was.current }}
+    >
+      {children}
+    </p>
   )
 }
 
+/** Up in the bar, where a list has its search. */
 function ShareButton({ id, text }: { id: string; text: string }) {
-  const share = async () => {
-    const url = `${location.origin}/q/${id}`
-    try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: text, url })
-      await navigator.clipboard.writeText(url)
-      notify("Link copied")
-    } catch (error) {
-      // Closing the share sheet is not a problem.
-      if ((error as Error).name !== "AbortError") notify(url)
-    }
-  }
   return (
-    <Button variant="outline" size="lg" className="mt-5 h-11 w-full text-[0.9375rem]" onClick={share}>
-      <Share /> Share this question
+    <Button
+      variant="ghost"
+      size="lg"
+      aria-label="Share this question"
+      data-rise="fade"
+      data-same="share"
+      className="size-11 px-0 lg:h-8 lg:w-auto lg:px-2.5 lg:text-2sm lg:text-muted-foreground"
+      onClick={() => shareQuestion(id, text)}
+    >
+      <Share className="size-5 lg:size-4" strokeWidth={1.75} />
+      <span className="max-lg:hidden">Share</span>
     </Button>
   )
 }
@@ -112,7 +173,7 @@ function Report({ id, text, to }: { id: string; text: string; to: string }) {
   const body = `${location.origin}/q/${id}\n“${text}”\n\n`
   const mail = `mailto:${to}?subject=${encodeURIComponent("A question on Cohere")}&body=${encodeURIComponent(body)}`
   return (
-    <p className="mt-4 text-center text-sm text-balance text-muted-foreground">
+    <p data-moves data-rise className="mt-6 text-2sm text-pretty text-muted-foreground">
       Is something wrong with this question? Write to{" "}
       <a href={mail} className="wrap-anywhere underline">
         {to}
@@ -121,30 +182,38 @@ function Report({ id, text, to }: { id: string; text: string; to: string }) {
   )
 }
 
+const NONE: string[] = []
+
 /** Somebody who came for one question may well stay for a few more. */
-function More({ id, topicId }: { id: string; topicId: string }) {
+function useMore(id: string, topicId: string | undefined): string[] {
   const catalogue = useSubject("catalogue")
   // Chosen once, so that they stay put while they are answered.
   // biome-ignore lint/correctness/useExhaustiveDependencies: again only when there are other questions
-  const ids = useMemo(() => {
+  return useMemo(() => {
+    if (topicId === undefined) return NONE
     const wanted = { sort: "popular", show: "unanswered", search: "", seed: 0 } as const
     const near = arrange(store, { ...wanted, topicId }).ids
     const others = near.length > 5 ? [] : arrange(store, { ...wanted, topicId: null }).ids
     return [...new Set([...near, ...others])].filter((other) => other !== id).slice(0, 5)
   }, [id, topicId, catalogue])
+}
 
-  if (ids.length === 0) return null
+function More({ ids }: { ids: string[] }) {
   return (
     <section>
-      <h2 className="border-y bg-muted/60 px-4 py-2 text-sm font-semibold lg:px-5">More questions</h2>
-      <ol>
+      <h2 data-moves data-rise className="section-title ruled">
+        More questions
+      </h2>
+      <ol className="question-list">
         {ids.map((other) => (
           <QuestionRow key={other} id={other} />
         ))}
       </ol>
-      <Link to="/" className="flex h-14 items-center justify-center gap-1 text-sm font-medium hover:bg-muted">
-        <ChevronLeft className="size-4" /> All questions
-      </Link>
+      <div data-moves data-rise id="end" className="flex justify-center py-5">
+        <Link to="/" className={buttonVariants({ size: "main", variant: "outline" })}>
+          All questions
+        </Link>
+      </div>
     </section>
   )
 }

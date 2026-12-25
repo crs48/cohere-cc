@@ -3,11 +3,12 @@ import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { z } from "zod"
 import { checkBody, tidyBody } from "../shared/ask.ts"
-import type { Question } from "../shared/protocol.ts"
+import type { Person, Question } from "../shared/protocol.ts"
 import { type Queue, REVIEW_HEADER, type Settled, type Verdict } from "../shared/review.ts"
 import type { Sql, Transaction } from "./db.ts"
 import { type AskedRecord, mergedInto } from "./push.ts"
 import { rateLimit } from "./ratelimit.ts"
+import { askedBy } from "./sync.ts"
 
 /** Plenty for one sitting. The rest moves up as these are dealt with. */
 const AT_ONCE = 200
@@ -69,11 +70,14 @@ function decode(header = ""): string {
 }
 
 async function readQueue(sql: Sql): Promise<Queue> {
-  const rows = await sql<(Question & { total: number })[]>`
+  const rows = await sql<(Omit<Question, "by"> & { by: Person | null; total: number })[]>`
     select id, topic_id as "topicId", body, floor(extract(epoch from created_at) * 1000)::float8 as "createdAt",
-           count(*) over ()::int as total
-    from questions where status = 'review' order by created_at, id limit ${AT_ONCE}`
-  return { waiting: rows.map(({ total: _, ...question }) => question), total: rows[0]?.total ?? 0 }
+           ${askedBy(sql)} as by, count(*) over ()::int as total
+    from questions q where status = 'review' order by created_at, id limit ${AT_ONCE}`
+  return {
+    waiting: rows.map(({ total: _, by, ...question }) => ({ ...question, ...(by && { by }) })),
+    total: rows[0]?.total ?? 0,
+  }
 }
 
 /**
@@ -83,9 +87,9 @@ async function readQueue(sql: Sql): Promise<Queue> {
 async function settle(sql: Sql, id: string, verdict: Verdict): Promise<Settled> {
   return sql.begin(async (tx) => {
     // For a moment, nobody else changes a question or adds one with the same words, and its author
-    // cannot answer it while the answer is being moved. Reading goes on. Everybody takes these two
-    // in this order, so that nobody waits in a circle.
-    if (verdict.action === "merge") await tx`lock table votes in share row exclusive mode`
+    // cannot answer it while it is being published. Reading goes on. Everybody takes these two in this
+    // order, so that nobody waits in a circle.
+    if (verdict.action === "publish") await tx`lock table votes in share row exclusive mode`
     await tx`lock table questions in share row exclusive mode`
 
     const [question] = await tx<Omit<AskedRecord, "id">[]>`
@@ -112,7 +116,8 @@ async function publish(tx: Transaction, id: string, edited: { body: string; topi
   if (!check!.topic) return { problem: "topic" }
   if (check!.same) return { problem: "duplicate", into: check!.same }
 
-  // To everybody else it is new only now, so it goes to the top of the new ones.
+  // To everybody else it is new only now, so it goes to the top of the new ones. If the words are others now, the
+  // database takes back what has been said about them (see ask_again in the migrations).
   await tx`
     update questions set status = 'live', body = ${body}, topic_id = ${edited.topicId}, created_at = now()
     where id = ${id}`
@@ -123,13 +128,8 @@ async function merge(tx: Transaction, id: string, into: string): Promise<Settled
   const [target] = await tx`select from questions where id = ${into} and status = 'live'`
   if (!target) return { problem: "into" }
 
-  // Its author may have answered the other one as well. Then that is the answer that counts.
-  await tx`
-    insert into votes (user_id, question_id, choice, answered_at, day)
-    select user_id, ${into}, choice, answered_at, day from votes where question_id = ${id}
-    on conflict do nothing`
-  await tx`delete from votes where question_id = ${id}`
-  // This one may have been public before, with others joined to it. They go along as well.
+  // What its author has said about it stays with it, where nobody gets to see it. They have not said that
+  // about the other one. It may have been public before, with others joined to it, and those go along.
   await tx`update questions set merged_into = ${into} where merged_into = ${id}`
   await tx`update questions set status = 'hidden', merged_into = ${into} where id = ${id}`
   return { done: "merged", already: false }

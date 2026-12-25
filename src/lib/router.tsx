@@ -8,6 +8,10 @@ export interface Place {
   key: string
   path: string
   query: URLSearchParams
+  /** The page you have come here from, one of those that are always at hand. It stays marked while you are here. */
+  home: string
+  /** The list you have come here from: one of those pages as well, or a topic. */
+  list: string
 }
 
 const watchers = new Set<() => void>()
@@ -16,37 +20,114 @@ const scrolls = new Map<string, number>()
 const addresses = new Map<string, string>()
 const newKey = () => Math.random().toString(36).slice(2)
 
+/** What the browser keeps for us with every entry. `depth` is how many of ours come before it. */
+interface Entry {
+  key?: string
+  depth?: number
+  home?: string
+  list?: string
+  /** Something lay over the page. Apart from that, this is the same as the entry before it. */
+  over?: true
+}
+const entry = (): Entry => (history.state as Entry | null) ?? {}
+const depth = (): number => entry().depth ?? 0
+
+/** The pages that can be reached from everywhere. All others belong to the one you have come from. */
+const HOMES = new Set(["/", "/topics", "/people", "/you"])
+const isTopic = (path: string): boolean => path.startsWith("/t/")
+/** Whoever comes here from elsewhere has not been on any of them. */
+const homeOf = (path: string): string => (path.startsWith("/u/") ? "/people" : "/")
+/** Whether it is one of those or belongs to one. Where you ask a question, for one, is nowhere in particular. */
+export const isPart = (path: string): boolean => HOMES.has(path) || isTopic(path) || /^\/[qu]\//.test(path)
+
 history.scrollRestoration = "manual"
 let place = read()
+// Nothing lies over a page that has just been loaded. Nobody should have to go back twice to get away from it.
+if (entry().over) history.back()
 
 function read(): Place {
-  let key = (history.state as { key?: string } | null)?.key
-  if (!key) {
-    key = newKey()
-    history.replaceState({ key }, "")
+  if (!entry().key) history.replaceState({ key: newKey(), depth: 0 }, "")
+  const { pathname: path, search } = location
+  const { key, home = homeOf(path), list = home } = entry()
+  const isHome = HOMES.has(path)
+  return {
+    key: key!,
+    path,
+    query: new URLSearchParams(search),
+    home: isHome ? path : home,
+    list: isHome || isTopic(path) ? path : list,
   }
-  return { key, path: location.pathname, query: new URLSearchParams(location.search) }
 }
 
-function move(): void {
+/** Called just before the page changes, while it still looks the way it did. */
+export const leaving: { tell: ((from: Place, to: Place, shown: boolean) => void) | null } = { tell: null }
+
+/** `shown` is whether the way from one page to the other has been shown already. */
+function move(shown = false): void {
+  const from = place
   place = read()
   settle()
+  leaving.tell?.(from, place, shown)
   for (const callback of watchers) callback()
 }
 
-addEventListener("popstate", () => {
+/** Going back was somebody's wish here on the page, and not a gesture the browser knows of. */
+let asked = false
+/** Takes away what lies over the page, if anything does. */
+let uncover: (() => void) | null = null
+
+addEventListener("popstate", (event) => {
+  uncover?.()
+  // Going forward does not bring it up again.
+  if (entry().over) return history.back()
+  // The page below it has never been away.
+  if (entry().key === place.key) return settle()
   scrolls.set(place.key, scrollY)
-  move()
+  // Whoever swipes back sees the last page slide in. Older browsers do not say so.
+  move(!asked && event.hasUAVisualTransition !== false)
+  asked = false
 })
 
 /** Returns the key of the new place. */
 export function navigate(to: string, { replace = false } = {}): string {
   keep()
+  const { home, list } = place
+  const next = { key: newKey(), home, list }
   // Going where you already are starts the page afresh, without a second entry in the history.
-  if (replace || to === location.pathname + location.search) history.replaceState({ key: newKey() }, "", to)
-  else history.pushState({ key: newKey() }, "", to)
+  if (replace || to === location.pathname + location.search) history.replaceState({ ...next, depth: depth() }, "", to)
+  // What lies over the page is not a place to come back to.
+  else if (entry().over) history.replaceState({ ...next, depth: depth() + 1 }, "", to)
+  else history.pushState({ ...next, depth: depth() + 1 }, "", to)
   move()
   return place.key
+}
+
+/**
+ * Something has come up that covers the page. Whoever goes back then, with the button or the gesture that every phone
+ * has for it, wants to be rid of that, and not of the page. So it gets an entry of its own in the history, and going
+ * back from there calls `close`. Returns what to do once it has gone, in whichever way.
+ */
+export function cover(close: () => void): () => void {
+  if (!entry().over) history.pushState({ ...entry(), over: true }, "")
+  uncover = close
+  return () => {
+    uncover = null
+    // It may be drawn afresh, and be back at once.
+    queueMicrotask(() => !uncover && entry().over && history.back())
+  }
+}
+
+/** Whether there is somewhere on this site to go back to. */
+export const canGoBack = (): boolean => depth() > 0
+
+/** Back to where you came from. Whoever has followed a link from elsewhere goes to `otherwise`. */
+export function back(otherwise: string): void {
+  if (!canGoBack()) {
+    navigate(otherwise)
+    return
+  }
+  asked = true
+  history.back()
 }
 
 let timer = 0

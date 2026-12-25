@@ -1,0 +1,456 @@
+/*
+ * On a wide screen the page is a sheet with rounded corners. The window itself scrolls, as
+ * browsers do best, and this lies over it like a passe-partout: it covers whatever is outside.
+ */
+@layer components {
+  .frame {
+    display: none;
+  }
+  @media (min-width: 64rem) {
+    .frame {
+      display: block;
+      position: fixed;
+      z-index: 30;
+      inset: 0.5rem 0.5rem 0.5rem 15.25rem;
+      border-radius: 0.75rem;
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 0 0 100vmax var(--frame);
+      pointer-events: none;
+    }
+  }
+
+  /* The first thing the Tab key finds, and nobody else ever does. */
+  .skip {
+    position: fixed;
+    z-index: 60;
+    top: 0.75rem;
+    left: 0.75rem;
+    height: 2.25rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    outline: none;
+  }
+  .skip:not(:focus-visible) {
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+
+  /* One of a few, with a highlight that goes to the one you pick. */
+  .pill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--lens);
+    pointer-events: none;
+  }
+}
+
+/* A ring that closes as you go through a topic. */
+@layer components {
+  .progress-track {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+    opacity: 0.55;
+  }
+  .progress-part {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    transition:
+      stroke-dashoffset 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 150ms;
+  }
+  .progress-tick {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    /* A little more than all of it, or Safari shows the round end of what is not there yet. */
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.15;
+    transition: stroke-dashoffset 250ms 250ms;
+  }
+  [data-done] > .progress-tick {
+    stroke-dashoffset: 0;
+  }
+
+  /* A finger needs more room than there is to see. */
+  .roomy::after {
+    content: "";
+    position: absolute;
+    inset: -0.4375rem 0;
+  }
+
+  /* With very large text there is more than fits. It fades out at the end, which says that it goes on. */
+  .tabs-scroll {
+    min-width: 0;
+    /* Room for a finger above and below, and for the ring around the first one. */
+    margin: -0.4375rem -0.5rem -0.4375rem -0.25rem;
+    padding: 0.4375rem 0.75rem 0.4375rem 0.25rem;
+    overflow-x: auto;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 0.75rem);
+    mask-image: linear-gradient(to left, transparent, #000 0.75rem);
+  }
+
+  /* What reacts to a mouse does so at once, and takes its time to let go. */
+  .tab,
+  .nav-item {
+    color: var(--muted-foreground);
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+  .tab:hover,
+  .nav-item:hover {
+    color: var(--foreground);
+    transition: none;
+  }
+  .tab:is([aria-current], [aria-pressed="true"]),
+  .nav-item[aria-current] {
+    color: var(--foreground);
+  }
+  .tab > .pill {
+    z-index: -1;
+  }
+  /* You, among the pages. A picture cannot get bolder as the signs do, so it gets a ring. */
+  .tab[aria-current] .me {
+    box-shadow:
+      0 0 0 1.5px var(--background),
+      0 0 0 3px var(--foreground);
+  }
+  /* What a finger comes down on says so. */
+  .tab:active {
+    color: var(--foreground);
+    transition: none;
+  }
+  .tab:active:not([aria-current], [aria-pressed="true"], .tab-bar > *) {
+    background: var(--lens);
+  }
+  .tab :is(svg, .me) {
+    transition: transform 150ms;
+  }
+  .tab:active :is(svg, .me) {
+    transform: scale(0.9);
+    transition-duration: 60ms;
+  }
+  @media (hover: hover) {
+    .nav-item:hover {
+      background: var(--lens-soft);
+    }
+  }
+  .nav-item[aria-current],
+  .nav-item:active {
+    background: var(--lens);
+  }
+  .nav-item[aria-current]:active {
+    background: var(--lens-edge);
+  }
+
+  /* Something new behind a choice, where there is no room to say how much. */
+  .news {
+    position: absolute;
+    top: 0.3125rem;
+    right: 0;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 99px;
+    background: var(--foreground);
+  }
+}
+
+/* What is in a box may be more than fits. It fades out where it goes on. */
+@layer components {
+  .fading {
+    --before: 0px;
+    --more: 0px;
+    -webkit-mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+    mask-image: linear-gradient(transparent, #000 var(--before) calc(100% - var(--more)), transparent);
+  }
+  .fading[data-before] {
+    --before: 1.75rem;
+  }
+  .fading[data-more] {
+    --more: 1.75rem;
+  }
+}
+
+/* Where something is, from the outside in. */
+@layer components {
+  .crumbs,
+  .crumb {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    column-gap: 0.25rem;
+  }
+  .crumbs {
+    font-size: 0.8125rem;
+    letter-spacing: -0.006em;
+    color: var(--muted-foreground);
+  }
+  .crumb {
+    flex-shrink: 0;
+  }
+  .crumb > svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    opacity: 0.7;
+  }
+  .crumbs a {
+    border-radius: 0.25rem;
+    outline: none;
+  }
+  .crumbs a:hover {
+    color: var(--foreground);
+  }
+  .crumbs a:focus-visible {
+    box-shadow: 0 0 0 2px var(--ring-soft);
+  }
+  @media not all and (min-width: 64rem) {
+    /* Large enough for a finger, and with very large text on more than one line. */
+    .crumbs {
+      flex-wrap: wrap;
+    }
+    .crumbs a {
+      position: relative;
+      margin-inline: -0.25rem;
+      padding: 0.375rem 0.25rem;
+    }
+    .crumbs a::after {
+      content: "";
+      position: absolute;
+      inset: -0.5rem 0;
+    }
+  }
+
+  /* A word with an explanation behind it. */
+  .explained {
+    text-decoration: underline dotted;
+    text-decoration-color: var(--faint);
+    text-underline-offset: 0.1875rem;
+    cursor: help;
+  }
+}
+
+/* Topics next to each other on a phone, one of them filled if you are in it. */
+@layer components {
+  .chips {
+    position: relative;
+    display: flex;
+    gap: 0.375rem;
+    width: max-content;
+    padding-inline: 1.25rem;
+  }
+  .chip {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 2rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    outline: none;
+  }
+  @media (hover: hover) {
+    .chip:hover {
+      background: var(--muted);
+    }
+  }
+  .chip:active {
+    background: var(--lens);
+  }
+  .chip:focus-visible {
+    box-shadow: 0 0 0 2px var(--ring-soft);
+  }
+  .chip[aria-current] {
+    border-color: var(--foreground);
+    background: var(--foreground);
+    color: var(--background);
+  }
+  /* On its way from one to the other, the filling is a window onto a second row, which has it all over. */
+  .chips > .filled {
+    position: absolute;
+    inset: 0;
+    background: var(--foreground);
+    color: var(--background);
+    pointer-events: none;
+  }
+  .filled > .chip {
+    border-color: transparent;
+    background: none;
+    color: inherit;
+  }
+  .chips[data-filling] > .chip[aria-current] {
+    border-color: var(--border);
+    background: none;
+    color: inherit;
+  }
+}
+
+@layer components {
+  .toolbar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    height: 3rem;
+    padding-inline: 0.875rem 1.25rem;
+    background: var(--background);
+  }
+  /* What to show, and in which order: above the questions, and above the people. */
+  .toolbar,
+  .choices {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--muted-foreground);
+  }
+  .toolbar::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--border);
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  .toolbar[data-stuck]::after,
+  header:has(~ .toolbar[data-searching][data-stuck])::after {
+    opacity: 1;
+  }
+  @media (max-width: 63.9375rem) {
+    /* In a search it goes under the field, just as far as nothing is left of it. */
+    .toolbar[data-searching] {
+      top: 0.5rem;
+    }
+    header:has(~ .toolbar[data-searching])::after {
+      content: "";
+      position: absolute;
+      z-index: 20;
+      inset: auto 0 0;
+      height: 1px;
+      background: var(--border);
+      opacity: 0;
+      transition: opacity 150ms;
+    }
+  }
+  @media (min-width: 24.375rem) {
+    .toolbar {
+      padding-left: 0.8125rem;
+    }
+    .toolbar,
+    .choices {
+      font-size: 0.875rem;
+      letter-spacing: -0.008em;
+    }
+  }
+  @media (min-width: 64rem) {
+    .toolbar {
+      top: 3.5rem;
+      height: 2.75rem;
+      padding-inline: calc(var(--aside) + 0.625rem);
+    }
+    .toolbar,
+    .choices {
+      font-size: 0.8125rem;
+      letter-spacing: -0.006em;
+    }
+  }
+
+  /* The menu itself lies over what you see of it: iPhones zoom in on small letters, and it would be as wide as its longest choice. */
+  .filter {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.1875rem;
+    height: 1.75rem;
+    padding: 0 0.4375rem 0 0.625rem;
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px var(--border);
+    font-size: 0.75rem;
+  }
+  .filter[data-active] {
+    box-shadow: inset 0 0 0 1px var(--foreground);
+    color: var(--foreground);
+  }
+  .filter > select {
+    position: absolute;
+    inset: -0.5rem;
+    appearance: none;
+    opacity: 0;
+    font-size: 1rem;
+  }
+  .filter:has(> select:focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px var(--border),
+      0 0 0 2px var(--ring-soft);
+  }
+  .filter > svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+  @media (min-width: 64rem) {
+    .filter {
+      display: none;
+    }
+  }
+}
+
+/* Where the colours are the reader's own, what has been picked needs an edge, because its ground is gone. */
+@media (forced-colors: active) {
+  .chip,
+  .filter {
+    outline: 1px solid;
+  }
+  .pill,
+  .nav-item[aria-current],
+  .chip[aria-current] {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+  .tab-bar [aria-current] {
+    text-decoration: underline;
+  }
+}
+
+@layer components {
+  /* What a part of a page is called. */
+  .section-title {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.875rem 1.25rem 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    color: var(--muted-foreground);
+  }
+  /* A line above it, and on a wide screen as long as those between the questions below it. */
+  .ruled {
+    position: relative;
+  }
+  .ruled::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--border);
+  }
+  @media (min-width: 64rem) {
+    .ruled::before {
+      inset-inline: 1.25rem;
+    }
+  }
+}

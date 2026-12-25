@@ -1,13 +1,15 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Header } from "@/components/chrome"
+import { Column, Header, PAGE_TITLE, PageTitle, Title } from "@/components/chrome"
 import { SkeletonRows } from "@/components/question-list"
 import { ReviewCard } from "@/components/review-card"
 import { Button } from "@/components/ui/button"
+import { useMakingRoom } from "@/lib/making-room"
 import { plural } from "@/lib/numbers"
 import { forgetKey, queue, refresh, reviewKey, trouble } from "@/lib/review"
 import { useSignal } from "@/lib/signal"
 import { useTitle } from "@/lib/title"
+import { cn } from "@/lib/utils"
 import { store, useConnection, useSubject } from "@/sync/client"
 
 /** Each of them comes with every topic to pick from, so not too many at a time. */
@@ -19,8 +21,11 @@ export function Review() {
   useTitle("Review")
   return (
     <>
-      <Header />
-      {key ? <Queue /> : <KeyForm />}
+      {/* The list has a heading of its own, and a page has only one. */}
+      <Header title={key ? <p className="font-medium">Review</p> : <Title>Review</Title>} />
+      <Column>
+        <div className="lg:max-w-2xl lg:pt-9">{key ? <Queue /> : <KeyForm />}</div>
+      </Column>
     </>
   )
 }
@@ -45,9 +50,9 @@ function KeyForm() {
   }
 
   return (
-    <form onSubmit={submit} className="px-4 pt-1 pb-6 lg:px-5" noValidate>
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">Review</h1>
-      <p className="mb-5 text-pretty text-muted-foreground">
+    <form onSubmit={submit} data-rise className="px-5 pt-1 pb-6" noValidate>
+      <PageTitle>Review</PageTitle>
+      <p className="mt-1 mb-5 text-sm text-pretty text-muted-foreground">
         This is where the people who run Cohere read new questions before everybody else gets to see them.
       </p>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
@@ -60,12 +65,12 @@ function KeyForm() {
         autoComplete="current-password"
         aria-invalid={problem !== null || undefined}
         aria-describedby={`${id}-problem`}
-        className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
+        className="h-11 w-full rounded-xl bg-raised px-3.5 text-base shadow-(--raised-edge) outline-none focus-visible:ring-2 focus-visible:ring-ring-soft aria-invalid:ring-1 aria-invalid:ring-destructive lg:h-9 lg:rounded-lg lg:text-sm"
       />
-      <p id={`${id}-problem`} role="alert" className="mt-1.5 min-h-5 text-[0.8125rem] text-destructive">
+      <p id={`${id}-problem`} role="alert" className="mt-1.5 min-h-5 text-2sm text-destructive">
         {!busy && problem}
       </p>
-      <Button type="submit" size="lg" className="mt-2 h-12 w-full text-base">
+      <Button type="submit" size="lg" className="mt-2 h-12 w-full text-base lg:h-8 lg:w-auto lg:px-3 lg:text-2sm">
         {busy ? "One moment…" : "Open"}
       </Button>
     </form>
@@ -83,6 +88,8 @@ function Queue() {
   const [cards, setCards] = useState(known?.waiting ?? [])
   const [shown, setShown] = useState(BATCH)
   const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  useMakingRoom(list)
 
   // New ones join at the end. One that somebody else has just dealt with stays where it is, or the
   // next one would slip under your finger. If you decide about it as well, you hear that it is done.
@@ -114,8 +121,8 @@ function Queue() {
 
   return (
     <>
-      <div className="px-4 pt-1 pb-4 lg:px-5">
-        <h1 ref={heading} tabIndex={-1} className="mb-1 text-2xl font-bold tracking-tight outline-none">
+      <div data-rise className="px-5 pt-1 pb-5">
+        <h1 ref={heading} tabIndex={-1} className={cn(PAGE_TITLE, "mb-1 outline-none lg:sr-only")}>
           Questions to review
         </h1>
         {problem && (
@@ -129,7 +136,7 @@ function Queue() {
         {known && (
           <p className="text-sm text-pretty text-muted-foreground">
             {known.total > 0
-              ? `${plural(known.total, "question")} waiting, the oldest first. You can change the words, but keep the meaning: whoever asked may have answered already.`
+              ? `${plural(known.total, "question")} waiting${known.total > 1 ? ", the oldest first" : ""}. You can change the words. Then whoever asked is told, and can answer it again.`
               : store.review
                 ? "Nothing is waiting. New questions show up here by themselves."
                 : "Nothing is waiting. New questions go live at once, because the server is set up that way."}
@@ -137,21 +144,26 @@ function Queue() {
         )}
       </div>
       {!known && !problem && <SkeletonRows />}
-      <ol>
+      <ol ref={list}>
         {cards.slice(0, shown).map((question) => (
           <ReviewCard key={question.id} question={question} onDone={() => remove(question.id)} />
         ))}
       </ol>
-      <div className="border-t px-4 py-5 lg:px-5">
+      <div className="px-5 pt-1 pb-6">
         {cards.length > shown && (
-          <Button variant="outline" size="lg" className="mb-5 h-11 w-full" onClick={() => setShown(shown + BATCH)}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="mb-4 h-11 w-full lg:h-9"
+            onClick={() => setShown(shown + BATCH)}
+          >
             Show more
           </Button>
         )}
         <Button
           variant="ghost"
           size="lg"
-          className="-ml-2.5 h-auto min-h-9 py-1 text-left whitespace-normal text-muted-foreground"
+          className="-ml-2.5 h-auto min-h-9 py-1 text-left whitespace-normal text-muted-foreground lg:text-2sm"
           onClick={() => {
             forgetKey()
             toTheTop()
