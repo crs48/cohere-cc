@@ -117,9 +117,13 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
       try {
         const found = accounts.find(({ did }) => did === person.did)
         const account = found ?? (await bluesky.profile(person.did, asking))
-        if (account) await saveAccount(sql, account)
-        if (!account || account.hidden) await letGo(person)
-        else if (person.old || person.follows !== account.follows) outdated.push(refresh(person, account))
+        if (account === "deleted") await letGo(person)
+        else if (account === "hidden") await hide(person)
+        else {
+          await saveAccount(sql, account)
+          const news = person.old || person.follows !== account.follows
+          if (news && !account.hidden) outdated.push(refresh(person, account))
+        }
       } catch (error) {
         stop.signal.throwIfAborted()
         log(error)
@@ -132,8 +136,16 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
   }
 
   /**
-   * Bluesky shows them to nobody, so we do the same. After a month, everything they said here goes as well, but
-   * not while they still come here themselves.
+   * Bluesky shows them to nobody, so we do the same. But they still have their account, and may come back. What
+   * they said here waits for them, so the month after which it goes has not even begun (see letGo).
+   */
+  async function hide({ id }: Somebody): Promise<void> {
+    await sql`update users set gone_at = now(), profile_at = now() where id = ${id}::bigint`
+  }
+
+  /**
+   * They have deleted their account. Nobody gets to see them any more, and after a month everything they said
+   * here goes as well, but not while they still come here themselves.
    */
   async function letGo({ id }: Somebody): Promise<void> {
     const [row] = await sql<{ late: boolean }[]>`
@@ -200,7 +212,8 @@ export async function saveAccount(sql: Sql | Transaction, account: Account): Pro
       name = ${account.name},
       avatar = ${account.avatar},
       private = ${account.private},
-      gone_at = case when ${account.hidden}::boolean then coalesce(gone_at, now()) end,
+      -- For whoever is hidden this is always now, because there still is an account (see hide).
+      gone_at = case when ${account.hidden}::boolean then now() end,
       profile_at = now()
     where did = ${account.did}`
 }
