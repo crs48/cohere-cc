@@ -116,14 +116,17 @@ export function createBluesky(standIn: string | null = null, { retryMs = 1_000, 
       return profiles.map(toAccount)
     },
 
-    /** One of them, or null if they have deleted or paused their account, or if Bluesky has closed it. */
-    async profile(did: string, asking?: Asking): Promise<Account | null> {
+    /**
+     * One of them, or what has become of them. Whoever has deactivated their account, or is suspended, can
+     * come back at any time, so they are only "hidden". If there is no such account any more, it is "deleted".
+     */
+    async profile(did: string, asking?: Asking): Promise<Account | "hidden" | "deleted"> {
       try {
         return toAccount(await ask<Profile>("actor.getProfile", [["actor", did]], asking))
       } catch (error) {
         if (!(error instanceof Refused)) throw error
-        const { code, message } = error
-        if (["AccountDeactivated", "AccountTakedown"].includes(code) || message === "Profile not found") return null
+        if (["AccountDeactivated", "AccountTakedown"].includes(error.code)) return "hidden"
+        if (error.message === "Profile not found") return "deleted"
         throw error
       }
     },

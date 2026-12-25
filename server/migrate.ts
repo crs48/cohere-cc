@@ -1,8 +1,15 @@
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import type { Sql } from "./db.ts"
 
 const LOCK = 7_264_015 // any fixed number: it keeps two starting servers from migrating at once
+/**
+ * With 300 requests a second, the files that are here needed a second try in one start of three. One that changes
+ * four tables, one after the other, can need 16. If it takes all of them first, it hardly ever needs a second one:
+ * `lock table topics, questions, users, question_stats, votes in access exclusive mode;`
+ */
+const MOST_TRIES = 20
 
 interface SeedArea {
   id: string
@@ -28,14 +35,22 @@ export async function migrate(sql: Sql, root: string): Promise<{ applied: string
     for (const file of files) {
       if (done.has(file)) continue
       const text = await readFile(join(directory, file), "utf8")
-      await connection`begin`
-      try {
-        await connection.unsafe(text)
-        await connection`insert into schema_migrations (name) values (${file})`
-        await connection`commit`
-      } catch (error) {
-        await connection`rollback`
-        throw new Error(`Migration ${file} failed: ${(error as Error).message}`, { cause: error })
+      for (let attempt = 1; ; attempt++) {
+        await connection`begin`
+        try {
+          await connection.unsafe(text)
+          await connection`insert into schema_migrations (name) values (${file})`
+          await connection`commit`
+          break
+        } catch (error) {
+          await connection`rollback`
+          // The server from before is still answering people. If one of them and this wait for each other, Postgres
+          // stops one of the two. Nothing has happened yet, so let the others finish, and begin again.
+          if (!isDeadlock(error) || attempt >= MOST_TRIES)
+            throw new Error(`Migration ${file} failed: ${(error as Error).message}`, { cause: error })
+          console.log(`Migration ${file} was in the way of a request, and begins again.`)
+          await sleep(200 + Math.random() * 300)
+        }
       }
       applied.push(file)
     }
@@ -52,6 +67,8 @@ export async function migrate(sql: Sql, root: string): Promise<{ applied: string
     connection.release()
   }
 }
+
+const isDeadlock = (error: unknown) => (error as { code?: string }).code === "40P01"
 
 /**
  * Load the starter questions from seed/questions.json.

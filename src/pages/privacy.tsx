@@ -69,7 +69,24 @@ export function Privacy() {
               at once. Your answers then disappear from every total, and the questions you asked stay without your name.
             </li>
             <li>We keep backups in case something breaks. After three months at most, you’re gone from those, too.</li>
-            <li>If your Bluesky account is deleted, everything here is deleted 30 days later.</li>
+            <li>
+              If your Bluesky account is deactivated, suspended, hidden by moderators or deleted, nobody can see you
+              here either. It can take an hour until we notice.
+            </li>
+            <li>Unless it was deleted, your answers are kept for when you come back, however long that takes.</li>
+            <li>
+              If it was deleted, everything here is deleted as well, 30 days later. If you’re still signed in here and
+              keep visiting, we wait until 30 days after your last visit.
+            </li>
+            {contact && (
+              <li>
+                If you can’t sign in any more,{" "}
+                <a href={`mailto:${contact}`} className="font-medium text-foreground underline underline-offset-2">
+                  write to us
+                </a>
+                , and we’ll delete everything.
+              </li>
+            )}
           </Part>
           <p data-rise className="text-sm text-pretty text-muted-foreground">
             <span>Cohere is for people who are 18 or older. It isn’t part of Bluesky.</span>

@@ -1017,6 +1017,7 @@ for (const [what, width, size] of [
     await expect.poll(() => broken(page)).toEqual([])
     await open("/you", me.name)
     await open("/privacy", "What others can see")
+    await expect(main(page).getByRole("link", { name: "write to us" })).toHaveAttribute("href", /^mailto:.+@/)
     await open("/u/did:plc:nobody", "This person isn’t here")
     await open("/people", "Too early to say")
     expect(await isWhole(neighbors(page).getByText(ann.name, { exact: true }))).toBe(true)

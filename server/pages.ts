@@ -95,9 +95,11 @@ export function createPages({ sql, live, contact, review, template, origin }: Pa
       finished.bodies.set(same, body)
     }
 
+    // If this fails, they get another page, and what is said about this one here would be said about that one.
+    const bytes = await body
     c.header("Content-Type", "text/html; charset=utf-8")
     if (encoding !== "identity") c.header("Content-Encoding", encoding)
-    return c.body(await body, status)
+    return c.body(bytes, status)
   }
 
   /** The app has the last word on what is here, but robots that try every address get no questions with it. */

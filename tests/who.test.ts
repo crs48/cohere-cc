@@ -191,6 +191,20 @@ describe("the cookies", () => {
     assert.ok(response.headers.getSetCookie().some((each) => each.startsWith(`cohere_who=${encodeURIComponent(who)};`)))
   })
 
+  test("stay if the database fails before anybody knows whose they are", async () => {
+    const page = { who: signIn(server.sql).who, cookie: "session=somethingMadeUp" }
+    await server.sql`alter table forgotten rename to lost`
+    try {
+      const response = await request("GET", "/api/sync", page)
+      assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }])
+      assert.deepEqual(response.headers.getSetCookie(), [])
+      assert.equal(response.headers.get("cache-control"), "no-store")
+    } finally {
+      await server.sql`alter table lost rename to forgotten`
+    }
+    assert.ok(isCleared(await request("GET", "/api/sync", page)))
+  })
+
   test("are not in the database", async () => {
     const { id, cookie, ready } = signIn(server.sql)
     await ready

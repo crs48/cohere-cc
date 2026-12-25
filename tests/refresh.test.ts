@@ -352,9 +352,8 @@ describe("once an hour", () => {
     }
     assert.equal(await look(), null)
     for (const why of ["AccountDeactivated", "AccountTakedown", "deleted"] as const) {
-      const since = await look(why)
-      assert.ok(since, why)
-      assert.ok((await look(why)) < since, "it still counts from the first time")
+      assert.ok(await look(why), why)
+      assert.ok(await look(why), "she is still away")
       assert.equal(await look(), null, "she is back")
     }
     assert.ok(await look(undefined, [{ src: MODERATORS, val: "!hide" }]))
@@ -365,16 +364,15 @@ describe("once an hour", () => {
     )
   })
 
-  test("whoever has been away for a month is forgotten, but only if they still are", async () => {
+  test("a month after somebody has deleted their account they are forgotten, but only if it is still gone", async () => {
     const [id] = (await addQuestions(server.sql, 1, "month")) as [string]
-    const [ann, bob, eve] = [await somebody(), await somebody(), await somebody()]
-    for (const each of [ann, bob, eve]) await person(server.app, each).push({ [id]: 1 })
+    const [ann, bob] = [await somebody(), await somebody()]
+    for (const each of [ann, bob]) await person(server.app, each).push({ [id]: 1 })
     ann.there.gone = bob.there.gone = "deleted"
-    eve.there.labels = [{ src: MODERATORS, val: "!hide" }]
     await server.refresher.round()
     await wait("29 days")
     await server.refresher.round()
-    assert.equal((await server.sql`select from users`).length, 3)
+    assert.equal((await server.sql`select from users`).length, 2)
 
     // The site was off for a while, and meanwhile he came back.
     bob.there.gone = undefined
@@ -390,16 +388,56 @@ describe("once an hour", () => {
     await assert.rejects(person(server.app, ann).sync(), /410/, "a page that is still open somewhere hears of it")
   })
 
-  test("nobody loses what they have said as long as they come here, whatever Bluesky thinks of them", async () => {
-    const ann = await somebody()
-    const page = person(server.app, ann)
-    ann.there.gone = "AccountDeactivated"
+  test("whoever still has an account keeps what they have said, however long nobody gets to see them", async () => {
+    const [id] = (await addQuestions(server.sql, 1, "pause")) as [string]
+    const people = [
+      await somebody({ gone: "AccountDeactivated" }),
+      await somebody({ gone: "AccountTakedown" }),
+      await somebody({ labels: [{ src: MODERATORS, val: "!hide" }] }),
+    ]
+    for (const each of people) await person(server.app, each).push({ [id]: 1 })
+    const answers = async () => (await server.sql`select from votes join users on id = user_id where choice = 1`).length
+    for (let month = 0; month < 12; month++) {
+      await wait("31 days")
+      await server.refresher.round()
+      for (const each of people) assert.ok((await row(each)).gone_at, "nobody else gets to see them")
+    }
+    assert.equal(await answers(), 3)
+
+    assert.deepEqual(lists(), [], "and nobody asks whom they follow")
+
+    // One of them comes back, and the others delete their accounts. Nobody could look for more than a month, but
+    // theirs only begins now.
+    Object.assign(people[0]!.there, { gone: undefined })
+    for (const { there } of people.slice(1)) Object.assign(there, { gone: "deleted", labels: [] })
+    await wait("31 days")
+    await server.refresher.round()
+    assert.equal((await row(people[0]!)).gone_at, null)
+    await wait("29 days")
+    await server.refresher.round()
+    assert.equal(await answers(), 3)
+    await wait("1 day")
+    await server.refresher.round()
+    assert.equal(await answers(), 1)
+    assert.equal(await countMismatches(server.sql), 0)
+  })
+
+  test("nobody loses what they have said as long as they come here, even without an account", async () => {
+    const [ann, bob] = [await somebody(), await somebody()]
+    ann.there.gone = bob.there.gone = "deleted"
     for (let day = 0; day < 40; day += 10) {
       await wait("10 days")
-      await page.sync()
+      for (const each of [ann, bob]) await person(server.app, each).sync()
       await server.refresher.round()
     }
     assert.ok((await row(ann)).gone_at, "nobody else gets to see her")
+
+    // Whoever signs out does not want us to know when they were here, so nothing is left to wait for.
+    await server.app.request("/api/signout", { method: "POST", headers: person(server.app, bob).headers() })
+    await wait("2 hours")
+    await server.refresher.round()
+    assert.deepEqual([await row(ann), await row(bob)].map(Boolean), [true, false])
+
     await wait("31 days")
     await server.refresher.round()
     assert.equal(await row(ann), undefined, "but this time she has been away from here, too")
@@ -437,6 +475,7 @@ describe("once an hour", () => {
       true,
       true,
     ])
+    assert.equal((await row(people[0]!)).gone_at, null, "that does not mean that they are gone")
   })
 
   test("nor does one that Bluesky stumbles over, or that we do", async () => {
