@@ -1,24 +1,37 @@
 import type { Server } from "node:http"
-import { Server as Listener } from "node:net"
+import { Server as Listener, type Socket } from "node:net"
 
 /**
  * How to close a server without cutting anybody off, and without waiting for anybody who wants nothing. Node does
  * one or the other. It waits for connections that browsers and proxies only keep for their next request. Or it
  * closes those, and with them the one of somebody who is slow to take the last part of a long page.
+ *
+ * It takes as long as whoever has to wait the longest for an answer, so there has to be a limit somewhere else.
  */
 export function closeGently(server: Server): () => Promise<void> {
-  let waiting = 0
+  /** How many answers each connection still waits for. Whoever has all of theirs is not in here. */
+  const waiting = new Map<Socket, number>()
   let closing = false
   const hangUp = () => {
-    if (closing && waiting === 0) server.closeAllConnections()
+    if (closing && waiting.size === 0) server.closeAllConnections()
   }
+  // Whoever is gone waits for nothing any more. If they had asked for several things at once, Node 22 says so only
+  // of the connection, and not of every answer.
+  server.on("connection", (socket) => {
+    socket.once("close", () => {
+      waiting.delete(socket)
+      hangUp()
+    })
+  })
   // Before anything else happens to a request, because an answer can be on its way at once.
-  server.prependListener("request", (_, answer) => {
-    waiting++
+  server.prependListener("request", ({ socket }, answer) => {
+    waiting.set(socket, (waiting.get(socket) ?? 0) + 1)
     if (closing) answer.setHeader("Connection", "close")
     // They have all of it, or they are gone.
     answer.once("close", () => {
-      waiting--
+      const left = (waiting.get(socket) ?? 1) - 1
+      if (left > 0) waiting.set(socket, left)
+      else waiting.delete(socket)
       hangUp()
     })
   })

@@ -96,15 +96,19 @@ test("a server that has to stop answers whoever is waiting, and then it is gone"
   const { promise: held, resolve: letGo } = Promise.withResolvers<void>()
   try {
     await run({}, async (site, stop) => {
+      const { who, cookie, ready } = signIn(sql)
+      await ready
       const listening = await fetch(`${site}/api/live?protocol=${PROTOCOL}`)
       const locked = Promise.withResolvers<void>()
       const lock = sql.begin(async (tx) => {
-        await tx`lock table topics`
+        // Whatever sends the news to everybody never looks at these, so it does not have to wait as well.
+        await tx`lock table votes`
         locked.resolve()
         await held
       })
+      lock.catch(() => {}) // Whoever waits for it below hears of it.
       await locked.promise
-      const waiting = fetch(`${site}/api/sync`, { headers })
+      const waiting = fetch(`${site}/api/sync`, { headers: { ...headers, [WHO_HEADER]: who, cookie } })
       await until(async () => (await heldUp(sql)) === 1, "somebody waits for an answer")
       stop()
       await listening.text()
