@@ -137,10 +137,10 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
 
   /**
    * Bluesky shows them to nobody, so we do the same. But they still have their account, and may come back. What
-   * they said here waits for them, so the month after which it goes has not even begun (see letGo).
+   * they said here waits for them, so the month after which it goes does not even begin (see letGo).
    */
   async function hide({ id }: Somebody): Promise<void> {
-    await sql`update users set gone_at = now(), profile_at = now() where id = ${id}::bigint`
+    await sql`update users set gone_at = 'infinity', profile_at = now() where id = ${id}::bigint`
   }
 
   /**
@@ -149,7 +149,7 @@ export function createRefresher(sql: Sql, bluesky: Bluesky, { pauseMs = 1_000 } 
    */
   async function letGo({ id }: Somebody): Promise<void> {
     const [row] = await sql<{ late: boolean }[]>`
-      update users set gone_at = coalesce(gone_at, now()), profile_at = now() where id = ${id}::bigint
+      update users set gone_at = least(gone_at, now()), profile_at = now() where id = ${id}::bigint
       returning greatest(gone_at, (select max(seen_at) from sessions where user_id = users.id))
         < now() - interval '30 days' as late`
     if (row?.late) await forget(sql, [id])
@@ -212,8 +212,8 @@ export async function saveAccount(sql: Sql | Transaction, account: Account): Pro
       name = ${account.name},
       avatar = ${account.avatar},
       private = ${account.private},
-      -- For whoever is hidden this is always now, because there still is an account (see hide).
-      gone_at = case when ${account.hidden}::boolean then now() end,
+      -- They still have an account, so this is not when they went, only that nobody gets to see them (see hide).
+      gone_at = case when ${account.hidden}::boolean then 'infinity'::timestamptz end,
       profile_at = now()
     where did = ${account.did}`
 }

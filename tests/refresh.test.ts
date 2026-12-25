@@ -404,10 +404,13 @@ describe("once an hour", () => {
     }
     assert.equal(await answers(), 3)
 
-    // One of them comes back, and the others delete their accounts. Only now does their month begin.
+    assert.deepEqual(lists(), [], "and nobody asks whom they follow")
+
+    // One of them comes back, and the others delete their accounts. Nobody could look for more than a month, but
+    // theirs only begins now.
     Object.assign(people[0]!.there, { gone: undefined })
     for (const { there } of people.slice(1)) Object.assign(there, { gone: "deleted", labels: [] })
-    await wait("1 hour")
+    await wait("31 days")
     await server.refresher.round()
     assert.equal((await row(people[0]!)).gone_at, null)
     await wait("29 days")
@@ -466,6 +469,7 @@ describe("once an hour", () => {
       true,
       true,
     ])
+    assert.equal((await row(people[0]!)).gone_at, null, "that does not mean that they are gone")
   })
 
   test("nor does one that Bluesky stumbles over, or that we do", async () => {
