@@ -297,6 +297,24 @@ test("the offline shell has no data in it", async () => {
   assert.match(html, /<div id="root">/)
 })
 
+test("if the database fails half way, somebody we know still gets a page that their browser can read", async () => {
+  const ann = person(server.app)
+  await ann.sync()
+  // It still knows who she is, and then not what she has said.
+  await server.sql`alter table votes rename to lost`
+  try {
+    const headers = { cookie: ann.account!.cookie, "accept-encoding": "gzip, deflate, br" }
+    const response = await app.request("/you", { headers })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get("content-encoding"), null, "nothing here is compressed")
+    const html = await response.text()
+    assert.match(html, /<div id="root">/)
+    assert.equal(snapshotIn(html), null)
+  } finally {
+    await server.sql`alter table lost rename to votes`
+  }
+})
+
 test("without the database there is still a page, for whoever comes from wherever", async () => {
   const lost = connect("postgres://nobody@127.0.0.1:1/nothing")
   const alone = server.another({ site: directory, sql: lost })
