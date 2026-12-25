@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises"
+import { cp, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, test } from "node:test"
@@ -8,7 +8,7 @@ import { connect, type Sql } from "../server/db.ts"
 import { migrate } from "../server/migrate.ts"
 import { recordVotes } from "../server/push.ts"
 import type { Choice } from "../shared/protocol.ts"
-import { addQuestions, countMismatches, newDatabase, newKey, root, said } from "./helpers.ts"
+import { addQuestions, countMismatches, heldUp, newDatabase, newKey, root, said, until } from "./helpers.ts"
 
 /** What the migrations have to do with a database from before, and with a server from before that still uses it. */
 
@@ -26,14 +26,15 @@ afterEach(async () => {
   await drop()
 })
 
-/** Every migration there was before this one. */
-async function migrateBefore(first: string): Promise<void> {
+/** A folder with every migration there was before this one. */
+async function before(first: string): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "cohere-before-"))
   const migrations = join(directory, "migrations")
   await cp(join(root, "migrations"), migrations, { recursive: true })
   for (const file of await readdir(migrations)) if (file >= first) await rm(join(migrations, file))
-  await migrate(sql, directory)
+  return directory
 }
+const migrateBefore = async (first: string) => migrate(sql, await before(first))
 const addTopic = () => sql`insert into topics (id, name) values ('topic-a', 'Topic A')`
 const totalOf = async (id: string) =>
   Object.values((await sql`select agree, pass, disagree from question_stats where question_id = ${id}`)[0]!)
@@ -156,6 +157,37 @@ test("what browsers have answered before stays in the totals, and whoever begins
   await sql`delete from users`
   assert.deepEqual(await totalOf(id), [0, 0, 0])
   assert.equal((await sql`select from forgotten`).length, 2)
+})
+
+test("a migration and a page that wait for each other both get done", async () => {
+  await migrateBefore(PEOPLE)
+  await addTopic()
+  const [id] = (await addQuestions(sql, 1, "wait")) as [string]
+  const ann = (await old.register(newKey()))!
+  await old.answer(ann, id, 1)
+  let migrated: ReturnType<typeof migrate> | undefined
+  // The server from before is making a page, and takes the tables the other way round.
+  const answers = await sql.begin("isolation level repeatable read read only", async (tx) => {
+    await tx`select from question_stats`
+    migrated = migrate(sql, root)
+    migrated.catch(() => {}) // Whoever waits for it below hears of it.
+    await until(async () => (await heldUp(sql)) === 1, "the migration waits for the page")
+    return tx`select choice from votes`
+  })
+  assert.deepEqual([...answers], [{ choice: 1 }])
+  assert.deepEqual((await migrated)?.applied, [PEOPLE, CARE])
+  assert.equal(await countMismatches(sql), 0)
+})
+
+test("a migration that cannot work says so at once, and leaves nothing behind", async () => {
+  const directory = await before(PEOPLE)
+  await writeFile(join(directory, "migrations", PEOPLE), "create table half (id int); select nonsense;")
+  await assert.rejects(migrate(sql, directory), /^Error: Migration 0007_people\.sql failed: column "nonsense" does not/)
+  const [{ half, done }] = (await sql`
+    select to_regclass('half') as half, (select count(*)::int from schema_migrations) as done`) as [
+    { half: string | null; done: number },
+  ]
+  assert.deepEqual([half, done], [null, 6])
 })
 
 test("a backup from before can be brought up to date, and so can a mixture of old and new", async () => {
