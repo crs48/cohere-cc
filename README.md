@@ -86,7 +86,7 @@ One small Node server, one Postgres database, and a browser that does most of th
 
 ### People
 
-- **They sign in with Bluesky**, and the only thing that needs from you is a fixed address with https, because Bluesky sends people back there. On Railway the server knows its domain by itself. If you use one of your own, set `PUBLIC_URL` to it.
+- **They sign in with Bluesky**, and the only thing that needs from you is a fixed address with https, because Bluesky sends people back there. On Railway the server knows its domain by itself, but only until you rename it: Railway goes on telling it the old name, and then nobody can sign in. After that, or if you use a domain of your own, set `PUBLIC_URL` to it.
 - **The rest looks after itself.** Once an hour the server asks Bluesky for everybody's name and picture, and for whom they follow if that has changed. Whoever has left Bluesky, or is hidden there, disappears here as well, together with their name on questions. If they are not back after 30 days, and have not been here either, their answers are deleted. Whoever has no valid handle is shown with their DID, because the last one may belong to somebody else by now.
 - **Take somebody out**: in Railway, open the Postgres service, then Data, then `users`, and delete their row. All their answers go with it. Nothing keeps them from signing in again, but then they begin from zero.
 - **Answers from before there were accounts** stay in the totals and belong to nobody. Whoever comes back with the browser that they gave them in can take them over or delete them.
