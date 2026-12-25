@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs"
+import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -6,6 +7,7 @@ import { serve } from "@hono/node-server"
 import { MIN_REVIEW_KEY } from "../shared/review.ts"
 import { createApp } from "./app.ts"
 import { createBluesky } from "./bluesky.ts"
+import { closeGently } from "./close.ts"
 import { connect, type Sql } from "./db.ts"
 import { startLive } from "./live.ts"
 import { migrate, seed } from "./migrate.ts"
@@ -64,11 +66,11 @@ const app = createApp({
   contact: env.CONTACT?.trim() || null,
 })
 
-const server = serve({ fetch: app.fetch, port }, ({ port }) => console.log(`Cohere is listening on port ${port}`))
-if ("keepAliveTimeout" in server) {
-  // Longer than the proxy in front keeps its connections, so it never picks up one we are closing.
-  server.keepAliveTimeout = 75_000
-}
+const ready = ({ port }: AddressInfo) => console.log(`Cohere is listening on port ${port}`)
+const server = serve({ fetch: app.fetch, port }, ready) as Server
+// Longer than the proxy in front keeps its connections, so it never picks up one we are closing.
+server.keepAliveTimeout = 75_000
+const close = closeGently(server)
 refresher.start()
 
 let stopping = false
@@ -76,9 +78,10 @@ async function stop(): Promise<void> {
   if (stopping) return
   stopping = true
   setTimeout(() => process.exit(1), 10_000).unref()
+  const closed = close()
   await live.close()
   await refresher.close()
-  await new Promise((done) => server.close(done))
+  await closed
   await sql.end({ timeout: 5 })
   process.exit(0)
 }

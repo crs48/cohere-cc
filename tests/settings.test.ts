@@ -5,7 +5,7 @@ import { after, before, test } from "node:test"
 import { connect } from "../server/db.ts"
 import { PROTOCOL, PROTOCOL_HEADER, WHO_HEADER } from "../shared/protocol.ts"
 import { REVIEW_HEADER } from "../shared/review.ts"
-import { NOWHERE, newDatabase, newQuestion, root, signIn } from "./helpers.ts"
+import { heldUp, NOWHERE, newDatabase, newQuestion, root, signIn, until } from "./helpers.ts"
 
 /** The server the way it is started in production, with nothing but settings. */
 
@@ -17,8 +17,11 @@ before(async () => {
 })
 after(() => database.drop())
 
-/** Starts it, does something with it, and returns what it has written meanwhile. */
-async function run(settings: Record<string, string>, visit: (site: string) => Promise<void>): Promise<string> {
+/** Starts it, does something with it, stops it, and returns what it has written meanwhile. */
+async function run(
+  settings: Record<string, string>,
+  visit: (site: string, stop: () => void) => Promise<void>,
+): Promise<string> {
   const { NEW_QUESTIONS: _, REVIEW_KEY: __, PUBLIC_URL: ___, RAILWAY_PUBLIC_DOMAIN: ____, ...env } = process.env
   const given = { DATABASE_URL: database.url, NODE_ENV: "production", PORT: "0", BLUESKY_API: NOWHERE }
   const server = spawn(process.execPath, ["--no-warnings", "server/main.ts"], {
@@ -36,12 +39,14 @@ async function run(settings: Record<string, string>, visit: (site: string) => Pr
       })
     }
   })
+  const stop = () => void server.kill()
   try {
-    await visit(`http://127.0.0.1:${await port}`)
+    await visit(`http://127.0.0.1:${await port}`, stop)
   } finally {
-    server.kill()
+    stop()
     if (server.exitCode === null) await once(server, "exit")
   }
+  assert.equal(server.exitCode, 0, "it was told to stop, and did, in its own time")
   return said
 }
 
@@ -84,6 +89,40 @@ test("new questions wait unless the settings clearly say otherwise", async () =>
     assert.equal(await ask(site, "Is this one there at once?"), "live")
   })
   assert.doesNotMatch(live, /REVIEW_KEY/)
+})
+
+test("a server that has to stop answers whoever is waiting, and then it is gone", async () => {
+  const sql = connect(database.url, { max: 2 })
+  const { promise: held, resolve: letGo } = Promise.withResolvers<void>()
+  try {
+    await run({}, async (site, stop) => {
+      const listening = await fetch(`${site}/api/live?protocol=${PROTOCOL}`)
+      const locked = Promise.withResolvers<void>()
+      const lock = sql.begin(async (tx) => {
+        await tx`lock table topics`
+        locked.resolve()
+        await held
+      })
+      await locked.promise
+      const waiting = fetch(`${site}/api/sync`, { headers })
+      await until(async () => (await heldUp(sql)) === 1, "somebody waits for an answer")
+      stop()
+      await listening.text()
+      const isOpen = () =>
+        fetch(`${site}/healthz`).then(
+          () => true,
+          () => false,
+        )
+      await until(async () => !(await isOpen()), "nobody new gets in")
+      letGo()
+      await lock
+      const answer = (await (await waiting).json()) as { questions: unknown[] }
+      assert.ok(answer.questions.length > 0)
+    })
+  } finally {
+    letGo()
+    await sql.end()
+  }
 })
 
 test("Bluesky is told where the site is", async () => {
