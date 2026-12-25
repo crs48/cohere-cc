@@ -4,7 +4,11 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { Sql } from "./db.ts"
 
 const LOCK = 7_264_015 // any fixed number: it keeps two starting servers from migrating at once
-/** With 300 requests a second, one start in three needed a second try, and none needed a third. */
+/**
+ * With 300 requests a second, the files that are here needed a second try in one start of three. One that changes
+ * four tables, one after the other, can need 16. If it takes all of them first, it hardly ever needs a second one:
+ * `lock table topics, questions, users, question_stats, votes in access exclusive mode;`
+ */
 const MOST_TRIES = 20
 
 interface SeedArea {

@@ -168,6 +168,8 @@ test("a migration and a page that wait for each other both get done", async () =
   let migrated: ReturnType<typeof migrate> | undefined
   // The server from before is making a page, and takes the tables the other way round.
   const answers = await sql.begin("isolation level repeatable read read only", async (tx) => {
+    // Whoever notices first that they wait for each other gives way, and here that has to be the migration.
+    await tx`set local deadlock_timeout = '30s'`
     await tx`select from question_stats`
     migrated = migrate(sql, root)
     migrated.catch(() => {}) // Whoever waits for it below hears of it.
@@ -179,10 +181,12 @@ test("a migration and a page that wait for each other both get done", async () =
   assert.equal(await countMismatches(sql), 0)
 })
 
-test("a migration that cannot work says so at once, and leaves nothing behind", async () => {
+test("a migration that cannot work says so at once, and leaves nothing behind", async (t) => {
+  const { mock } = t.mock.method(console, "log", () => {})
   const directory = await before(PEOPLE)
   await writeFile(join(directory, "migrations", PEOPLE), "create table half (id int); select nonsense;")
   await assert.rejects(migrate(sql, directory), /^Error: Migration 0007_people\.sql failed: column "nonsense" does not/)
+  assert.equal(mock.callCount(), 0, "it does not begin again")
   const [{ half, done }] = (await sql`
     select to_regclass('half') as half, (select count(*)::int from schema_migrations) as done`) as [
     { half: string | null; done: number },
