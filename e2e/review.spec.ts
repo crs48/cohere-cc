@@ -25,6 +25,14 @@ const title = (page: Page): Locator => page.getByRole("heading", { level: 1 })
 const card = (page: Page, text: string): Locator => page.getByRole("form", { name: text })
 const message = (page: Page, text: string): Locator => page.getByRole("status").filter({ hasText: text })
 
+/** Says yes to what cannot be undone, but reads it first. A click right away may only be the second half of the last. */
+async function confirm(page: Page, name: string): Promise<void> {
+  const yes = page.getByRole("alertdialog").getByRole("button", { name })
+  await expect(yes).toBeVisible()
+  await look(page)
+  await yes.click()
+}
+
 test("a question waits until an owner has read it, and may get better words", async ({ page, browser }, testInfo) => {
   const { name } = testInfo.project
   const text = `a phone (${name}) has to last for ten years!!`
@@ -54,12 +62,15 @@ test("a question waits until an owner has read it, and may get better words", as
   await expect(message(owner, "It’s live.")).toBeVisible()
   await expect(card(owner, text)).toHaveCount(0)
 
-  await expect(message(page, "Your question is live now. We changed the words a little.")).toBeVisible()
+  await expect(message(page, "We changed the words a little. What do you say to it now?")).toBeVisible()
   await expect(title(page)).toHaveText(better)
   await expect(page.getByRole("button", { name: "Share this question" })).toBeVisible()
-  await expect(button(mine, "Agree")).toHaveAttribute("aria-pressed", "true")
   await expect(title(other)).toHaveText(better)
   await expect(other.getByRole("article")).toContainText("Hot takes")
+  // That was about the words from before, and nobody gets to see it next to these.
+  await expect(button(mine, "Agree")).toHaveAttribute("aria-pressed", "false")
+  await expect(other.getByRole("article")).not.toContainText("answer")
+  await button(mine, "Agree").click()
   await expect(other.getByRole("article")).toContainText("1 answer")
 
   await message(owner, "It’s live.").getByRole("button", { name: "See it" }).click()
@@ -82,14 +93,16 @@ test("a question like one that is there already is joined with it", async ({ pag
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   await same.getByRole("button", { name: "Same as this" }).click()
-  await dialog.getByRole("button", { name: "Join them" }).click()
+  await confirm(owner, "Join them")
   await expect(message(owner, "Joined.")).toBeVisible()
   await expect(card(owner, text)).toHaveCount(0)
 
   await expect(page).toHaveURL(new RegExp(`/q/${there}$`))
-  await expect(message(page, "so we joined the two. Your answer counts there.")).toBeVisible()
+  await expect(message(page, "so we joined the two. What do you say to that one?")).toBeVisible()
   await expect(title(page)).toHaveText("Strict AI rules hold a country back.")
-  await expect(button(page.getByRole("article"), "Agree")).toHaveAttribute("aria-pressed", "true")
+  await expect(button(page.getByRole("article"), "Agree")).toHaveAttribute("aria-pressed", "false")
+  expect(await tally(there)).toEqual(before)
+  await button(page.getByRole("article"), "Agree").click()
   await expect.poll(() => tally(there)).toEqual([before[0]! + 1, before[1], before[2]])
 })
 
@@ -99,7 +112,7 @@ test("a question that is declined comes back to its writer", async ({ page, brow
   const owner = await browser.newPage()
   await open(owner)
   await card(owner, text).getByRole("button", { name: "Decline" }).click()
-  await owner.getByRole("alertdialog").getByRole("button", { name: "Decline it" }).click()
+  await confirm(owner, "Decline it")
   await expect(message(owner, "Declined.")).toBeVisible()
   await expect(card(owner, text)).toHaveCount(0)
 
@@ -153,7 +166,7 @@ test("two owners at once do not get in each other's way", async ({ page, browser
   await expect(other.getByRole("form").filter({ hasText: "Same as this" })).not.toHaveCount(0)
   await expect(card(other, first)).toBeVisible()
   await card(other, first).getByRole("button", { name: "Decline" }).click()
-  await other.getByRole("alertdialog").getByRole("button", { name: "Decline it" }).click()
+  await confirm(other, "Decline it")
   await expect(message(other, "That one is live already.")).toBeVisible()
   await expect(card(other, first)).toHaveCount(0)
 
@@ -162,7 +175,7 @@ test("two owners at once do not get in each other's way", async ({ page, browser
   await card(other, second).getByRole("button", { name: "Publish" }).click()
   await expect(card(other, second).getByRole("alert")).toContainText("There is one with exactly these words already.")
   await card(other, second).getByRole("listitem").filter({ hasText: first }).getByRole("button").click()
-  await other.getByRole("alertdialog").getByRole("button", { name: "Join them" }).click()
+  await confirm(other, "Join them")
   await expect(message(other, "Joined.")).toBeVisible()
 })
 
@@ -241,6 +254,8 @@ test("the keyboard is enough to go through them", async ({ page, isMobile }) => 
 
   // Then it goes on with the next one.
   await expect(second).toBeFocused()
+  // On the way to the text is whoever asked it.
+  await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
   await expect(second.getByLabel("Question")).toBeFocused()
   await second.getByRole("button", { name: "Decline" }).focus()

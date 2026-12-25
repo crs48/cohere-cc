@@ -14,7 +14,7 @@ import { type Look, solid, useComing } from "@/lib/presence"
 import { usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { cn } from "@/lib/utils"
-import { store } from "@/sync/client"
+import { store, usePeople } from "@/sync/client"
 
 const VEIL: Look = { opacity: (out) => 1 - out }
 const SHEET: Look = {
@@ -40,13 +40,12 @@ function Sheet({ shown }: { shown: boolean }) {
   const isDone = useRef(false)
   if (shown) isDone.current = false
   // The focus goes back at once, and not only when the menu is gone: whoever types on is on the page already.
+  // Not when this effect is cleaned up, because after that React puts the focus back into the menu.
+  const before = useRef<Element | null>(null)
   useLayoutEffect(() => {
-    if (!shown) return
-    const before = document.activeElement
-    return () => {
-      // What a command does may put the focus somewhere itself.
-      if (!isDone.current && before instanceof HTMLElement) before.focus({ preventScroll: true })
-    }
+    if (shown) before.current = document.activeElement
+    // What a command does may put the focus somewhere itself.
+    else if (!isDone.current && before.current instanceof HTMLElement) before.current.focus({ preventScroll: true })
   }, [shown])
   useComing(shown, sheet, SHEET)
   useComing(shown, veil, VEIL)
@@ -76,6 +75,9 @@ function Sheet({ shown }: { shown: boolean }) {
   )
 }
 
+/** Who is around somebody does not change that fast, and they may open the menu many times. */
+const PEOPLE_MS = 10 * 60_000
+
 function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null>; run: (command: Command) => void }) {
   const place = usePlace()
   // The question you were on when the menu opened. The page behind it does not go anywhere meanwhile.
@@ -87,12 +89,13 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
   /** So many of the letters that were kept for this field are in it already. */
   const taken = useRef(text.length)
   const typed = useDeferredValue(text.trim())
-  const groups = useMemo(() => findCommands({ typed, place, onHand: here }), [typed, place, here])
+  const { people } = usePeople(PEOPLE_MS)
+  const groups = useMemo(() => findCommands({ typed, place, onHand: here, people }), [typed, place, here, people])
   const commands = useMemo(() => groups.flatMap(({ commands }) => commands), [groups])
 
   // The first one is what you most likely want, until you go to another.
-  const [picked, setPicked] = useState<{ from: typeof groups; id: string; slides: boolean } | null>(null)
-  const pick = picked?.from === groups ? picked : null
+  const [picked, setPicked] = useState<{ for: string; id: string; slides: boolean } | null>(null)
+  const pick = picked?.for === typed ? picked : null
   const current = commands.find(({ id }) => id === pick?.id) ?? commands[0]
   const list = useRef<HTMLDivElement>(null)
   useSlidingPill(list, `${typed} ${current?.id}`, pick?.slides ? "swift" : null)
@@ -110,12 +113,12 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
     const at = commands.indexOf(current!) + by
     // Past the last one comes the first, but not for somebody who holds the key down.
     const next = commands[(at + commands.length) % commands.length]
-    if (next) setPicked({ from: groups, id: next.id, slides: !hurried })
+    if (next) setPicked({ for: typed, id: next.id, slides: !hurried })
   }
   const choose = (text: string) => {
     // Whoever types fast is ahead of the list, and must not get what it said before.
     const isAhead = text.trim() !== typed
-    const first = isAhead ? findCommands({ typed: text.trim(), place, onHand: here })[0]?.commands[0] : current
+    const first = isAhead ? findCommands({ typed: text.trim(), place, onHand: here, people })[0]?.commands[0] : current
     if (first) run(first)
   }
   /** From now on the keys come here by themselves. Until a moment ago they were still being kept for us. */
@@ -157,8 +160,8 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
           aria-controls={`${id}-list`}
           aria-activedescendant={current && `${id}-${current.id}`}
           aria-autocomplete="list"
-          aria-label="Search questions, topics and commands"
-          placeholder="Questions, topics, commands…"
+          aria-label="Search questions, topics and people"
+          placeholder="Questions, topics, people…"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -198,7 +201,7 @@ function Search({ input, run }: { input: React.RefObject<HTMLInputElement | null
                   // It is the list that moves under the mouse when you go through it by keys.
                   if (x === pointer.current.x && y === pointer.current.y) return
                   pointer.current = { x, y }
-                  if (command !== current) setPicked({ from: groups, id: command.id, slides: false })
+                  if (command !== current) setPicked({ for: typed, id: command.id, slides: false })
                 }}
               />
             ))}

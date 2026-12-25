@@ -67,7 +67,7 @@ export function Topics() {
                 sum={{
                   ...NOTHING,
                   questions: visitors.length,
-                  answered: visitors.filter((id) => store.votes.has(id)).length,
+                  answered: visitors.filter((id) => store.isAnswered(id)).length,
                 }}
               >
                 Asked by visitors
@@ -158,7 +158,7 @@ function Coherence({ of: value, says, isColumn }: { of: number | null; says?: st
     >
       <Meter part={value} className="w-14 max-lg:hidden" />
       <span>
-        {percent(shareOf(value))}
+        <span>{percent(shareOf(value))}</span>
         {says && <span className="lg:sr-only">{` ${says}`}</span>}
       </span>
     </span>

@@ -14,11 +14,9 @@ const ASKS_PER_DAY = 20
 
 const cursor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const time = z.number().nonnegative().max(8.64e15)
-const vote = z.tuple([
-  z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
-  z.union([z.literal(-1), z.literal(0), z.literal(1)]),
-  time,
-])
+/** Disagree, pass and agree, or caring a little, as much as usual, and a lot. */
+const oneOfThree = z.union([z.literal(-1), z.literal(0), z.literal(1)])
+const vote = z.tuple([z.string().regex(/^[A-Za-z0-9_-]{4,64}$/), oneOfThree.nullable(), time, oneOfThree, z.boolean()])
 const question = z.object({
   // The prefix keeps made-up ids clear of the starter questions'.
   id: z.string().regex(new RegExp(`^${ASKED}[A-Za-z0-9]{12,32}$`)),
@@ -57,11 +55,14 @@ function keepValid<T>(schema: z.ZodType<T>, items: unknown[]): T[] {
 }
 
 /**
- * Save answers. One statement, so a batch lands completely or not at all.
+ * Save answers, with what goes along with them. One statement, so a batch lands completely or not at all.
  *
  * Safe to repeat: an answer only counts if it is newer than the one on record, and the
- * tallies follow from the rows themselves (see count_vote in the migration), so sending
+ * tallies follow from the rows themselves (see count_vote in the migrations), so sending
  * the same batch twice cannot count anybody twice.
+ *
+ * Taking an answer back is one more thing to say, and the newest wins here as well. That is
+ * why it leaves a row, even if there was none: an older answer may still be on its way.
  */
 export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): Promise<void> {
   // One statement may not touch the same row twice, so keep the last answer to each question.
@@ -74,23 +75,30 @@ export async function recordVotes(sql: Sql, userId: string, votes: VoteRow[]): P
   const rows = [...latest.values()]
 
   await sql`
-    insert into votes (user_id, question_id, choice, answered_at)
-    select ${userId}::bigint, q.id, v.choice,
+    -- This has to be the first lock, as it is for whoever deletes everything on another device. Either they wait
+    -- for this, or there is nobody here any more. New answers would take it anyway, but changed ones do not.
+    with me as materialized (select id from users where id = ${userId}::bigint for key share)
+    insert into votes (user_id, question_id, choice, care, revisit, answered_at)
+    select me.id, q.id, v.choice, v.care, v.revisit,
            -- Only the browser knows in which order its owner said things, so its clock decides, right
            -- or wrong. A time that makes no sense at all must not stand in the way of every later one.
            least(to_timestamp(v.at / 1000), now() + interval '1 day')
-    from unnest(
+    from me cross join unnest(
       ${rows.map((r) => r[0])}::text[],
       ${rows.map((r) => r[1])}::smallint[],
-      ${rows.map((r) => r[2])}::float8[]
-    ) as v (question_id, choice, at)
+      ${rows.map((r) => r[2])}::float8[],
+      ${rows.map((r) => r[3])}::smallint[],
+      ${rows.map((r) => r[4])}::boolean[]
+    ) as v (question_id, choice, at, care, revisit)
     join questions q on q.id = v.question_id
       -- Until a question is approved, it is only there for whoever asked it.
-      and (q.status = 'live' or q.status = 'review' and q.author_id = ${userId}::bigint)
+      and (q.status = 'live' or q.status = 'review' and q.author_id = me.id
+           -- One that has been taken down can come back, and then with the last word of everybody.
+           or exists (select from votes mine where mine.user_id = me.id and mine.question_id = q.id))
     -- Everybody takes locks in the same order, so two busy batches never wait on each other.
     order by q.id
     on conflict (user_id, question_id) do update
-      set choice = excluded.choice, answered_at = excluded.answered_at
+      set choice = excluded.choice, care = excluded.care, revisit = excluded.revisit, answered_at = excluded.answered_at
       where votes.answered_at < excluded.answered_at`
 }
 

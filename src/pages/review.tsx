@@ -136,7 +136,7 @@ function Queue() {
         {known && (
           <p className="text-sm text-pretty text-muted-foreground">
             {known.total > 0
-              ? `${plural(known.total, "question")} waiting${known.total > 1 ? ", the oldest first" : ""}. You can change the words, but keep the meaning: whoever asked may have answered already.`
+              ? `${plural(known.total, "question")} waiting${known.total > 1 ? ", the oldest first" : ""}. You can change the words. Then whoever asked is told, and can answer it again.`
               : store.review
                 ? "Nothing is waiting. New questions show up here by themselves."
                 : "Nothing is waiting. New questions go live at once, because the server is set up that way."}

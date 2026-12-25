@@ -3,3 +3,4 @@ Disallow: /api/
 Disallow: /shell
 Disallow: /ask
 Disallow: /you
+Disallow: /u/

@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef } from "react"
 import { engine, store } from "@/sync/client"
 import type { Choice } from "../../shared/protocol.ts"
+import type { Marks } from "../sync/store.ts"
 import { cursor, isWide, lastInput } from "./cursor"
 import { isOnItsWay, rearrange } from "./glide"
-import type { Feel } from "./motion"
+import { type Feel, play } from "./motion"
 import { say } from "./notice"
 import { percent, shares } from "./numbers"
 import { article, depthOf, listEnd, placeOf, tabs, toolbar } from "./parts"
-import { again, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
+import { again, linger, placeAmong, press, SIDES, type Side, settledAlready, withCue } from "./reveal"
 import { autoAdvance } from "./settings"
+import { asking, type Waiting } from "./signin"
 
 /** You see your answer land before the list moves off with it, unless you are in a hurry. */
 const LANDING = 0.07
@@ -76,6 +78,14 @@ export function meantBy(place: HTMLElement, { clientX: x, clientY: y }: { client
   return SIDES[away.indexOf(Math.min(...away))] ?? null
 }
 
+/** For what arrives by itself. Whatever makes room for it, the question you are looking at stays where it is. */
+export function inPlace(change: () => void): void {
+  const here = onHand()
+  const before = here && whereItGoes(here).top
+  const scroll = () => (here?.isConnected ? whereItGoes(here).top - before! : 0)
+  rearrange(change, { feel: "glide", scroll })
+}
+
 /** The questions you have answered on this visit, the last one at the end, for going back to one. */
 const answered: string[] = []
 /** The one you have answered last on this page. If you are on one of them, it is the one before that. */
@@ -85,26 +95,40 @@ export function lastAnswered(): string | undefined {
 }
 /** When you gave your first answer to a question. Changing it later is no reason to move on. */
 const firsts = new Map<string, number>()
+/** What you had said about them before you answered them on this visit. Mostly nothing. */
+const former = new Map<string, Choice | null>()
+const without = (id: string) => answered.splice(0, answered.length, ...answered.filter((each) => each !== id))
 
 /** What a list leads to once there is nothing left in it. */
 export const wayOn = (): HTMLElement | null => listEnd()?.querySelector("a") ?? null
+
+/** The server may have signed somebody out whose page this still is. What they do there does not count any more. */
+export const isNobody = (): boolean => store.who === null || store.connection.signedOut
 
 interface Given {
   /** The question has been pulled aside. */
   pulled?: boolean
   /** What came up beside it then, if that is to become a part of the result. */
   label?: HTMLElement | undefined
+  /** What goes along with the answer right away. */
+  marks?: Partial<Marks> | undefined
 }
 
 /** Answers a question. If it is the first time, you go on to the next one. Says how the list moves on. */
-export function answer(id: string, choice: Choice, { pulled = false, label }: Given = {}): Feel {
+export function answer(id: string, choice: Choice, { pulled = false, label, marks = {} }: Given = {}): Feel {
   const here = placeOf(id)
   if (!here) return "glide"
+  // An answer needs somebody whose answer it is.
+  if (isNobody()) {
+    asking.set({ answer: { id, choice, marks } })
+    return "glide"
+  }
   const side = placeAmong(choice)
   const first = isOpen(here)
   if (store.view(id).choice === choice) {
+    engine.mark(id, marks)
     again(answersOf(here), side)
-    say(resultOf(id, choice))
+    say(resultOf(id, choice, marks))
     return "glide"
   }
   const isHurried = first && performance.now() - lastAt < HURRIED
@@ -115,13 +139,17 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
   const next = first && inList && autoAdvance.get() ? nextOpen(here) : undefined
   const input = lastInput()
   if (first) navigator.vibrate?.(8)
-  answered.splice(0, answered.length, ...answered.filter((each) => each !== id).slice(-50), id)
+  without(id)
+  answered.splice(0, answered.length, ...answered.slice(-50), id)
+  former.set(id, store.view(id).choice)
   // With nothing left to answer, the keys go on to what comes after the list, and a finger is on nothing in particular.
   const goesOn = input === "keys" && autoAdvance.get() && wayOn() !== null
   const isOver = first && inList && !next && (goesOn || input === "touch")
 
   const change = () => {
     engine.answer(id, choice)
+    engine.mark(id, marks)
+    setLatest(here)
     if (first) firsts.set(id, Date.now())
     if (first) cursor.set(next ? idOf(next) : isOver ? null : id)
   }
@@ -153,19 +181,85 @@ export function answer(id: string, choice: Choice, { pulled = false, label }: Gi
     if (next) focusOn(next)
     else if (isOver) wayOn()!.focus({ preventScroll: true })
   }
-  say(resultOf(id, choice))
+  say(resultOf(id, choice, marks))
   return feel
+}
+
+/**
+ * The question you have answered last. More can be said about it, and with a mouse or the keys the signs for that
+ * are only to be seen there, and on the question you are on.
+ */
+let latest: HTMLElement | null = null
+function setLatest(place: HTMLElement): void {
+  latest?.removeAttribute("data-latest")
+  latest = place
+  place.dataset.latest = ""
 }
 
 const SAID: Record<Side, string> = { agree: "Agreed", pass: "Passed", disagree: "Disagreed" }
 
+/** What came with an answer, in words that go on from there. */
+export const alongWith = (marks: Partial<Marks> = {}): string =>
+  marks.care ? ", and you care a lot" : marks.revisit ? ", to revisit later" : ""
+
 /** What everybody else can see, in words. */
-function resultOf(id: string, choice: Choice): string {
+function resultOf(id: string, choice: Choice, marks: Partial<Marks>): string {
   const view = store.view(id)
-  const said = SAID[SIDES[placeAmong(choice)]!]
+  const said = `${SAID[SIDES[placeAmong(choice)]!]}${alongWith(marks)}`
   if (view.total <= 1) return `${said}. You’re the first to answer.`
   const { agree, pass, disagree } = shares(view)
   return `${said}. ${percent(agree)} agree, ${percent(pass)} pass, ${percent(disagree)} disagree.`
+}
+
+/** It is as if you had never answered this. The question is open again, and you are on it. */
+export function takeBack(id: string): void {
+  const here = placeOf(id)
+  if (!here || store.view(id).choice === null) return
+  if (isNobody()) {
+    asking.set({})
+    return
+  }
+  without(id)
+  firsts.delete(id)
+  const change = () => {
+    engine.takeBack(id)
+    cursor.set(id)
+  }
+  const isByKeys = lastInput() === "keys"
+  // What you have pressed may be about to go.
+  const stays = isByKeys || here.contains(document.activeElement)
+  const title = here.querySelector<HTMLElement>("h3")
+  const before = title?.offsetTop ?? 0
+  for (const part of here.querySelectorAll<HTMLElement>(".answers, [data-result]")) linger(part)
+  withCue({ feel: "swift" }, () =>
+    rearrange(change, { feel: "swift", scroll: () => (isByKeys ? toKeys(here, false) : 0) }),
+  )
+  // On a wide screen it had moved up a little, for the line about the people around you.
+  if (title && title.offsetTop !== before) {
+    const down = { transform: (left: number) => `translateY(${left}px)` }
+    play(title, down, "swift", { from: before - title.offsetTop })
+  }
+  if (stays) focusOn(here)
+  say("Your answer is taken back.")
+}
+
+/** The last answer you have given here, or the one you are on, if you have given that on this visit as well. */
+export const lastGiven = (): string | undefined =>
+  cursor.id !== null && answered.includes(cursor.id) && placeOf(cursor.id) ? cursor.id : lastAnswered()
+
+/** Undoes that. If you had only changed your mind, it is what it was before. */
+export function undo(): boolean {
+  const id = lastGiven()
+  if (!id) return false
+  const before = former.get(id) ?? null
+  if (before === null) {
+    takeBack(id)
+    return true
+  }
+  if (cursor.id !== id) goTo(placeOf(id)!)
+  answer(id, before)
+  without(id)
+  return true
 }
 
 /** Opens the question under your finger, which then shows its answers. */
@@ -292,6 +386,48 @@ function buttonsAt(place: HTMLElement): number {
   return answers.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(answers).marginTop)
 }
 
+/** What somebody has tapped before they went to sign in. They are put back on that question, and see it land. */
+let kept: Waiting | null = null
+/** They have to see first where they are, in milliseconds. */
+const ARRIVED = 480
+/** If the question does not show up on this page within this time, it counts all the same. */
+const PATIENCE = 5_000
+
+export function landLater(answer: Waiting): void {
+  kept = answer
+  // Whatever becomes of this page, the answer is not lost with it.
+  addEventListener("pagehide", land, { once: true })
+  setTimeout(land, PATIENCE)
+}
+
+/** The question somebody has to be put back on, as long as they have not been. */
+export const broughtBack = (): string | null => kept?.id ?? null
+
+function land(): void {
+  if (!kept) return
+  const { id, choice, marks } = kept
+  kept = null
+  answerAnywhere(id, choice, marks)
+}
+
+/** The question may have gone from this page in the meantime. The answer counts all the same. */
+export function answerAnywhere(id: string, choice: Choice, marks: Partial<Marks> = {}): void {
+  if (placeOf(id)) {
+    answer(id, choice, { marks })
+    return
+  }
+  engine.answer(id, choice)
+  engine.mark(id, marks)
+}
+
+/** Not at the edge of the screen, so that there is something to see before it and after it. */
+function bringIntoView(place: HTMLElement | null): void {
+  if (!place) return
+  const { top, bottom } = inSight()
+  const box = place.getBoundingClientRect()
+  if (box.bottom > top + (bottom - top) * BAND.to) scrollBy(0, box.top - top - (bottom - top) * BAND.from)
+}
+
 /** You have answered the question you left the list for. This is that one, until the list has moved on from it. */
 let done: string | null = null
 
@@ -305,17 +441,23 @@ export function useStart(list: string, ids: string[], { atFirst = false } = {}):
     const left = cursor.left(list)
     const { id: before = null, at = 0 } = left ?? {}
     const isBack = before !== null && ids.includes(before)
-    const isWaiting = (id: string) => !store.votes.has(id)
+    const isWaiting = (id: string) => !store.isAnswered(id)
     // Whoever has answered it on its own page goes on from there, as they would have here.
     const isDone = isBack && autoAdvance.get() && (firsts.get(before) ?? 0) > at
     const next = isDone ? (ids.slice(ids.indexOf(before) + 1).find(isWaiting) ?? before) : before
     const first = (atFirst ? ids[0] : ids.find(isWaiting)) ?? null
-    const tell = cursor.start(list, isBack ? next : first)
+    const brought = kept && ids.includes(kept.id) ? kept.id : null
+    const tell = cursor.start(list, brought ?? (isBack ? next : first))
     started.current = {
       ids,
       tell() {
         done = isDone && next !== before ? before : null
         settledAlready(tell)
+        if (brought) {
+          // Once the page is where it begins, and before anybody has seen it there.
+          queueMicrotask(() => bringIntoView(placeOf(brought)))
+          setTimeout(land, ARRIVED)
+        }
         // Whoever goes by keys, or listens to the page, is back there as well.
         const isFree = document.activeElement?.matches("body, main") ?? true
         if (lastInput() !== "keys" || !isFree) return

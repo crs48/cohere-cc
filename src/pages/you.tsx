@@ -1,19 +1,28 @@
+import { ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
+import { Avatar } from "@/components/avatar"
+import { Bookmark } from "@/components/caring"
 import { Column, Header, PageTitle, Title } from "@/components/chrome"
 import { Confirm } from "@/components/confirm"
+import { FromBefore } from "@/components/from-before"
 import { Meter, Percent } from "@/components/progress"
 import { QuestionRow } from "@/components/question-row"
+import { SignedOut } from "@/components/signed-out"
 import { ToReview } from "@/components/to-review"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { childrenOf } from "@/lib/arrange"
+import { leave } from "@/lib/leave"
 import { formatCount, percent, plural, shareOf } from "@/lib/numbers"
+import { nameOf, pageOf } from "@/lib/people"
 import { Link } from "@/lib/router"
 import { autoAdvance } from "@/lib/settings"
 import { useSignal } from "@/lib/signal"
+import { lastHandle } from "@/lib/signin"
 import { PATTERN, type Summary, summarize } from "@/lib/summary"
 import { useTitle } from "@/lib/title"
-import { engine, store, useSubject } from "@/sync/client"
+import { engine, store, useMe, useSubject } from "@/sync/client"
+import type { Me } from "../../shared/protocol.ts"
 
 /** How you compare with everybody else. */
 export function You() {
@@ -21,12 +30,28 @@ export function You() {
   useSubject("answers")
   useSubject("tallies")
   useTitle("You")
+  const me = useMe()
   const summary = summarize(store)
   const { all } = summary
   // Chosen once. A question must not disappear from under your finger when you change your mind.
   const [apart, setApart] = useState<string[]>([])
   if (apart.length === 0 && summary.apart.length > 0) setApart(summary.apart.slice(0, 5).map(({ id }) => id))
 
+  if (!me) {
+    return (
+      <>
+        <Header title={<Title>You</Title>} />
+        <Column className="pb-8 lg:pt-9 lg:pb-16">
+          <ToReview />
+          <FromBefore />
+          <SignedOut title="See where you stand">
+            Sign in and answer a few questions. This page then shows where you agree with most people, and where you
+            stand apart.
+          </SignedOut>
+        </Column>
+      </>
+    )
+  }
   return (
     <>
       <Header title={<Title>You</Title>} />
@@ -34,7 +59,9 @@ export function You() {
         <div data-rise className="px-5 pt-1">
           <PageTitle>You</PageTitle>
         </div>
+        <PublicPage me={me} />
         <ToReview />
+        <FromBefore />
         {all.answered === 0 ? (
           <div data-rise className="px-5 py-6 lg:pt-0">
             <p className="mb-5 max-w-xl text-base text-pretty text-muted-foreground">
@@ -63,19 +90,43 @@ export function You() {
             <AdvanceSetting />
           </Card>
         </Section>
-        <Section title="Your answers">
+        <Section title="Your account">
           <Card>
             <p className="text-sm text-pretty text-muted-foreground lg:text-2sm">
-              Cohere doesn’t know who you are. Your answers are tied to a random key that lives in this browser. Other
-              people only ever see totals.
+              Your answers and the questions you ask are public, with your name on them. When you pass, it is only
+              counted, and so is how much you care.{" "}
+              <Link to="/privacy" className="font-medium text-foreground underline underline-offset-2">
+                Who sees what
+              </Link>
             </p>
-            {store.votes.size > 0 && <DeleteAnswers />}
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              <SignOut />
+              <DeleteEverything />
+            </div>
           </Card>
         </Section>
       </Column>
     </>
   )
 }
+
+/** You, as others see you, and the way to what they see. */
+const PublicPage = ({ me }: { me: Me }) => (
+  <Link
+    to={pageOf(me.did)}
+    data-rise
+    className="mx-5 mt-3 mb-1 flex items-center gap-3.5 rounded-xl p-3.5 shadow-(--raised-edge) outline-none hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-ring-soft lg:mt-0 lg:mb-7"
+  >
+    <Avatar person={me} className="size-11" />
+    <span className="min-w-0 flex-1">
+      <span data-shared={`u/${me.did}`} className="block max-w-max truncate font-medium lg:text-sm">
+        {nameOf(me)}
+      </span>
+      <span className="block truncate text-2sm text-muted-foreground">{`@${me.handle} · Public page`}</span>
+    </span>
+    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  </Link>
+)
 
 function Standing({ summary: { all } }: { summary: Summary }) {
   return (
@@ -100,7 +151,24 @@ function Standing({ summary: { all } }: { summary: Summary }) {
         <span>{`${formatCount(all.questions - all.answered)} to go`}</span>
       </p>
       <Meter part={all.answered / Math.max(1, all.questions)} delay={0.1} className="h-1.5 lg:max-w-2xl" />
+      <ToRevisit />
     </div>
+  )
+}
+
+/** Only for you, and only if there are any. */
+function ToRevisit() {
+  const count = [...store.votes.values()].filter((vote) => vote.choice !== null && vote.revisit).length
+  if (count === 0) return null
+  return (
+    <Link
+      to="/?show=revisit"
+      className="-mx-3 mt-4 -mb-2 flex min-h-11 w-fit items-center gap-2 rounded-xl px-3 text-sm font-medium outline-none hover:bg-lens focus-visible:ring-2 focus-visible:ring-ring-soft active:bg-lens lg:min-h-9 lg:rounded-lg lg:text-2sm"
+    >
+      <Bookmark filled />
+      <span>{`${plural(count, "question")} to revisit`}</span>
+      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+    </Link>
   )
 }
 
@@ -149,9 +217,26 @@ function AdvanceSetting() {
   )
 }
 
-function DeleteAnswers() {
+const ACTION = "h-auto min-h-11 max-w-full whitespace-normal lg:min-h-8 lg:text-2sm"
+
+function SignOut() {
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true)
+    await leave()
+    setBusy(false)
+  }
+  return (
+    <Button variant="outline" size="lg" className={ACTION} disabled={busy} onClick={go}>
+      {busy ? "Signing out…" : "Sign out"}
+    </Button>
+  )
+}
+
+function DeleteEverything() {
   const forget = async () => {
     await engine.forget()
+    lastHandle.set(null)
     // Going back would show this page as it was, with all the answers still on it.
     addEventListener("pageshow", () => location.reload())
     location.assign("/")
@@ -159,22 +244,19 @@ function DeleteAnswers() {
   return (
     <Confirm
       trigger={
-        <Button
-          variant="destructive"
-          size="lg"
-          className="mt-3.5 h-auto min-h-11 max-w-full whitespace-normal lg:min-h-8 lg:text-2sm"
-        >
-          Delete all my answers
+        <Button variant="destructive" size="lg" className={ACTION}>
+          Delete everything
         </Button>
       }
-      title="Delete all your answers?"
-      cancel="Keep them"
+      title="Delete everything?"
+      cancel="Keep it"
       action="Delete"
       doing="Deleting…"
       isDestructive
       onConfirm={forget}
     >
-      They disappear from this browser and from everybody’s totals. This can’t be undone. Questions you asked stay.
+      Your account and your answers disappear, from here and from everybody’s totals. This can’t be undone. The
+      questions you asked stay, without your name.
     </Confirm>
   )
 }

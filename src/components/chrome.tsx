@@ -9,8 +9,10 @@ import {
   Plus,
   Search,
   SquarePen,
+  UsersRound,
 } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Avatar } from "@/components/avatar"
 import { Keys } from "@/components/kbd"
 import { Logo } from "@/components/logo"
 import { Ring, Tally } from "@/components/progress"
@@ -23,9 +25,10 @@ import { formatCount } from "@/lib/numbers"
 import { overlay } from "@/lib/overlay"
 import { type Look, usePresence } from "@/lib/presence"
 import { back, canGoBack, isPart, Link, usePlace } from "@/lib/router"
+import { asking } from "@/lib/signin"
 import { countTopics } from "@/lib/summary"
 import { cn } from "@/lib/utils"
-import { store, useSubject, useSubjectLater } from "@/sync/client"
+import { store, useMe, useSubject, useSubjectLater } from "@/sync/client"
 import type { Topic } from "../../shared/protocol.ts"
 
 /**
@@ -45,6 +48,7 @@ export function Header({
   stays?: boolean
   children?: ReactNode
 }) {
+  const me = useMe()
   return (
     <header
       data-moves
@@ -76,7 +80,7 @@ export function Header({
         {title}
       </div>
       {children}
-      <AskButton className="lg:hidden" />
+      {me ? <AskButton className="lg:hidden" /> : <SignInButton />}
     </header>
   )
 }
@@ -96,6 +100,19 @@ export const PAGE_TITLE = "text-2xl leading-8 font-semibold"
 /** Every page begins and ends where the list does, so that nothing jumps when you go from one to another. */
 export const Column = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cn("mx-(--aside)", className)}>{children}</div>
+)
+
+/** For visitors, on every page. Asking comes later, because that takes an account as well. */
+const SignInButton = () => (
+  <Button
+    variant="outline"
+    data-rise="fade"
+    data-same="signin"
+    onClick={() => asking.set({})}
+    className="roomy relative ml-1 h-9 rounded-full px-3.5 lg:h-7 lg:rounded-md lg:px-2.5 lg:text-2sm"
+  >
+    Sign in
+  </Button>
 )
 
 /** Whether the plus was a cross when it was drawn last, on whichever page that was. */
@@ -133,6 +150,7 @@ const topicOf = (path: string): string | null => (path.startsWith("/t/") ? path.
 const PAGES: { to: string; name: string; icon: LucideIcon; size: string }[] = [
   { to: "/", name: "Questions", icon: ListChecks, size: "size-5.5" },
   { to: "/topics", name: "Topics", icon: LayoutGrid, size: "size-5" },
+  { to: "/people", name: "People", icon: UsersRound, size: "size-5" },
   { to: "/you", name: "You", icon: CircleUserRound, size: "size-4.75" },
 ]
 
@@ -143,7 +161,7 @@ export function TabBar() {
     <nav
       id="tabs"
       aria-label="Main"
-      className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="tab-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {PAGES.map(({ to, name, icon, size }) => (
         <Tab key={to} to={to} icon={icon} size={size} current={to === home && isPart(path)}>
@@ -183,16 +201,33 @@ function Tab({
         if (current && scrollY <= listStart())
           setTimeout(() => scrollTo({ top: 0, behavior: isCalm() ? "instant" : "smooth" }))
       }}
-      className="tab flex h-13 flex-col items-center rounded-lg justify-center gap-1 text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring-soft focus-visible:ring-inset low:h-9 low:flex-row low:gap-2 low:text-xs"
+      // As large as somebody wants them to be, as long as the four of them fit beside each other.
+      className="tab flex h-13 flex-col items-center rounded-lg justify-center gap-1 text-[min(0.6875rem,5vw)] font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring-soft focus-visible:ring-inset low:h-9 low:flex-row low:gap-2 low:text-xs"
     >
       <span ref={icon} className="flex h-5 items-center">
-        <Icon className={size} strokeWidth={current ? 2.1 : 1.75} />
+        <PageIcon to={to} icon={Icon} current={current} className={size} />
       </span>
       <span>{children}</span>
     </Link>
   )
 }
 
+/** Whoever is signed in sees at a glance that they are, and as whom. */
+function PageIcon({
+  to,
+  icon: Icon,
+  current,
+  className,
+}: {
+  to: string
+  icon: LucideIcon
+  current: boolean
+  className: string
+}) {
+  const me = useMe()
+  if (to !== "/you" || !me) return <Icon className={className} strokeWidth={current ? 2.1 : 1.75} />
+  return <Avatar person={me} className={cn(className, "me text-[0.5625rem]")} />
+}
 /** You may be on the page itself, or on one that you have opened from there. */
 const currentIf = (isHere: boolean, isPage: boolean) => (isHere ? (isPage ? "page" : "true") : undefined)
 
@@ -231,7 +266,7 @@ export function Sidebar() {
             aria-current={currentIf(page.to === list && isPart(path), page.to === path)}
             className={ITEM}
           >
-            <page.icon className="size-4" strokeWidth={1.75} />
+            <PageIcon to={page.to} icon={page.icon} current={false} className="size-4" />
             <span>
               {page.name}
               {page.to === "/you" && <Answered />}

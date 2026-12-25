@@ -51,10 +51,8 @@ export function ListEnd({
   if (search) {
     const hidden = ids.length > 0 || show === "all" ? 0 : countAll(search)
     if (hidden > 0) {
-      const title =
-        show === "answered" ? "You haven’t answered any questions about" : "You’ve answered everything about"
       return (
-        <End title={`${title} “${search}”`}>
+        <End title={`${NOTHING_ABOUT[show]} “${search}”`}>
           <Link
             to={everything}
             replace
@@ -75,14 +73,18 @@ export function ListEnd({
       </End>
     )
   }
-  if (show === "answered") {
-    return ids.length > 0 ? (
-      <div className="h-24" />
-    ) : (
+  if (show === "answered" || show === "revisit") {
+    if (ids.length > 0) return <div className="h-24" />
+    return show === "answered" ? (
       <End title="Nothing here yet">Answer a few questions and they will show up here.</End>
+    ) : (
+      <End title="Nothing to revisit">
+        Once you have answered a question, the bookmark next to it keeps it here for another look. Only you can see
+        that.
+      </End>
     )
   }
-  const answered = all.filter((id) => store.votes.has(id)).length
+  const answered = all.filter((id) => store.isAnswered(id)).length
   const isDone = answered === all.length
   const them = from ? "all of them" : topic ? topic.name : "every question"
   const [to, name] = next ? [`/t/${next.id}`, `Next: ${next.name}`] : ["/topics", "Pick a topic"]
@@ -105,6 +107,14 @@ export function ListEnd({
   )
 }
 
+/** What to say if a search finds something, but nothing of what somebody wants to see. */
+const NOTHING_ABOUT: Record<Show, string> = {
+  unanswered: "You’ve answered everything about",
+  all: "",
+  answered: "You haven’t answered any questions about",
+  revisit: "You haven’t saved any questions about",
+}
+
 const countAll = (search: string) =>
   arrange(store, { topicId: null, sort: "popular", show: "all", search, seed: 0 }).ids.length
 
@@ -114,7 +124,7 @@ function nextTopic(id: string): Topic | undefined {
   const here = siblings.findIndex((topic) => topic.id === id)
   return [...siblings.slice(here + 1), ...siblings.slice(0, Math.max(0, here))].find((topic) => {
     const inTopic = withDescendants(store.topics, topic.id)
-    return [...store.questions.values()].some(({ id, topicId }) => inTopic.has(topicId) && !store.votes.has(id))
+    return [...store.questions.values()].some(({ id, topicId }) => inTopic.has(topicId) && !store.isAnswered(id))
   })
 }
 

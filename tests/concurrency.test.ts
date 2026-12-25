@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import type { Choice } from "../shared/protocol.ts"
-import { addQuestions, countMismatches, person, startServer, type TestServer } from "./helpers.ts"
+import {
+  addQuestions,
+  countMismatches,
+  heldUp,
+  person,
+  said,
+  signIn,
+  startServer,
+  type TestServer,
+  until,
+} from "./helpers.ts"
 
 let server: TestServer
 before(async () => {
@@ -24,11 +34,14 @@ function random(seed: number) {
   }
 }
 
+/** Any answer, or anything between a little and a lot. */
+const oneOf = (next: () => number) => (Math.floor(next() * 3) - 1) as Choice
+
 test("a crowd answering the same questions at once is counted exactly", async () => {
   const ids = await addQuestions(server.sql, 40, "crowd")
   const next = random(1)
   const people = Array.from({ length: 60 }, () => person(server.app))
-  const lastAnswer = new Map<string, Choice>()
+  const lastAnswer = new Map<string, Choice | null>()
 
   await Promise.all(
     people.map(async (someone, n) => {
@@ -36,7 +49,7 @@ test("a crowd answering the same questions at once is counted exactly", async ()
         const batch = [...ids]
           .sort(() => next() - 0.5)
           .slice(0, 5 + Math.floor(next() * 30))
-          .map((id): [string, Choice, number] => [id, (Math.floor(next() * 3) - 1) as Choice, Date.now() + round * 10])
+          .map((id) => said(id, oneOf(next), Date.now() + round * 10, oneOf(next), next() < 0.2))
         for (const [id, choice] of batch) lastAnswer.set(`${n}/${id}`, choice)
         await someone.push(batch)
       }
@@ -58,15 +71,9 @@ test("people deleting their answers while others answer never deadlock", async (
     Array.from({ length: 40 }, async (_, n) => {
       let someone = person(server.app)
       for (let round = 0; round < 3; round++) {
-        await someone.push(
-          [...ids].sort(() => next() - 0.5).map((id): [string, Choice, number] => [id, 1, Date.now() + round]),
-        )
+        await someone.push([...ids].sort(() => next() - 0.5).map((id) => said(id, 1, Date.now() + round)))
         if (n % 2 === 0) {
-          const response = await server.app.request("/api/me", {
-            method: "DELETE",
-            headers: { "x-cohere-protocol": "1", "x-cohere-key": someone.state.key!, "x-real-ip": `192.0.2.${n}` },
-          })
-          assert.equal(response.status, 200)
+          assert.equal((await someone.forget()).status, 200)
           someone = person(server.app)
         }
       }
@@ -79,23 +86,20 @@ test("people deleting their answers while others answer never deadlock", async (
 
 test("when somebody deletes everything, nothing that was still on its way is left", async () => {
   const ids = await addQuestions(server.sql, 12, "late")
+  // They have all the questions already, or the server would be busy with nothing but sending them.
+  const { epoch, cursor } = await person(server.app).sync()
   const errors: unknown[] = []
   const log = console.error
   console.error = (...args: unknown[]) => errors.push(args)
   try {
     await Promise.all(
-      Array.from({ length: 60 }, async (_, n) => {
+      Array.from({ length: 30 }, async (_, n) => {
         const someone = person(server.app)
         const send = (id: string) =>
-          someone.raw({ epoch: null, since: 0, votesSince: 0, votes: [[id, 1, Date.now()]], questions: [] })
+          someone.raw({ epoch, since: cursor, votesSince: cursor, votes: [said(id, 1)], questions: [] })
         // Half of them have never answered anything before.
         if (n % 2 === 0) assert.equal((await send(ids[0]!)).status, 200)
-        const forget = () =>
-          server.app.request("/api/me", {
-            method: "DELETE",
-            headers: { ...someone.headers(), "x-real-ip": `192.0.3.${n}` },
-          })
-        const replies = await Promise.all([...ids.slice(0, 6).map(send), forget(), ...ids.slice(6).map(send)])
+        const replies = await Promise.all([...ids.slice(0, 6).map(send), someone.forget(), ...ids.slice(6).map(send)])
         assert.equal(replies[6]!.status, 200)
         assert.equal((await send(ids[0]!)).status, 410)
       }),
@@ -109,6 +113,28 @@ test("when somebody deletes everything, nothing that was still on its way is lef
   assert.ok(!errors.some((each) => String(each).includes("deadlock")), String(errors[0]))
 })
 
+test("somebody can delete everything while another device of theirs is changing old answers", async () => {
+  const [one, two] = (await addQuestions(server.sql, 2, "both")) as [string, string]
+  const ann = person(server.app)
+  await ann.push({ [one]: 1, [two]: 1 })
+  const phone = person(server.app, signIn(server.sql, ann.account!))
+  await phone.sync()
+  const { sent, deleted } = await server.sql.begin(async (tx) => {
+    // This is as far as the phone gets for now: it has changed the first, and not yet the second.
+    await tx`select from votes where question_id = ${two} for update`
+    const sent = phone.push({ [one]: -1, [two]: -1 })
+    await until(async () => (await heldUp(server.sql)) === 1, "the phone is half way")
+    const deleted = ann.forget()
+    await until(async () => (await heldUp(server.sql)) === 2, "everything is about to be deleted")
+    return { sent, deleted }
+  })
+  const [first, last] = await Promise.allSettled([sent, deleted])
+  assert.equal(first.status, "fulfilled", String((first as PromiseRejectedResult).reason))
+  assert.equal(last.status === "fulfilled" && last.value.status, 200)
+  assert.equal((await server.sql`select from votes where question_id in (${one}, ${two})`).length, 0)
+  assert.equal(await countMismatches(server.sql), 0)
+})
+
 test("the tallies and your own answers in a reply are from the same instant", async () => {
   const [id] = (await addQuestions(server.sql, 1, "instant")) as [string]
   const ann = person(server.app)
@@ -117,14 +143,14 @@ test("the tallies and your own answers in a reply are from the same instant", as
   let changing = true
   const change = (async () => {
     let at = Date.now()
-    for (let i = 0; i < 150; i++) await ann.push([[id, i % 2 === 0 ? -1 : 1, ++at]])
+    for (let i = 0; i < 150; i++) await ann.push([said(id, i % 2 === 0 ? -1 : 1, ++at)])
     changing = false
   })()
   let checked = 0
   await Promise.all(
     Array.from({ length: 6 }, async () => {
       while (changing) {
-        const tab = person(server.app, ann.state.key)
+        const tab = person(server.app, ann.account)
         Object.assign(tab.state, { epoch, since: cursor, votesSince: cursor })
         const { stats, votes } = await tab.sync()
         const [, agree, , disagree] = stats.find((row) => row[0] === id)!

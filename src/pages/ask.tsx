@@ -19,6 +19,7 @@ import { explain, keepDraft, newQuestionId, savedDraft } from "@/lib/asking"
 import { useIsCovered } from "@/lib/keyboard"
 import { useMakingRoom } from "@/lib/making-room"
 import { Link, navigate, usePlace } from "@/lib/router"
+import { asking } from "@/lib/signin"
 import { useTitle } from "@/lib/title"
 import { cn } from "@/lib/utils"
 import { engine, store, useSubject } from "@/sync/client"
@@ -57,7 +58,9 @@ export function Ask() {
     event.preventDefault()
     setTried(true)
     if (problem || !topicId) return
-    engine.ask({ id: newId, topicId, body, createdAt: Date.now() })
+    const question = { id: newId, topicId, body, createdAt: Date.now() }
+    // Whoever is not signed in finds it where it belongs when they are back.
+    if (!engine.ask(question)) return asking.set({ question })
     navigate(`/q/${newId}`, { replace: true })
   }
 
@@ -103,7 +106,7 @@ export function Ask() {
                 type="submit"
                 size="lg"
                 variant={body ? "default" : "outline"}
-                aria-describedby={store.review ? `${id}-review` : undefined}
+                aria-describedby={`${id}-after`}
                 className={cn(
                   "roomy relative px-3.5 text-md lg:h-7 lg:gap-2 lg:rounded-md lg:pr-1.5 lg:pl-2.5 lg:text-2sm",
                   !body && "text-muted-foreground",
@@ -128,17 +131,16 @@ export function Ask() {
                 </ol>
               </section>
             )}
-            {store.review && (
-              <p
-                key="review"
-                data-key="review"
-                id={`${id}-review`}
-                className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-2sm"
-              >
-                We read every question before others get to see it. We may change its words or join it with one like it,
-                and we can’t promise to use it.
-              </p>
-            )}
+            <p
+              key="after"
+              data-key="after"
+              id={`${id}-after`}
+              className="px-5 pt-3 text-sm text-pretty text-muted-foreground lg:max-w-2xl lg:text-2sm"
+            >
+              {store.review
+                ? "We read every question before others get to see it. We may change its words or join it with one like it, and we can’t promise to use it. If we do, your name is shown with it."
+                : "Your name is shown with it."}
+            </p>
           </div>
         </form>
       </Column>

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Keys } from "@/components/kbd"
 import { play, still } from "@/lib/motion"
+import { told } from "@/lib/notice"
 import { type Look, usePresence } from "@/lib/presence"
+import { useSignal } from "@/lib/signal"
 
 const LOOK: Look = {
   opacity: (out) => 1 - out,
@@ -18,14 +20,18 @@ const BESIDE = 160
 /**
  * What a button without words does, and the key that does the same. Any element can say so with
  * `data-tip` and `data-keys`, and with `data-tip-above` if there is something to read below it.
+ * Once it has been used, it can say here what came of that (see `tell` in src/lib/notice.ts).
  */
 export function Tips() {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const last = useRef(anchor)
-  if (anchor) last.current = anchor
+  const [asked, setAsked] = useState<HTMLElement | null>(null)
+  const news = useSignal(told)
+  const tip = news ?? (asked && { by: asked, text: asked.dataset.tip!, keys: asked.dataset.keys?.split(" ") })
+  const last = useRef<{ text: string; keys?: string[] | undefined } | null>(null)
+  if (tip) last.current = tip
+  const [anchor, text] = [tip?.by, tip?.text]
   const place = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
-  const present = usePresence(anchor !== null, card, LOOK)
+  const present = usePresence(tip !== null, card, LOOK)
 
   useEffect(() => {
     let on: HTMLElement | null = null
@@ -34,10 +40,11 @@ export function Tips() {
     const show = (next: HTMLElement | null) => {
       if (on && !next) closed = performance.now()
       on = next
-      setAnchor(next)
+      setAsked(next)
     }
-    const over = ({ pointerType, target }: PointerEvent) => {
-      if (pointerType !== "mouse") return
+    const over = ({ pointerType, buttons, target }: PointerEvent) => {
+      // Whoever holds a button down is in the middle of something.
+      if (pointerType !== "mouse" || buttons !== 0) return
       const next = (target as Element).closest<HTMLElement>("[data-tip]")
       clearTimeout(timer)
       if (next === on) return
@@ -52,6 +59,7 @@ export function Tips() {
     }
     const away = () => {
       clearTimeout(timer)
+      told.set(null)
       if (on) show(null)
       // Somebody who has pressed it knows what it does.
       closed = Number.NEGATIVE_INFINITY
@@ -74,6 +82,7 @@ export function Tips() {
   }, [])
 
   const spot = useRef<{ left: number; top: number }>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: with other words, it is as wide as those
   useLayoutEffect(() => {
     if (!present) spot.current = null
     if (!anchor || !place.current) return
@@ -91,18 +100,17 @@ export function Tips() {
     if (Math.hypot(x, y) < BESIDE)
       play(place.current, { transform: (left) => `translate(${x * left}px, ${y * left}px)` }, "swift")
     else if (card.current) play(card.current, { opacity: LOOK.opacity! }, "swift")
-  }, [anchor, present])
+  }, [anchor, text, present])
 
   if (!present || !last.current) return null
-  const { tip, keys } = last.current.dataset
   return (
     <div ref={place} aria-hidden className="pointer-events-none fixed z-60">
       <div
         ref={card}
         className="floating flex min-h-7 w-max max-w-72 origin-top items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-pretty"
       >
-        <span>{tip}</span>
-        {keys && <Keys of={keys.split(" ")} />}
+        <span>{last.current.text}</span>
+        {last.current.keys && <Keys of={last.current.keys} />}
       </div>
     </div>
   )

@@ -2,6 +2,9 @@ import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from
 import { Sidebar, TabBar } from "@/components/chrome"
 import { Messages, Spoken } from "@/components/messages"
 import { Nowhere } from "@/components/nowhere"
+import { SignIn } from "@/components/sign-in"
+import { Sit } from "@/components/sit"
+import { Tips } from "@/components/tips"
 import { focusOn, goOn, onHand } from "@/lib/answering"
 import { isWide } from "@/lib/cursor"
 import { listStart, stop as stopGlide } from "@/lib/glide"
@@ -11,6 +14,9 @@ import { arrive, lastDepth } from "@/lib/passage"
 import { savedScroll, usePlace } from "@/lib/router"
 import { useSignal } from "@/lib/signal"
 import { Ask } from "@/pages/ask"
+import { People } from "@/pages/people"
+import { Privacy } from "@/pages/privacy"
+import { Profile } from "@/pages/profile"
 import { QuestionPage } from "@/pages/question"
 import { Questions } from "@/pages/questions"
 import { Review } from "@/pages/review"
@@ -64,7 +70,10 @@ export function App() {
       <TabBar />
       <Messages />
       <Spoken />
+      <Tips />
       <Overlays />
+      <Sit />
+      <SignIn />
     </>
   )
 }
@@ -96,14 +105,26 @@ function Overlays() {
   return Loaded && <Loaded />
 }
 
+/** Whoever types an address can get it wrong. */
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
 function Page({ path }: { path: string }) {
   const [, first, id, more] = path.split("/")
   if (path === "/") return <Questions key="/" topicId={null} />
   if (path === "/topics") return <Topics />
   if (path === "/you") return <You />
   if (path === "/ask") return <Ask />
+  if (path === "/people") return <People />
+  if (path === "/privacy") return <Privacy />
   if (path === "/review") return <Review />
   if (first === "t" && id && !more) return <Questions key={path} topicId={id} />
   if (first === "q" && id && !more) return <QuestionPage key={path} id={id} />
+  if (first === "u" && id && !more) return <Profile key={path} did={decode(id)} />
   return <Nowhere title="There’s nothing at this address" />
 }

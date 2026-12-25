@@ -11,6 +11,8 @@ interface SearchState {
   entry: string
   text: string
   open: boolean
+  /** They have typed all of it, and want to go to what it finds. */
+  isDone?: boolean
 }
 export interface Search {
   text: string
@@ -18,6 +20,8 @@ export interface Search {
   /** What the list is about. It may lag a little behind what somebody types. */
   term: string
   type: (text: string) => void
+  /** Lets the list catch up with what somebody has typed, for whoever wants to go there right now. */
+  settle: () => void
   begin: () => void
   close: () => void
   button: RefObject<HTMLButtonElement | null>
@@ -34,7 +38,7 @@ export function useSearch(entry: string, asked: string): Search {
   }
   // The list may lag behind somebody who types, but not behind somebody who is done or goes to another entry.
   const late = useDeferredValue(search)
-  const term = (late.entry === entry && search.text ? late : search).text.trim()
+  const term = (late.entry === entry && search.text && !search.isDone ? late : search).text.trim()
 
   // What a search finds begins at the top. Afterwards everything is as it was before.
   const before = useRef({ entry, term, scroll: 0, top: 0, head: 0 })
@@ -66,6 +70,8 @@ export function useSearch(entry: string, asked: string): Search {
     else button.current?.focus()
   }
   const begin = () => change({ open: true })
+  const type = (text: string) => change({ text, isDone: false })
+  const settle = () => flushSync(() => change({ isDone: true }))
 
   const latest = useRef({ isOpen: search.open, begin, close })
   latest.current = { isOpen: search.open, begin, close }
@@ -87,5 +93,5 @@ export function useSearch(entry: string, asked: string): Search {
       if (searchKeys.open === keys.open) Object.assign(searchKeys, { open: null, close: null })
     }
   }, [])
-  return { text: search.text, open: search.open, term, type: (text) => change({ text }), begin, close, button }
+  return { text: search.text, open: search.open, term, type, settle, begin, close, button }
 }

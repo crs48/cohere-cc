@@ -6,3 +6,4 @@ playwright-report/
 .claude/
 .DS_Store
 *.log
+since-then.sql

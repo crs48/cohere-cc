@@ -3,11 +3,13 @@ import {
   button,
   choose,
   countOf,
+  enter,
   expectShown,
   growOld,
   idsOf,
   installed,
   middle,
+  nameOfCopy,
   press,
   pull,
   question,
@@ -15,12 +17,14 @@ import {
   review,
   row,
   rows,
+  saved,
   show,
   somebody,
   still,
   tally,
   test,
   translate,
+  twice,
 } from "./helpers.ts"
 
 // Each test keeps to a topic of its own, because several of them share a server.
@@ -36,7 +40,7 @@ test("answering shows how everybody else answered, right where you tapped", asyn
   await expect(button(first, "Disagree")).toHaveAttribute("aria-pressed", "true")
   await expect(first).toContainText("4 answers")
   // From left to right in the order of the keys: A, S, D.
-  await expect(first.getByRole("button")).toHaveText(["50% Agree", "25% Pass", "25% Disagree"])
+  await expect(first.locator(".answer")).toHaveText(["50% Agree", "25% Pass", "25% Disagree"])
 })
 
 test("only the question you are on shows its answers, and a tap on another one takes you there", async ({
@@ -184,12 +188,11 @@ for (const size of [100, 200]) {
   })
 }
 
-test("a second tap by accident does not answer the question that slides in", async ({ page, isMobile }) => {
+test("a second tap by accident does not answer the question that slides in", async ({ page }) => {
   await page.goto("/t/ai-creativity")
   const box = (await button(rows(page).first(), "Agree").boundingBox())!
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-  if (isMobile) for (let i = 0; i < 2; i++) await page.touchscreen.tap(x, y)
-  else await page.mouse.dblclick(x, y, { delay: 20 })
+  await twice(page, x, y, { pause: 80, within: 240 })
   await page.waitForTimeout(400)
   await expect(page.locator(".answers[data-answered]")).toHaveCount(1)
 })
@@ -208,21 +211,19 @@ test("going somewhere else right after an answer takes you to the top of it", as
 
 test("a second tap out of habit does nothing on the page that has come up", async ({ page, isMobile }) => {
   await page.goto("/t/ai-creativity")
-  const twice = async (target: Locator) => {
-    const { x, y, width, height } = (await target.boundingBox())!
-    for (let i = 0; i < 2; i++) {
-      if (isMobile) await page.touchscreen.tap(x + width / 2, y + height / 2)
-      else await page.mouse.click(x + width / 2, y + height / 2)
-      await page.waitForTimeout(150)
-    }
+  const tapTwice = async (target: Locator) => {
+    const box = (await target.boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await twice(page, x, y, { pause: 150, within: 550 })
+    await page.waitForTimeout(150)
   }
-  await twice(rows(page).first().getByRole("heading").getByRole("link"))
+  await tapTwice(rows(page).first().getByRole("heading").getByRole("link"))
   await expect(page).toHaveURL(/\/q\//)
   await expect(page.getByRole("article")).not.toHaveAttribute("data-answered")
   if (!isMobile) return
   // Where the way back was, there is one to the very beginning now.
   await page.waitForTimeout(700)
-  await twice(page.getByRole("button", { name: "Back" }))
+  await tapTwice(page.getByRole("button", { name: "Back" }))
   await expect(page).toHaveURL(/\/t\/ai-creativity$/)
   await expect(page.locator(".answers[data-answered]")).toHaveCount(0)
 })
@@ -235,7 +236,7 @@ test("you can change your mind", async ({ page }) => {
   await expect.poll(() => tally(id)).toEqual([1, 0, 0])
   await expect(first).toContainText("You’re the first")
   await press(button(first, "Pass"))
-  await expect(first.getByRole("button")).toHaveText(["0% Agree", "100% Pass", "0% Disagree"])
+  await expect(first.locator(".answer")).toHaveText(["0% Agree", "100% Pass", "0% Disagree"])
   await expect.poll(() => tally(id)).toEqual([0, 1, 0])
 })
 
@@ -259,7 +260,7 @@ test("other people's answers arrive while you watch", async ({ page }) => {
   await page.goto("/q/energy-1")
   const here = page.getByRole("article")
   await button(here, "Agree").click()
-  await expect(here.getByRole("group").getByRole("button")).toHaveText([
+  await expect(here.locator(".answer")).toHaveText([
     "100% Agree 1 answer",
     "0% Pass 0 answers",
     "0% Disagree 0 answers",
@@ -333,6 +334,13 @@ test("at the end of a topic there is a next one", async ({ page }) => {
   }
   await expect(page.getByText(`${count} of ${count} answered`)).toHaveCount(2)
   await expect(page.getByText("You’ve finished Space")).toBeInViewport()
+  // One that is taken back is no longer there to be counted.
+  await page.keyboard.press("Backspace")
+  await expect(page.getByText("That’s all of Space")).toBeVisible()
+  await expect(page.getByText(`${count - 1} of ${count} answered`)).toHaveCount(2)
+  await page.keyboard.press("s")
+  await expect(page.getByText("You’ve finished Space")).toBeInViewport()
+  await still(page)
   const next = page.getByRole("link", { name: /^Next: / })
   const id = (await next.getAttribute("href"))!.split("/").pop()!
   await next.click()
@@ -676,7 +684,7 @@ for (const [what, width, size] of [
           const [inner, outer] = [part.getBoundingClientRect(), part.parentElement!.getBoundingClientRect()]
           return inner.width > 0 && (inner.left < outer.left - 1 || inner.right > outer.right + 1)
         })
-        const off = [...document.querySelectorAll(".answer")].filter((button) => {
+        const off = [...document.querySelectorAll(".answer, .sign")].filter((button) => {
           const { left, right } = button.getBoundingClientRect()
           return left < 0 || right > innerWidth
         })
@@ -710,6 +718,7 @@ test("new questions are announced, not pushed in under your finger", async ({ pa
   await page.goto("/t/housing")
   const before = await idsOf(rows(page))
   const other = await browser.newPage()
+  await enter(other.context())
   await other.goto("/ask?topic=housing")
   const text = `Every ${testInfo.project.name} street needs a bench or two`
   await other.getByLabel("Your question").fill(text)
@@ -744,7 +753,7 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   await expect(page.getByRole("heading", { name: "Where you stand apart" })).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
 
-  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete everything" }).click()
   await context.setOffline(true)
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("alertdialog").getByRole("alert")).toHaveText(/^That didn’t work/)
@@ -752,12 +761,13 @@ test("how you compare, and deleting it all", async ({ page, context }) => {
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page).toHaveURL("/")
   await you.click()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  // There is nothing left of them here, not even who they are.
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
   expect(await tally(ids[0]!)).toEqual([6, 0, 0])
 
   await page.goBack()
   await page.goBack()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
 })
 
 test("a page that opens before the questions are there fills in all the same", async ({ page }) => {
@@ -769,7 +779,7 @@ test("a page that opens before the questions are there fills in all the same", a
   await installed(page)
 
   // The browser still has the app, but nothing to put in it.
-  await page.addInitScript(() => void indexedDB.deleteDatabase("cohere"))
+  await page.addInitScript((copy) => void indexedDB.deleteDatabase(copy), await nameOfCopy(page))
   await page.goto("/ask?topic=culture")
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("culture")
   await page.goto("/you")
@@ -797,12 +807,15 @@ test("if everything is deleted and only the reply gets lost, every tab finds out
     }
   })
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
-  await page.getByRole("button", { name: "Delete all my answers" }).click()
+  await page.getByRole("button", { name: "Delete everything" }).click()
   await page.getByRole("button", { name: "Delete", exact: true }).click()
-  await expect(page.getByRole("link", { name: "Start answering" })).toBeVisible()
+  await expect(page.getByText("See where you stand", { exact: true })).toBeVisible()
   await expect(elsewhere).toHaveAttribute("aria-pressed", "false")
   expect(await tally(id)).toEqual(before)
 
+  // Nobody is signed in now, so both of them can only look until somebody is.
+  await enter(context)
+  await other.reload()
   await choose(question(other, id), "Agree")
   await expect.poll(() => tally(id)).toEqual([before[0]! + 1, before[1], before[2]])
 })
@@ -851,7 +864,7 @@ test("an old phone can do it all as well", async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ }).click()
   const readable = (element: Locator) =>
     element.evaluate((it) => getComputedStyle(it).color !== getComputedStyle(it).backgroundColor)
-  const [first, second] = ["Delete all my answers", "Delete"].map((name) =>
+  const [first, second] = ["Delete everything", "Delete"].map((name) =>
     page.getByRole("button", { name, exact: true }),
   ) as [Locator, Locator]
   expect(await readable(first)).toBe(true)
@@ -874,9 +887,9 @@ test("in a page that the browser translates, everything still works and stays up
   await expect(button(first, "Agree")).toHaveText("50% Agree")
 
   const you = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^You/ })
-  await expect(you).toHaveText("You · 1")
+  await expect(you).toHaveAccessibleName("You · 1")
   await choose(rows(page).nth(1), "Pass")
-  await expect(you).toHaveText("You · 2")
+  await expect(you).toHaveAccessibleName("You · 2")
   await expect(page.getByText("2 of 8 answered").filter({ visible: true })).toBeVisible()
 
   await page.goto(`/q/${id}`)
@@ -990,6 +1003,26 @@ test.describe("with a keyboard", () => {
     await expect(rows(page).nth(5).getByRole("heading").getByRole("link")).toBeFocused()
   })
 
+  test("Enter goes to the first hit, even if that is not there yet", async ({ page }) => {
+    await page.goto("/t/faith")
+    await rows(page).first().waitFor()
+    await page.keyboard.press("/")
+    const field = page.getByRole("searchbox")
+    await expect(field).toBeFocused()
+    // Both in the same moment. Nobody types that fast, but some computers are that slow.
+    await field.evaluate((field) => {
+      document.execCommand("insertText", false, "school")
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    })
+    const first = rows(page).first()
+    await expect(first).toContainText(/school/i)
+    await expect(first).toHaveAttribute("data-current")
+    await expect(first.getByRole("heading").getByRole("link")).toBeFocused()
+    await expect(field).toHaveValue("school")
+    await page.keyboard.press("a")
+    await expect(first).toHaveAttribute("data-answered")
+  })
+
   test("Z goes back to your last answer, and there you can change it", async ({ page }) => {
     await page.goto("/t/faith")
     await rows(page).first().waitFor()
@@ -1003,6 +1036,80 @@ test.describe("with a keyboard", () => {
     // You stay on it: somebody who changes an answer wants to see what came of it.
     await expect(rows(page).nth(1)).toHaveAttribute("data-current")
     await expect(page.locator(".answers[data-answered]")).toHaveCount(2)
+  })
+
+  test("Backspace takes back your last answer, and you are on that question to answer it again", async ({ page }) => {
+    await page.goto("/t/right-wrong?show=all")
+    const [first, second, third, fourth] = [0, 1, 2, 3].map((n) => rows(page).nth(n)) as [
+      Locator,
+      Locator,
+      Locator,
+      Locator,
+    ]
+    const ids = await idsOf(rows(page))
+    const isOpen = async (row: Locator) => {
+      await expect(row).toHaveAttribute("data-current")
+      await expect(row).not.toHaveAttribute("data-answered")
+      await expect(row.getByRole("heading").getByRole("link")).toBeFocused()
+      // What came of it is on its way out for a moment.
+      await still(page)
+      for (const name of ["Agree", "Pass", "Disagree"] as const) await expect(button(row, name)).toBeInViewport()
+    }
+    await page.keyboard.press("a")
+    await page.keyboard.press("d")
+    await expect(third).toHaveAttribute("data-current")
+    await page.keyboard.press("Backspace")
+    await isOpen(second)
+    await expect(button(first, "Agree")).toHaveAttribute("aria-pressed", "true")
+    // Another answer is like a first one: the list goes on.
+    await page.keyboard.press("s")
+    await expect(button(second, "Pass")).toHaveAttribute("aria-pressed", "true")
+    await expect(third).toHaveAttribute("data-current")
+
+    // As quickly as anybody can type, and nothing gets lost or stuck.
+    for (const key of ["d", "Backspace", "s", "Backspace", "a"]) await page.keyboard.press(key)
+    await still(page)
+    await expect(button(third, "Agree")).toHaveAttribute("aria-pressed", "true")
+    await expect(fourth).toHaveAttribute("data-current")
+    // Whoever holds it down still takes back only one.
+    for (let i = 0; i < 4; i++) await page.keyboard.down("Backspace")
+    await page.keyboard.up("Backspace")
+    await isOpen(third)
+    await still(page)
+    await expect(page.locator(".answers[data-answered]")).toHaveCount(2)
+
+    // It does not matter how they have answered.
+    await button(third, "Disagree").click()
+    await expect(third).toHaveAttribute("data-answered")
+    await still(page)
+    await page.keyboard.press("Backspace")
+    await isOpen(third)
+
+    // Where you type, it is about what you have typed.
+    await page.keyboard.press("/")
+    await expect(page.getByRole("searchbox")).toBeFocused()
+    await page.keyboard.type("lies")
+    await page.keyboard.press("Backspace")
+    await expect(page.getByRole("searchbox")).toHaveValue("lie")
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("searchbox")).toHaveCount(0)
+    const said = async () => (await saved(page)).filter((vote) => vote[1] !== null).map((vote) => vote.slice(0, 2))
+    const both = [
+      [ids[0], 1],
+      [ids[1], 0],
+    ]
+    await expect.poll(said).toEqual(expect.arrayContaining(both))
+    await expect.poll(async () => (await said()).length).toBe(2)
+
+    // One after the other, until there is none left from this visit.
+    await page.keyboard.press("Backspace")
+    await isOpen(second)
+    await page.keyboard.press("Backspace")
+    await isOpen(first)
+    await page.keyboard.press("Backspace")
+    await isOpen(first)
+    await expect(page).toHaveURL("/t/right-wrong?show=all")
+    await expect.poll(said).toEqual([])
   })
 
   test("Enter opens a question, and Escape takes you back to it", async ({ page }) => {
@@ -1059,7 +1166,7 @@ test.describe("with a keyboard", () => {
     await page.goto("/t/birth-rates")
     await rows(page).first().waitFor()
     await page.keyboard.press("ControlOrMeta+k")
-    const field = page.getByRole("combobox", { name: "Search questions, topics and commands" })
+    const field = page.getByRole("combobox", { name: "Search questions, topics and people" })
     const current = page.getByRole("option", { selected: true })
     await expect(field).toBeFocused()
     // What there is to do with the question you are on comes first, and before that something that does no harm.

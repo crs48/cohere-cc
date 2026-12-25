@@ -1,4 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useDeferredValue, useMemo, useRef, useState } from "react"
+import { AskedBy } from "@/components/asked-by"
 import { Composer } from "@/components/composer"
 import { Confirm } from "@/components/confirm"
 import { leafTopic } from "@/components/topic-select"
@@ -78,6 +79,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
         className="review-card"
         noValidate
       >
+        {question.by && <AskedBy person={question.by} className="px-4 pt-3 -mb-1" />}
         <Composer
           label="Question"
           text={text}
@@ -114,7 +116,7 @@ export function ReviewCard({ question, onDone }: { question: Question; onDone: (
                     action="Join them"
                     onConfirm={() => void send({ action: "merge", into: other.id })}
                   >
-                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and their answer moves there. This can’t be undone.`}
+                    {`Whoever asked “${question.body}” gets to see “${other.body}” instead, and can answer that one. This can’t be undone.`}
                   </Confirm>
                 </li>
               ))}

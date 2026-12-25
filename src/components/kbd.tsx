@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform)
 const NAMES: Record<string, string> = { "⌘": IS_APPLE ? "⌘" : "Ctrl", Enter: "↵" }
-const isHeld = (key: string): boolean => key === "⌘"
+const isHeld = (key: string): boolean => key === "⌘" || key === "⇧"
 
 /** What the keys on both sides of it have to do with each other. */
 export const Between = ({ children }: { children: string }) => (

@@ -3,7 +3,7 @@ import type { Question, Topic } from "../../shared/protocol.ts"
 import type { Store } from "../sync/store.ts"
 
 export const SORTS = ["popular", "trending", "new", "shuffle"] as const
-export const SHOWS = ["unanswered", "all", "answered"] as const
+export const SHOWS = ["unanswered", "all", "answered", "revisit"] as const
 /** The questions the site began with, and those that people have asked since. */
 export const FROMS = ["starter", "visitors"] as const
 export type Sort = (typeof SORTS)[number]
@@ -19,6 +19,8 @@ export interface Wanted {
   search: string
   /** Shuffles with the same seed come out the same. */
   seed: number
+  /** A question that belongs in the list whether or not it has been answered. */
+  also?: string | null
 }
 
 export interface Arranged {
@@ -28,7 +30,7 @@ export interface Arranged {
   close: boolean
 }
 
-export function arrange(store: Store, { topicId, from, sort, show, search, seed }: Wanted): Arranged {
+export function arrange(store: Store, { topicId, from, sort, show, search, seed, also }: Wanted): Arranged {
   const all = [...store.questions.values()]
   // Your own that nobody else can see yet.
   for (const { question, status } of store.asked.values())
@@ -38,18 +40,24 @@ export function arrange(store: Store, { topicId, from, sort, show, search, seed 
   const here = all.filter(
     ({ id, topicId }) => (!inTopic || inTopic.has(topicId)) && (!from || askedByVisitor(id) === (from === "visitors")),
   )
+  const isWanted = ({ id }: Question): boolean => {
+    if (show === "all" || id === also) return true
+    return show === "revisit" ? store.view(id).revisit : store.isAnswered(id) === (show === "answered")
+  }
   // What a search finds does not depend on what you have answered.
   const { matches, close } = find(search, here, store.topics)
-  const chosen = here.filter(
-    (question) =>
-      (!matches || matches.has(question)) && (show === "all" || store.votes.has(question.id) === (show === "answered")),
-  )
+  const chosen = here.filter((question) => (!matches || matches.has(question)) && isWanted(question))
 
   const rank: Record<Sort, (question: Question) => number> = {
     popular: ({ id }) => store.view(id).total,
     // Not how many answers it gets these days, or it would be the popular ones again, but how many
-    // of all its answers are from these days. A handful is not enough to come first.
-    trending: ({ id }) => (store.stats.get(id)?.[4] ?? Number.NEGATIVE_INFINITY) - Math.log2(store.view(id).total + 20),
+    // of all its answers are from these days. A handful is not enough to come first, and does not even have
+    // a score. The most popular of those come first, but only after everything that has one.
+    trending: ({ id }) => {
+      const heat = store.stats.get(id)?.[4]
+      const { total } = store.view(id)
+      return heat == null ? total - 1e9 : heat - Math.log2(total + 20)
+    },
     new: ({ createdAt }) => createdAt,
     shuffle: () => 0,
   }

@@ -1,14 +1,18 @@
 import { Share } from "lucide-react"
-import { useMemo, useRef } from "react"
+import { type ReactNode, useMemo, useRef } from "react"
 import { Answers } from "@/components/answers"
+import { AroundYou } from "@/components/around"
+import { AskedBy } from "@/components/asked-by"
+import { Caring } from "@/components/caring"
 import { Column, Header } from "@/components/chrome"
 import { Nowhere } from "@/components/nowhere"
 import { SkeletonRows } from "@/components/question-list"
 import { Count, QuestionRow } from "@/components/question-row"
+import { SitButton } from "@/components/sit-sign"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Waiting } from "@/components/waiting"
 import { TopicPath } from "@/components/where"
-import { useStart } from "@/lib/answering"
+import { takeBack, useStart } from "@/lib/answering"
 import { arrange } from "@/lib/arrange"
 import { titleOf } from "@/lib/parts"
 import { type Look, usePresence } from "@/lib/presence"
@@ -22,7 +26,8 @@ import { store, useConnection, useQuestion, useSubject, useView } from "@/sync/c
 export function QuestionPage({ id }: { id: string }) {
   const { key } = usePlace()
   const question = useQuestion(id)
-  const answered = useView(id).choice !== null
+  const { choice } = useView(id)
+  const answered = choice !== null
   const { caughtUp, online } = useConnection()
   useSubject("catalogue")
   useTitle(question?.body)
@@ -78,7 +83,12 @@ export function QuestionPage({ id }: { id: string }) {
               {question.body}
             </h1>
             <Answers id={id} open exact={!waiting} />
+            <Caring id={id} />
+            {!waiting && <AroundYou id={id} />}
+            {question.by && <AskedBy person={question.by} className="mt-6" />}
             {waiting ? <Waiting id={id} /> : <Invitation shown={!answered} />}
+            {!waiting && <Undecided id={id} shown={!choice} />}
+            <TakeBack id={id} shown={answered} />
           </div>
           {!waiting && store.contact && <Report id={id} text={question.body} to={store.contact} />}
         </article>
@@ -90,12 +100,38 @@ export function QuestionPage({ id }: { id: string }) {
 
 const GONE: Look = { opacity: (out) => 1 - out }
 
+const Invitation = ({ shown }: { shown: boolean }) => (
+  <Line shown={shown} className="mt-4">
+    Answer to see where everyone else stands.
+  </Line>
+)
+
+/** Whoever has not answered, or has passed, may want to take some time for it. */
+const Undecided = ({ id, shown }: { id: string; shown: boolean }) => (
+  <Line shown={shown} className="mt-3 -mb-3">
+    <SitButton id={id} />
+  </Line>
+)
+
+/** Rarely needed, and so it is quiet. But whoever has second thoughts about something with their name on it has to find it. */
+const TakeBack = ({ id, shown }: { id: string; shown: boolean }) => (
+  <Line shown={shown} className="mt-5 -mb-3">
+    <button
+      type="button"
+      onClick={() => takeBack(id)}
+      className="-mx-2 inline-flex min-h-11 items-center rounded-lg px-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring-soft active:bg-lens lg:min-h-8 lg:rounded-md"
+    >
+      Take back my answer
+    </button>
+  </Line>
+)
+
 /** How far down something is in what it is a part of, to a fraction of a pixel. */
 const topOf = (element: HTMLElement): number =>
   element.getBoundingClientRect().top - (element.offsetParent?.getBoundingClientRect().top ?? 0)
 
 /** It fades where it was once it is no longer true, and nothing waits for that. */
-function Invitation({ shown }: { shown: boolean }) {
+function Line({ shown, className, children }: { shown: boolean; className: string; children: ReactNode }) {
   const line = useRef<HTMLParagraphElement>(null)
   const was = useRef<number>(undefined)
   // Until the answer has been drawn, it is where it was. After that, there are numbers in between.
@@ -106,11 +142,11 @@ function Invitation({ shown }: { shown: boolean }) {
     <p
       ref={line}
       data-rise
-      aria-hidden={!shown || undefined}
-      className={cn("text-2sm text-muted-foreground", shown ? "mt-4" : "absolute")}
+      inert={!shown}
+      className={cn("text-2sm text-muted-foreground", shown ? className : "absolute")}
       style={shown ? undefined : { top: was.current }}
     >
-      Answer to see where everyone else stands.
+      {children}
     </p>
   )
 }

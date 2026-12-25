@@ -1,7 +1,10 @@
 import { type MouseEvent, memo, useRef } from "react"
 import { Answers } from "@/components/answers"
+import { useHasAround, WithYou } from "@/components/around"
+import { Signs } from "@/components/caring"
 import { Status } from "@/components/glyph"
 import { Tally } from "@/components/progress"
+import { SitSign } from "@/components/sit-sign"
 import { answer, meantBy, open } from "@/lib/answering"
 import { cursor, isWide, useIsCurrent } from "@/lib/cursor"
 import { useFarAway } from "@/lib/far-away"
@@ -32,7 +35,8 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
   const current = useIsCurrent(id)
   const waiting = choice === null
   const row = useRef<HTMLLIElement>(null)
-  useFarAway(row, question?.body, current, waiting)
+  const hasAround = useHasAround(id)
+  useFarAway(row, question?.body, current, waiting, hasAround)
   if (!question) return null
 
   const click = (event: MouseEvent<HTMLElement>) => {
@@ -46,7 +50,7 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
       navigate(`/q/${id}`)
       return
     }
-    if (target.closest(".answer")) return
+    if (target.closest(".answer, .sign")) return
     const down = byHand && pressed && event.currentTarget.contains(pressed.target) ? pressed : null
     // Whoever presses a button and slides off it has thought better of it.
     const hasSlid = down !== null && Math.hypot(event.clientX - down.x, event.clientY - down.y) > SLID
@@ -103,6 +107,8 @@ export const QuestionRow = memo(function QuestionRow({ id, within = null }: { id
             <Count id={id} />
           </p>
           <Answers id={id} open={current} />
+          <WithYou id={id} />
+          {waiting ? current && <SitSign id={id} /> : <Signs id={id} />}
         </div>
       </div>
     </li>
