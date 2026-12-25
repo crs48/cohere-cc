@@ -423,15 +423,21 @@ describe("once an hour", () => {
   })
 
   test("nobody loses what they have said as long as they come here, even without an account", async () => {
-    const ann = await somebody()
-    const page = person(server.app, ann)
-    ann.there.gone = "deleted"
+    const [ann, bob] = [await somebody(), await somebody()]
+    ann.there.gone = bob.there.gone = "deleted"
     for (let day = 0; day < 40; day += 10) {
       await wait("10 days")
-      await page.sync()
+      for (const each of [ann, bob]) await person(server.app, each).sync()
       await server.refresher.round()
     }
     assert.ok((await row(ann)).gone_at, "nobody else gets to see her")
+
+    // Whoever signs out does not want us to know when they were here, so nothing is left to wait for.
+    await server.app.request("/api/signout", { method: "POST", headers: person(server.app, bob).headers() })
+    await wait("2 hours")
+    await server.refresher.round()
+    assert.deepEqual([await row(ann), await row(bob)].map(Boolean), [true, false])
+
     await wait("31 days")
     await server.refresher.round()
     assert.equal(await row(ann), undefined, "but this time she has been away from here, too")

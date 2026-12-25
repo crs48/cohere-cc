@@ -73,9 +73,10 @@ export function Privacy() {
               If your Bluesky account is deactivated, suspended, hidden by moderators or deleted, nobody can see you
               here either. It can take an hour until we notice.
             </li>
+            <li>Unless it was deleted, your answers are kept for when you come back, however long that takes.</li>
             <li>
-              If it was deleted, everything here is deleted as well: 30 days later, or 30 days after your last visit if
-              that is later. If not, your answers are kept for when you come back, however long that takes.
+              If it was deleted, everything here is deleted as well, 30 days later. If you’re still signed in here and
+              keep visiting, we wait until 30 days after your last visit.
             </li>
             {contact && (
               <li>
