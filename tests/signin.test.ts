@@ -644,6 +644,16 @@ describe("where there is https", () => {
     assert.equal((await new Visitor().open("/oauth-client-metadata.json")).status, 404, "in development there is none")
   })
 
+  test("nobody keeps what it says about itself while the database is away", async () => {
+    await server.sql`alter table secrets rename to lost`
+    try {
+      const response = await new Visitor(start(), origin).open("/oauth-client-metadata.json")
+      assert.deepEqual([response.status, response.headers.get("cache-control")], [503, "no-store"])
+    } finally {
+      await server.sql`alter table lost rename to secrets`
+    }
+  })
+
   test("it signs for itself, and the cookies are for this site alone", async () => {
     const app = start()
     const { client_id, jwks } = await keysOf(app)

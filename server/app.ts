@@ -112,7 +112,8 @@ export function createApp(options: AppOptions) {
     if (error instanceof HTTPException) return error.getResponse()
     // The address as it was sent, still encoded, so that nobody can write lines of their own into the log.
     console.error(`${c.req.method} ${new URL(c.req.url).pathname}:`, error)
-    return c.json({ error: "unavailable" }, 503)
+    // A reply of its own. What had been said about the other one, like how long to keep it, is not true of this one.
+    return Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } })
   })
 
   // It says nothing about the database on purpose. The server only starts once it has reached it,
